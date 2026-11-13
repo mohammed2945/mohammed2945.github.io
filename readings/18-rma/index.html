@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated RMA</title>
+<meta name="description" content="How Rapid Motor Adaptation lets a cheap quadruped walk on sand, oil and stairs: a policy trained with privileged physics, plus a module that infers that physics from half a second of its own motion.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated RMA</h1>
+<p class="post-date">Paper: Ashish Kumar, Zipeng Fu, Deepak Pathak, Jitendra Malik, "RMA: Rapid Motor Adaptation for Legged Robots" (RSS 2021) · <a href="https://arxiv.org/abs/2107.04034">arXiv</a> · <a href="https://ashish-kmr.github.io/rma-legged-robots/">project page</a></p>
+
+<p>Pour a little oil on a plastic sheet, wrap a robot's feet in plastic, and ask it to walk across. A controller tuned for a dry floor will slip, splay its legs and fall. A person in the same situation does something remarkable: within a step or two they feel the floor give way, shorten their stride, stiffen their legs, and keep going. Nobody hands them a friction coefficient. They infer it from how their own body just moved.</p>
+
+<p>That is the problem this paper attacks. A policy trained in a simulator meets a real world that never matches the simulator: the payload is heavier, the motors are weaker, the ground is sand or foam or a mattress. <strong>RMA (Rapid Motor Adaptation)</strong> gives a cheap 12 kg Unitree A1 quadruped the ability to adapt online, in a fraction of a second, with no real-world training data at all. The robot walked on sand, mud, tall grass, a memory-foam mattress, down hiking-trail stairs, across an oily patch, and carried 12 kg on its back, all with one policy trained only in simulation.</p>
+
+<p>The one big idea fits in a sentence: <strong>train a policy that is told the true physics, then train a second network to recover a compressed version of that physics from the last half second of the robot's own joint readings and commands.</strong> The first network is the <em>base policy</em>; the second is the <em>adaptation module</em>. At deployment the adaptation module whispers its estimate to the base policy ten times a second, and the base policy acts on it a hundred times a second.</p>
+
+<p>We will build this up slowly. First a math toolkit (MDPs, policy gradients, PPO, regression, convolutions, PD control, friction and a few more). Then the system as a black box, then each component, then every equation derived step by step, and finally the training recipe and the real numbers from the experiments. Even though RMA is a legged-robot paper, nearly everything in it transfers to an arm: replace "friction under the feet" with "friction between the gripper and a cup", and "payload on the back" with "an unknown object mass in the hand".</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results. If you already know PPO, skip Part 0 sections 4-7.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">A high-level look</a></li>
+    <li><a href="#open-box">Opening the box: two modules, two clocks</a></li>
+    <li><a href="#phase1">Phase 1: a teacher who can see the physics</a></li>
+    <li><a href="#worlds">Building millions of slightly different worlds</a></li>
+    <li><a href="#reward">Walking like an animal: the reward</a></li>
+    <li><a href="#phase2">Phase 2: learning to feel the floor</a></li>
+    <li><a href="#deploy">Two clocks, no conductor: deployment</a></li>
+    <li><a href="#math-rl">The math of Phase 1: from return to PPO</a></li>
+    <li><a href="#math-adapt">The math of Phase 2: regression on your own mistakes</a></li>
+    <li><a href="#math-details">Reward, curriculum, convolutions and clocks</a></li>
+    <li><a href="#training">Training and inference, step by step</a></li>
+    <li><a href="#results">What the experiments show</a></li>
+    <li><a href="#limits">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>RMA combines two kinds of learning: reinforcement learning (Phase 1) and plain supervised regression (Phase 2). It also lives on a real robot, so we need a little mechanics: PD control, friction and mechanical work. We will go from the most basic idea to the most advanced, and each concept ends with a pointer to where the paper uses it.</p>
+
+<p>Throughout the post we color the recurring quantities the same way everywhere: <span class="w-orange">orange</span> for the privileged <span class="w-orange">environment factors \(e_t\)</span>, <span class="w-blue">blue</span> for the true <span class="w-blue">extrinsics \(z_t\)</span>, <span class="w-pink">pink</span> for the <span class="w-pink">estimated extrinsics \(\hat z_t\)</span>, <span class="w-green">green</span> for the <span class="w-green">state-action history</span>, and <span class="w-purple">purple</span> for rewards and advantages.</p>
+
+<h3 id="primer-expect">1. Expectations: the average you would get if you tried forever</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You grasp a cup 1,000 times and log how long each grasp takes. The average of those times is a good estimate of the "expected" grasp time. The expectation is that average in the limit of infinitely many tries.</p></div>
+<p>If a random quantity \(X\) takes value \(x\) with probability \(p(x)\), its <strong>expectation</strong> is the probability-weighted average</p>
+$$ \mathbb{E}[X] = \sum_x p(x)\,x \qquad\text{or, for continuous } X,\qquad \mathbb{E}[X] = \int p(x)\,x\,dx. $$
+<p>Here \(p\) is the probability (or density) and the sum or integral runs over every value \(X\) can take. We rarely compute this exactly. Instead we draw samples \(x_1,\dots,x_N\) and use the <strong>Monte Carlo estimate</strong> \(\mathbb{E}[X] \approx \frac{1}{N}\sum_i x_i\). When we write \(\mathbb{E}_{\tau\sim p(\tau)}[\cdot]\), the subscript says what is random: here a whole trajectory \(\tau\) drawn from the distribution \(p(\tau)\).</p>
+<p><strong>Tiny example.</strong> RMA's simulator samples the ground friction uniformly from \([0.05, 4.5]\) (Table I). A uniform variable on \([a,b]\) has density \(1/(b-a)\), so \(\mathbb{E}[\mu_f] = \int_a^b \frac{x}{b-a}dx = \frac{a+b}{2} = 2.275\). Draw three samples, say 0.4, 3.1 and 2.9: the Monte Carlo estimate is \(6.4/3 \approx 2.13\), already close.</p>
+<p><strong>Where it shows up here.</strong> The RL objective \(J(\pi)\) is an expectation over trajectories, and the Phase 2 loss is an expected squared error over histories.</p>
+
+<h3 id="primer-norm">2. Vectors and squared norms: one number for "how big"</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A gripper's position error has an x, y and z part. To ask "how far off am I?" you collapse the three into one distance. The squared norm is that distance squared, which is easier to differentiate.</p></div>
+<p>For a vector \(v = (v_1,\dots,v_n) \in \mathbb{R}^n\) (a list of \(n\) real numbers), the <strong>squared Euclidean norm</strong> is \(\lVert v\rVert^2 = \sum_{i=1}^n v_i^2\). The <strong>dot product</strong> of two vectors is \(u^\top v = \sum_i u_i v_i\). For a vector \(g\), \(\operatorname{diag}(g)\) is the square matrix with \(g\) on its diagonal and zeros elsewhere, so \(\operatorname{diag}(g)\,v\) just multiplies \(v\) element by element by \(g\).</p>
+<p><strong>Tiny example.</strong> \(v=(3,4)\): \(\lVert v\rVert^2 = 9+16 = 25\). With a foot-contact mask \(g=(1,0)\), \(\operatorname{diag}(g)v = (3,0)\) and its squared norm is 9: only the component in contact counts.</p>
+<p><strong>Where it shows up here.</strong> Eight of RMA's ten reward terms are negative squared norms, the foot-slip term uses \(\operatorname{diag}(g_t)\), and the Phase 2 loss is \(\lVert \hat z_t - z_t\rVert^2\).</p>
+
+<h3 id="primer-mdp">3. Markov decision processes, returns and discounting</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot plays an endless turn-based game against physics. Each turn it reads its sensors, sends a command, and physics replies with a new sensor reading and a score. The game's rules (physics) are fixed, but the robot does not know them.</p></div>
+<p>A <strong>Markov decision process (MDP)</strong> has states \(x_t\), actions \(a_t\), a transition distribution \(p(x_{t+1}\mid x_t, a_t)\), and a reward \(r_t = r(x_t, a_t)\). "Markov" means the next state depends only on the current state and action, not on older history. A <strong>policy</strong> \(\pi(a_t\mid x_t)\) is a rule (possibly random) for picking actions. A <strong>trajectory</strong> is \(\tau = (x_0, a_0, r_0, x_1, a_1, r_1, \dots)\). The <strong>discounted return</strong> is \(\sum_{t} \gamma^t r_t\) with a discount factor \(0 \lt \gamma \lt 1\) that makes near rewards count more than far ones.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="The agent-environment loop with RMA's real sizes: the policy sends 12 joint targets at 100 Hz, the simulator returns a 30-dimensional state and a reward.">
+    <rect class="f-green" x="40" y="70" width="180" height="80" rx="10"/>
+    <text x="130" y="105" text-anchor="middle" class="t-lg">Policy π</text>
+    <text x="130" y="128" text-anchor="middle" class="t-sm t-muted">neural network</text>
+    <rect class="f-gray" x="480" y="70" width="180" height="80" rx="10"/>
+    <text x="570" y="105" text-anchor="middle" class="t-lg">Physics</text>
+    <text x="570" y="128" text-anchor="middle" class="t-sm t-muted">RaiSim or the real A1</text>
+    <path class="ln" d="M220,90 C320,40 380,40 478,90" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="270" y="22" width="160" height="34" rx="6"/>
+    <text x="350" y="44" text-anchor="middle" class="t-sm">action aₜ ∈ ℝ¹² (100 Hz)</text>
+    <path class="ln" d="M480,130 C380,180 320,180 222,130" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="262" y="164" width="176" height="34" rx="6"/>
+    <text x="350" y="186" text-anchor="middle" class="t-sm">next state ∈ ℝ³⁰</text>
+    <rect class="f-purple" x="450" y="170" width="110" height="34" rx="6"/>
+    <text x="505" y="192" text-anchor="middle" class="t-sm">reward</text>
+  </svg>
+  <figcaption>The MDP loop. In RMA the action is 12 desired joint angles and the state is 30 numbers (joint angles, joint velocities, roll, pitch, foot contacts). One turn of the loop lasts 0.01 s.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Rewards \(r_0=1, r_1=1, r_2=1\) with \(\gamma = 0.998\) (RMA's value, supplementary S1) give a return of \(1 + 0.998 + 0.998^2 = 2.994\). A useful rule of thumb: the <strong>effective horizon</strong> is \(1/(1-\gamma) = 1/0.002 = 500\) steps, which at 100 Hz is 5 seconds. The weight \(\gamma^t\) halves after \(\ln 0.5/\ln 0.998 \approx 346\) steps (3.5 s). So RMA's policy cares about the next few seconds of walking.</p>
+<p><strong>Where it shows up here.</strong> Phase 1 maximizes the expected discounted return \(J(\pi)\) (Sec. III-A).</p>
+
+<div class="note"><span class="label">A subtle point</span><p>The real robot is <em>not</em> Markov in its 30-dim state: the same joint readings can lead to very different futures on ice and on carpet. The friction is a hidden part of the state. Much of RMA is about restoring the Markov property by giving the policy an estimate of that hidden part.</p></div>
+
+<h3 id="primer-gauss">4. Gaussian policies and log-likelihood</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A tennis player aims for a spot, but the ball lands in a cloud around it. A Gaussian policy is "aim here, with this much scatter". The scatter is what lets RL try new things.</p></div>
+<p>For continuous actions the policy outputs the mean \(m\) of a <strong>Gaussian (normal) distribution</strong> and samples around it. In one dimension with standard deviation \(\sigma\):</p>
+$$ p(a) = \frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left(-\frac{(a-m)^2}{2\sigma^2}\right),\qquad \log p(a) = -\frac{(a-m)^2}{2\sigma^2} - \log\sigma - \tfrac12\log 2\pi. $$
+<p>For 12 independent joints, the log-probabilities add. The <strong>log-likelihood</strong> \(\log \pi_\theta(a\mid x)\) is the quantity policy gradients differentiate, with \(\theta\) the network weights.</p>
+<p><strong>Tiny example.</strong> Mean \(m = 0.1\) rad, \(\sigma = 0.2\), sampled action \(a = 0.3\): \((a-m)^2/(2\sigma^2) = 0.04/0.08 = 0.5\), so \(\log p = -0.5 - \log 0.2 - 0.919 = -0.5 + 1.609 - 0.919 = 0.19\).</p>
+<p><strong>Where it shows up here.</strong> RMA's base policy is a Gaussian; the authors drop the usual entropy bonus and instead keep the standard deviation above 0.2 "to ensure exploration" (supplementary S1).</p>
+
+<h3 id="primer-grad">5. Gradients, the chain rule and gradient descent</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Standing on a foggy hill, you feel the slope under your feet and take a small step downhill. Repeat. The gradient is the slope; the learning rate is the step size.</p></div>
+<p>For a loss \(L(w)\) that depends on parameters \(w\), the <strong>gradient</strong> \(\nabla_w L\) is the vector of partial derivatives \(\partial L/\partial w_i\). <strong>Gradient descent</strong> updates \(w \leftarrow w - \lambda \nabla_w L\) with learning rate \(\lambda\) (gradient <em>ascent</em> uses \(+\) to maximize). The <strong>chain rule</strong> says that if \(L\) depends on \(w\) through an intermediate \(z = f(w)\), then \(\frac{\partial L}{\partial w} = \frac{\partial L}{\partial z}\frac{\partial z}{\partial w}\). <strong>Adam</strong> is gradient descent with per-parameter step sizes from running averages of the gradient (\(\beta_1\)) and its square (\(\beta_2\)).</p>
+<p><strong>Tiny example.</strong> \(L(w) = (2w-3)^2\). Chain rule with \(z = 2w-3\): \(\partial L/\partial w = 2z \cdot 2 = 4(2w-3)\). At \(w=0\) the gradient is \(-12\); with \(\lambda = 0.05\) the update gives \(w = 0.6\), and \(L\) drops from 9 to 3.24.</p>
+<p><strong>Where it shows up here.</strong> Both phases use Adam with learning rate \(5\times10^{-4}\), \(\beta=(0.9, 0.999)\), \(\epsilon = 10^{-8}\). The chain rule is how the RL loss trains the <em>encoder</em> \(\mu\) "end to end": the gradient flows from the policy back through \(z_t\) into \(\mu\).</p>
+
+<h3 id="primer-pg">6. Policy gradients and advantages</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A coach watches a match replay. Moves that worked out better than usual get "do more of that", moves that worked out worse get "do less". The coach does not need a model of the opponent, only the outcomes.</p></div>
+<p>The <strong>policy gradient theorem</strong> (derived in full in <a href="#math-rl">Part 3</a>) says</p>
+$$ \nabla_\theta J(\theta) = \mathbb{E}_{\tau}\Big[\sum_t \nabla_\theta \log \pi_\theta(a_t\mid x_t)\, \class{m-purple}{\hat A_t}\Big], $$
+<p>where the <strong>advantage</strong> \(\class{m-purple}{\hat A_t}\) measures how much better action \(a_t\) turned out than the policy's average behavior in state \(x_t\). A <strong>value function</strong> \(V(x)\) estimates the expected return from state \(x\); the advantage is roughly "what actually happened" minus \(V(x_t)\).</p>
+<p><strong>Tiny example.</strong> Take a one-step problem with two actions and \(\pi(\text{left}) = \sigma(\theta)\) (the logistic function). Suppose "left" earned \(\hat A = +2\). Then \(\nabla_\theta \log\sigma(\theta) = 1 - \sigma(\theta)\); at \(\theta=0\) this is 0.5, so the gradient is \(0.5 \times 2 = 1\) and gradient ascent raises the probability of "left".</p>
+<p><strong>Where it shows up here.</strong> The base policy and encoder are trained with PPO, which is built on this gradient, using <strong>generalized advantage estimation (GAE)</strong> with \(\lambda = 0.95\), \(\gamma = 0.998\).</p>
+
+<h3 id="primer-ppo">7. PPO: take a step, but not too big a step</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You are tuning a controller from logged data. If you change the gains a lot, the old logs no longer describe what the new controller will do. PPO says: use the old logs, but refuse any change that moves the action probabilities by more than 20%.</p></div>
+<p>PPO collects data with the old policy \(\pi_{\text{old}}\), then optimizes the <strong>probability ratio</strong> \(\rho_t(\theta) = \pi_\theta(a_t\mid x_t)/\pi_{\text{old}}(a_t\mid x_t)\) inside a <strong>clipped surrogate objective</strong>:</p>
+$$ L^{\text{CLIP}}(\theta) = \mathbb{E}_t\Big[\min\big(\rho_t(\theta)\class{m-purple}{\hat A_t},\ \operatorname{clip}(\rho_t(\theta), 1-\epsilon, 1+\epsilon)\,\class{m-purple}{\hat A_t}\big)\Big]. $$
+<p>\(\operatorname{clip}(\rho, 1-\epsilon, 1+\epsilon)\) squashes \(\rho\) into \([1-\epsilon, 1+\epsilon]\). RMA uses \(\epsilon = 0.2\), so the ratio is clipped to \([0.8, 1.2]\) (supplementary S1).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="The PPO clipped objective as a function of the probability ratio, for positive and negative advantage. It goes flat beyond 1.2 for positive advantage and below 0.8 for negative advantage.">
+    <text x="175" y="20" text-anchor="middle" class="t-lg">Advantage A &gt; 0</text>
+    <line class="ln" x1="40" y1="200" x2="320" y2="200" marker-end="url(#ah)"/>
+    <line class="ln" x1="40" y1="210" x2="40" y2="35" marker-end="url(#ah)"/>
+    <line class="ln-muted" x1="152" y1="200" x2="152" y2="60"/>
+    <line class="ln-muted" x1="208" y1="200" x2="208" y2="60"/>
+    <path class="s-blue" d="M40,200 L208,90 L310,90" style="stroke-width:3"/>
+    <path class="ln-muted" d="M208,90 L310,24"/>
+    <text x="152" y="222" text-anchor="middle" class="t-sm">0.8</text>
+    <text x="208" y="222" text-anchor="middle" class="t-sm">1.2</text>
+    <text x="300" y="222" text-anchor="middle" class="t-sm">ratio ρ</text>
+    <text x="265" y="112" text-anchor="middle" class="t-sm">flat: no gain</text>
+    <text x="232" y="36" text-anchor="end" class="t-sm t-muted">unclipped ρA</text>
+    <text x="475" y="20" text-anchor="middle" class="t-lg">Advantage A &lt; 0</text>
+    <line class="ln" x1="380" y1="60" x2="660" y2="60" marker-end="url(#ah)"/>
+    <line class="ln" x1="380" y1="225" x2="380" y2="35" marker-end="url(#ah)"/>
+    <line class="ln-muted" x1="492" y1="60" x2="492" y2="225"/>
+    <line class="ln-muted" x1="548" y1="60" x2="548" y2="225"/>
+    <path class="s-pink" d="M380,140 L492,140 L610,224" style="stroke-width:3"/>
+    <path class="ln-muted" d="M380,60 L492,140"/>
+    <text x="492" y="50" text-anchor="middle" class="t-sm">0.8</text>
+    <text x="548" y="50" text-anchor="middle" class="t-sm">1.2</text>
+    <text x="640" y="50" text-anchor="middle" class="t-sm">ratio ρ</text>
+    <text x="435" y="160" text-anchor="middle" class="t-sm">flat: no gain</text>
+    <text x="636" y="186" text-anchor="middle" class="t-sm">keeps falling</text>
+  </svg>
+  <figcaption>The clipped objective as a function of the ratio ρ. For a good action (left) pushing ρ above 1.2 earns nothing more. For a bad action (right) pushing ρ below 0.8 earns nothing more. In the other direction the penalty stays, so PPO can always undo a mistake.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> \(\hat A = 2\), \(\rho = 1.5\): unclipped term \(1.5\times2 = 3\), clipped term \(1.2 \times 2 = 2.4\), and the min is 2.4. The gradient of a constant (2.4) with respect to \(\theta\) is zero, so this sample stops pushing. With \(\hat A = -2\) and \(\rho = 1.5\): unclipped \(-3\), clipped \(-2.4\), min \(-3\), so the sample still pushes \(\rho\) down.</p>
+<p><strong>Where it shows up here.</strong> Phase 1: 15,000 PPO iterations, each with 80,000 transitions split into 4 mini-batches, 4 passes. <a href="#math-rl">Part 3</a> derives where this objective comes from.</p>
+
+<h3 id="primer-mse">8. Regression and mean squared error</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A new technician learns to estimate a part's weight just by lifting it. Each time they guess, the scale shows the true weight, and they adjust their "feel". That is supervised regression: inputs, a guess, the true answer, and a penalty for the gap.</p></div>
+<p>In <strong>regression</strong> we have pairs \((h, y)\) of inputs and targets and a model \(f_\phi(h)\) with parameters \(\phi\). The <strong>mean squared error (MSE)</strong> loss is</p>
+$$ \mathcal{L}(\phi) = \mathbb{E}_{(h,y)}\big[\lVert f_\phi(h) - y\rVert^2\big]. $$
+<p>A key fact (proved in <a href="#math-adapt">Part 3</a>): among all functions of \(h\), the one with the lowest MSE is the <strong>conditional mean</strong> \(f^*(h) = \mathbb{E}[y\mid h]\). If the input does not fully determine the target, the best regressor predicts the average of the targets that are consistent with what it sees.</p>
+<p><strong>Tiny example.</strong> Three histories look identical to the model, but their targets are 1, 2 and 6. The best single guess \(c\) minimizes \((c-1)^2 + (c-2)^2 + (c-6)^2\). Setting the derivative \(2(3c - 9)\) to zero gives \(c=3\), the mean, with MSE \((4+1+9)/3 = 14/3\).</p>
+<p><strong>Where it shows up here.</strong> Phase 2 trains the adaptation module by MSE regression of \(\class{m-pink}{\hat z_t}\) onto \(\class{m-blue}{z_t}\).</p>
+
+<h3 id="primer-latent">9. Latent embeddings and bottlenecks</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A mechanic does not need the full spec sheet of a car to drive it well; "this one brakes late and pulls left" is enough. A latent embedding is that short, behavior-relevant summary.</p></div>
+<p>An <strong>encoder</strong> is a function \(\mu: \mathbb{R}^{n} \to \mathbb{R}^{d}\) that maps a long description to a shorter vector, the <strong>latent embedding</strong>. When \(d \lt n\) the encoder is a <strong>bottleneck</strong>: it must throw information away, and when it is trained for a task it keeps only what the task needs. RMA's encoder maps the 17 environment factors to an 8-dim vector that the paper calls the <strong>extrinsics</strong>. (The paper does not explain the name; a reasonable reading is "properties of the world outside the robot's body", as opposed to the robot's own state.)</p>
+<p><strong>Tiny example.</strong> Suppose all that matters for walking is the "effective strength" \(s = \text{motor strength} / \text{total mass}\). A robot with strength 1.1 and mass 13.2 kg and one with strength 1.0 and mass 12 kg both have \(s = 1/12\). Their factor vectors differ, but a good 1-dim latent \(z = s\) is identical, and so should be the action. Two different \(e\) with the same effect on the motion are <strong>not identifiable</strong> from motion, and the latent does not need to tell them apart.</p>
+<p><strong>Where it shows up here.</strong> \(\class{m-blue}{z_t} = \mu(\class{m-orange}{e_t})\) with \(e_t \in \mathbb{R}^{17}\), \(z_t\in\mathbb{R}^8\) (Eq. 1). The paper argues this sidesteps identifiability problems that plague estimating \(e_t\) directly (Sec. I).</p>
+
+<h3 id="primer-conv">10. 1-D temporal convolutions over histories</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To detect a slip you do not stare at one sensor reading; you look for a pattern over a few consecutive readings ("the foot was in contact but the joint kept moving"). A temporal convolution is a small pattern detector slid along time.</p></div>
+<p>Take a sequence of \(L\) vectors, each with \(C_{\text{in}}\) channels, stacked as an array of shape \((C_{\text{in}}, L)\). A <strong>1-D convolution</strong> with kernel size \(K\), stride \(S\) and \(C_{\text{out}}\) output channels computes, for each output position \(j\) and output channel \(c\),</p>
+$$ y_{c,j} = b_c + \sum_{c'=1}^{C_{\text{in}}}\sum_{k=0}^{K-1} W_{c,c',k}\; u_{c',\,jS + k}. $$
+<p>The same weights \(W\) are used at every position (weight sharing), so a "slip detector" learned at one moment works at every moment. Without padding the output length is \(\lfloor (L - K)/S\rfloor + 1\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="A kernel of size 8 with stride 4 slides along a 50-step history, producing 11 outputs; two more layers with kernel 5 reduce this to 7 and then 3.">
+    <text x="20" y="40" class="t-sm">input: 50 steps × 32 ch</text>
+    <g>
+      <rect class="f-blue" x="180" y="24" width="10" height="24"/><rect class="f-blue" x="190" y="24" width="10" height="24"/><rect class="f-blue" x="200" y="24" width="10" height="24"/><rect class="f-blue" x="210" y="24" width="10" height="24"/><rect class="f-blue" x="220" y="24" width="10" height="24"/><rect class="f-blue" x="230" y="24" width="10" height="24"/><rect class="f-blue" x="240" y="24" width="10" height="24"/><rect class="f-blue" x="250" y="24" width="10" height="24"/><rect class="f-blue" x="260" y="24" width="10" height="24"/><rect class="f-blue" x="270" y="24" width="10" height="24"/>
+      <rect class="f-blue" x="280" y="24" width="10" height="24"/><rect class="f-blue" x="290" y="24" width="10" height="24"/><rect class="f-blue" x="300" y="24" width="10" height="24"/><rect class="f-blue" x="310" y="24" width="10" height="24"/><rect class="f-blue" x="320" y="24" width="10" height="24"/><rect class="f-blue" x="330" y="24" width="10" height="24"/><rect class="f-blue" x="340" y="24" width="10" height="24"/><rect class="f-blue" x="350" y="24" width="10" height="24"/><rect class="f-blue" x="360" y="24" width="10" height="24"/><rect class="f-blue" x="370" y="24" width="10" height="24"/>
+      <rect class="f-blue" x="380" y="24" width="10" height="24"/><rect class="f-blue" x="390" y="24" width="10" height="24"/><rect class="f-blue" x="400" y="24" width="10" height="24"/><rect class="f-blue" x="410" y="24" width="10" height="24"/><rect class="f-blue" x="420" y="24" width="10" height="24"/><rect class="f-blue" x="430" y="24" width="10" height="24"/><rect class="f-blue" x="440" y="24" width="10" height="24"/><rect class="f-blue" x="450" y="24" width="10" height="24"/><rect class="f-blue" x="460" y="24" width="10" height="24"/><rect class="f-blue" x="470" y="24" width="10" height="24"/>
+      <rect class="f-blue" x="480" y="24" width="10" height="24"/><rect class="f-blue" x="490" y="24" width="10" height="24"/><rect class="f-blue" x="500" y="24" width="10" height="24"/><rect class="f-blue" x="510" y="24" width="10" height="24"/><rect class="f-blue" x="520" y="24" width="10" height="24"/><rect class="f-blue" x="530" y="24" width="10" height="24"/><rect class="f-blue" x="540" y="24" width="10" height="24"/><rect class="f-blue" x="550" y="24" width="10" height="24"/><rect class="f-blue" x="560" y="24" width="10" height="24"/><rect class="f-blue" x="570" y="24" width="10" height="24"/>
+      <rect class="f-blue" x="580" y="24" width="10" height="24"/><rect class="f-blue" x="590" y="24" width="10" height="24"/><rect class="f-blue" x="600" y="24" width="10" height="24"/><rect class="f-blue" x="610" y="24" width="10" height="24"/><rect class="f-blue" x="620" y="24" width="10" height="24"/><rect class="f-blue" x="630" y="24" width="10" height="24"/><rect class="f-blue" x="640" y="24" width="10" height="24"/><rect class="f-blue" x="650" y="24" width="10" height="24"/><rect class="f-blue" x="660" y="24" width="10" height="24"/><rect class="f-blue" x="670" y="24" width="10" height="24"/>
+    </g>
+    <rect class="s-pink" x="178" y="20" width="84" height="32" rx="3" style="stroke-width:2.5"/>
+    <rect class="s-pink" x="218" y="16" width="84" height="40" rx="3" style="stroke-width:1.5;stroke-dasharray:4 3"/>
+    <text x="220" y="72" text-anchor="middle" class="t-sm">kernel 8</text>
+    <text x="300" y="72" text-anchor="start" class="t-sm t-muted">shifted by stride 4</text>
+    <line class="ln" x1="220" y1="78" x2="235" y2="104" marker-end="url(#ah)"/>
+    <text x="20" y="122" class="t-sm">conv1 [32,32,8,4]: 11</text>
+    <g>
+      <rect class="f-yellow" x="230" y="108" width="20" height="22"/><rect class="f-yellow" x="250" y="108" width="20" height="22"/><rect class="f-yellow" x="270" y="108" width="20" height="22"/><rect class="f-yellow" x="290" y="108" width="20" height="22"/><rect class="f-yellow" x="310" y="108" width="20" height="22"/><rect class="f-yellow" x="330" y="108" width="20" height="22"/><rect class="f-yellow" x="350" y="108" width="20" height="22"/><rect class="f-yellow" x="370" y="108" width="20" height="22"/><rect class="f-yellow" x="390" y="108" width="20" height="22"/><rect class="f-yellow" x="410" y="108" width="20" height="22"/><rect class="f-yellow" x="430" y="108" width="20" height="22"/>
+    </g>
+    <text x="20" y="172" class="t-sm">conv2 [32,32,5,1]: 7</text>
+    <g>
+      <rect class="f-yellow" x="270" y="158" width="20" height="22"/><rect class="f-yellow" x="290" y="158" width="20" height="22"/><rect class="f-yellow" x="310" y="158" width="20" height="22"/><rect class="f-yellow" x="330" y="158" width="20" height="22"/><rect class="f-yellow" x="350" y="158" width="20" height="22"/><rect class="f-yellow" x="370" y="158" width="20" height="22"/><rect class="f-yellow" x="390" y="158" width="20" height="22"/>
+    </g>
+    <text x="20" y="222" class="t-sm">conv3 [32,32,5,1]: 3</text>
+    <g>
+      <rect class="f-yellow" x="310" y="208" width="20" height="22"/><rect class="f-yellow" x="330" y="208" width="20" height="22"/><rect class="f-yellow" x="350" y="208" width="20" height="22"/>
+    </g>
+    <line class="ln" x1="380" y1="219" x2="450" y2="219" marker-end="url(#ah)"/>
+    <text x="458" y="214" class="t-sm">flatten 3×32 = 96</text>
+    <text x="458" y="232" class="t-sm">linear → ẑ ∈ ℝ⁸</text>
+  </svg>
+  <figcaption>RMA's adaptation-module CNN, layer by layer. Each layer is written [in channels, out channels, kernel, stride] as in Sec. IV-B. The output lengths 11, 7, 3 assume no padding (the paper does not say).</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> One channel, sequence \(u = (0, 0, 1, 3, 3)\), kernel \(W = (-1, 1)\), stride 1, no bias: outputs are \(u_{j+1}-u_j = (0, 1, 2, 0)\), a velocity detector. Length check: \(\lfloor(5-2)/1\rfloor+1 = 4\). For RMA's first layer: \(\lfloor(50-8)/4\rfloor + 1 = 11\).</p>
+<p><strong>Where it shows up here.</strong> The adaptation module \(\phi\) is a 3-layer 1-D CNN over 50 time steps (Sec. IV-B).</p>
+
+<h3 id="primer-pd">11. Joint position targets and PD control</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Attach each joint to its target angle by a spring (pulls toward the target) and a shock absorber (resists fast motion). The policy only moves the spring's anchor point; the spring does the pulling.</p></div>
+<p>RMA's action is not a torque. It is a vector of 12 <strong>desired joint angles</strong> \(a_t = \hat q \in \mathbb{R}^{12}\). A <strong>proportional-derivative (PD) controller</strong> turns that target into motor torque:</p>
+$$ \tau = K_p(\hat q - q) + K_d(\hat{\dot q} - \dot q), $$
+<p>where \(q\) and \(\dot q\) are the measured joint angles and velocities, \(K_p\) is the stiffness (Nm/rad), \(K_d\) the damping (Nm·s/rad), and the target velocity \(\hat{\dot q}\) is set to 0 (Sec. IV-A). On the real A1, \(K_p = 55\) and \(K_d = 0.8\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="PD control: the policy sets a target angle at 100 Hz; the PD law converts the angle error and velocity into torque; the motor drives the leg.">
+    <rect class="f-green" x="20" y="70" width="120" height="60" rx="8"/>
+    <text x="80" y="105" text-anchor="middle">policy π</text>
+    <line class="ln" x1="140" y1="100" x2="210" y2="100" marker-end="url(#ah)"/>
+    <text x="175" y="90" text-anchor="middle" class="t-sm">q̂</text>
+    <rect class="f-pink" x="212" y="60" width="210" height="80" rx="8"/>
+    <text x="317" y="92" text-anchor="middle">PD: τ = Kp(q̂ − q) − Kd q̇</text>
+    <text x="317" y="117" text-anchor="middle" class="t-sm t-muted">Kp = 55, Kd = 0.8 on the A1</text>
+    <line class="ln" x1="422" y1="100" x2="492" y2="100" marker-end="url(#ah)"/>
+    <text x="457" y="90" text-anchor="middle" class="t-sm">τ</text>
+    <rect class="f-gray" x="494" y="60" width="180" height="80" rx="8"/>
+    <text x="584" y="95" text-anchor="middle">12 motors + legs</text>
+    <text x="584" y="118" text-anchor="middle" class="t-sm t-muted">3 per leg</text>
+    <path class="ln" d="M584,140 L584,175 L317,175 L317,142" marker-end="url(#ah)"/>
+    <text x="450" y="192" text-anchor="middle" class="t-sm">measured q, q̇ (encoders)</text>
+  </svg>
+  <figcaption>The policy sets where each joint should be; a fast PD loop decides how hard to push. Because the PD loop is a spring, the same target can produce very different motion on ice and on carpet.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Target 0.10 rad above the current knee angle, knee moving at 2 rad/s: \(\tau = 55\times0.10 - 0.8\times2 = 5.5 - 1.6 = 3.9\) Nm. If the motors are 10% weaker (motor strength 0.9, a factor RMA randomizes), the same command delivers only about 3.5 Nm.</p>
+<p><strong>Where it shows up here.</strong> The action space; the randomized \(K_p \in [50,60]\), \(K_d\in[0.4,0.8]\) and motor strength \(\in[0.90,1.10]\) in training (Table I); and the paper's "key insight": <em>when we command a movement, the actual movement differs from it in a way that depends on the extrinsics</em> (Sec. I).</p>
+
+<h3 id="primer-gait">12. Gaits, foot contacts, friction and slip</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A gripper holding a cup can only push sideways as hard as friction allows. Push harder and the cup slides. A foot on the ground is a gripper holding the planet.</p></div>
+<p>A <strong>gait</strong> is the pattern of which feet are on the ground over time (a trot moves diagonal pairs together). Each foot in contact gets a ground reaction force \(f\) with normal part \(f_n\) and tangential part \(f_t\). Coulomb friction limits the tangential part: \(\lVert f_t\rVert \le \mu_f f_n\), with \(\mu_f\) the friction coefficient. If the leg demands more than that, the foot <strong>slips</strong>: it moves while in contact. The <strong>contact indicator</strong> \(g \in \{0,1\}^4\) says which feet touch the ground; the A1 reads it from foot sensors.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 210" role="img" aria-label="Friction cones on a normal floor and on oil. On oil the cone is so narrow that the same push makes the foot slip.">
+    <text x="175" y="22" text-anchor="middle" class="t-lg">dry floor, μ ≈ 1</text>
+    <line class="ln-thick" x1="40" y1="170" x2="310" y2="170"/>
+    <path class="f-green" d="M175,170 L95,90 L255,90 Z" style="fill-opacity:0.6"/>
+    <circle class="d-blue" cx="175" cy="170" r="7"/>
+    <line class="ln" x1="175" y1="170" x2="215" y2="105" marker-end="url(#ah)"/>
+    <text x="232" y="122" class="t-sm">foot force: inside cone</text>
+    <text x="175" y="195" text-anchor="middle" class="t-sm t-muted">foot sticks</text>
+    <text x="525" y="22" text-anchor="middle" class="t-lg">oily sheet, μ ≈ 0.05</text>
+    <line class="ln-thick" x1="390" y1="170" x2="660" y2="170"/>
+    <rect class="f-orange" x="390" y="166" width="270" height="8"/>
+    <path class="f-green" d="M525,170 L521,90 L529,90 Z" style="fill-opacity:0.6"/>
+    <circle class="d-blue" cx="525" cy="170" r="7"/>
+    <line class="ln" x1="525" y1="170" x2="565" y2="105" marker-end="url(#ah)"/>
+    <text x="580" y="122" class="t-sm">outside cone</text>
+    <line class="ln" x1="540" y1="190" x2="600" y2="190" marker-end="url(#ah)"/>
+    <text x="470" y="195" text-anchor="middle" class="t-sm t-muted">foot slips</text>
+  </svg>
+  <figcaption>The friction cone. Any foot force inside the cone is possible without sliding. Friction 0.05 (the bottom of RMA's training range) makes the cone a thin needle.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> A foot carries a quarter of a 12 kg robot: \(f_n \approx 3\times 9.81 \approx 29\) N. With \(\mu_f = 1\) it can push sideways with up to 29 N. With \(\mu_f = 0.05\), only about 1.5 N before it slides.</p>
+<p><strong>Where it shows up here.</strong> Friction is one of the 17 environment factors, ranging over \([0.05, 4.5]\) in training; the foot-slip reward penalizes foot velocity while in contact; the oily-surface experiment (Fig. 4).</p>
+
+<h3 id="primer-work">13. Mechanical work, energy and reward shaping</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Animals walk the way they do largely because it is cheap: evolution penalizes wasted energy and jarring impacts. Put the same costs into a robot's reward and a natural gait can emerge without telling it how to step.</p></div>
+<p>A joint applying torque \(\tau\) while turning by \(\Delta q\) does <strong>work</strong> \(W = \tau\,\Delta q\) (joules). For 12 joints over one control step, \(W = \tau^\top (q_t - q_{t-1})\). <strong>Reward shaping</strong> adds terms to the reward that make desirable behavior easier to find. RMA's shaping terms are mostly "bioenergetic" costs: work, ground impact (change in foot force), and smoothness (change in torque), motivated by Polet and Bertram's finding that energy-optimal quadruped models discover natural gaits (Sec. III-A, ref. [42]).</p>
+<p><strong>Tiny example.</strong> Two joints with \(\tau = (3, -2)\) Nm moving \(\Delta q = (0.01, 0.02)\) rad: \(\tau^\top\Delta q = 0.03 - 0.04 = -0.01\) J. RMA penalizes the absolute value, \(0.01\) J, times its weight 0.002. Note that the absolute value is taken of the summed work, so positive work at one joint can cancel negative work at another.</p>
+<p><strong>Where it shows up here.</strong> Reward terms 3 to 5 (work, ground impact, smoothness) and the curriculum that ramps all penalties in slowly.</p>
+
+<h3 id="primer-sysid">14. Domain randomization, privileged information and system identification</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To prepare for any kitchen, a chef can either learn one cautious recipe that works everywhere (randomization), or first taste the ingredients and then cook to suit them (identification). RMA does the second, but "tasting" is done by a learned network from the last half second of cooking.</p></div>
+<p>Three ideas that RMA blends:</p>
+<ul>
+<li><strong>Domain randomization (DR):</strong> sample physics parameters \(e\) (mass, friction, motor strength...) from a distribution in every simulated episode, and train one policy \(\pi(a\mid x)\) that does well on average. It is robust but conservative: a single action must suit ice and carpet alike.</li>
+<li><strong>Privileged information:</strong> in simulation we can read \(e\) directly, so we can train a policy \(\pi(a\mid x, e)\) that knows the physics. It cannot be deployed as is, because the real robot does not know \(e\).</li>
+<li><strong>System identification (sysID):</strong> estimate the unknown parameters from data. <em>Explicit</em> sysID estimates \(\hat e\) itself, then feeds it to the policy. <em>Implicit</em> sysID estimates only a task-relevant summary (a latent \(z\)), never the physical numbers.</li>
+</ul>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="Explicit system identification predicts physical parameters then feeds them to the policy; implicit identification, as in RMA, predicts a latent extrinsics vector that the policy was trained to use.">
+    <text x="20" y="40" class="t-lg">Explicit</text>
+    <rect class="f-green" x="120" y="18" width="110" height="40" rx="6"/><text x="175" y="43" text-anchor="middle" class="t-sm">history</text>
+    <line class="ln" x1="230" y1="38" x2="280" y2="38" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="282" y="18" width="150" height="40" rx="6"/><text x="357" y="43" text-anchor="middle" class="t-sm">ê: friction, mass...</text>
+    <line class="ln" x1="432" y1="38" x2="482" y2="38" marker-end="url(#ah)"/>
+    <rect class="f-green" x="484" y="18" width="110" height="40" rx="6"/><text x="539" y="43" text-anchor="middle" class="t-sm">π(x, ê)</text>
+    <text x="357" y="80" text-anchor="middle" class="t-sm t-muted">must recover every number, even ones with no visible effect</text>
+    <text x="20" y="140" class="t-lg">Implicit</text>
+    <rect class="f-green" x="120" y="118" width="110" height="40" rx="6"/><text x="175" y="143" text-anchor="middle" class="t-sm">history</text>
+    <line class="ln" x1="230" y1="138" x2="280" y2="138" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="282" y="118" width="150" height="40" rx="6"/><text x="357" y="143" text-anchor="middle" class="t-sm">ẑ ∈ ℝ⁸ (latent)</text>
+    <line class="ln" x1="432" y1="138" x2="482" y2="138" marker-end="url(#ah)"/>
+    <rect class="f-green" x="484" y="118" width="110" height="40" rx="6"/><text x="539" y="143" text-anchor="middle" class="t-sm">π(x, ẑ)</text>
+    <text x="357" y="182" text-anchor="middle" class="t-sm t-muted">only needs what changes the right action (RMA)</text>
+  </svg>
+  <figcaption>Explicit versus implicit system identification. RMA's SysID baseline is the top row; RMA itself is the bottom row.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Suppose friction 4.0 and friction 4.5 produce exactly the same walking (both are "very grippy"). Explicit sysID is graded on telling them apart and will waste capacity or be wrong; implicit sysID is graded only on matching the latent, which the encoder already mapped to nearly the same point.</p>
+<p><strong>Where it shows up here.</strong> RMA's two baselines "Robust" (pure DR) and "SysID" (explicit, after Yu et al. [57]) bracket RMA's implicit approach (Sec. V, Table II).</p>
+
+<div class="recap"><span class="label">Recap of the toolkit</span><ul>
+<li>RL maximizes an expected discounted return; policy gradients push up the log-probability of actions with positive advantage; PPO clips the step to a 20% probability change.</li>
+<li>MSE regression learns the conditional mean of the target given what the model can see.</li>
+<li>A latent bottleneck keeps only the behavior-relevant part of a long description.</li>
+<li>A 1-D convolution is a pattern detector slid along time.</li>
+<li>The robot's action is a joint-angle target; a PD spring turns it into torque, so the physics (friction, strength, mass) shapes the motion that results.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<p>Let's begin by treating RMA as a black box. Every 10 milliseconds it receives the robot's proprioception (what the robot feels about its own body: joint angles, joint speeds, body tilt, which feet are touching the ground) and sends out 12 target joint angles. Nothing else: no camera, no map, no friction sensor. The same black box, with the same weights, is used on a wooden floor, a mattress, sand and an oil slick.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 210" role="img" aria-label="RMA as a black box: proprioception in, 12 joint targets out, at 100 Hz, on many terrains.">
+    <rect class="f-blue" x="20" y="70" width="170" height="70" rx="8"/>
+    <text x="105" y="100" text-anchor="middle">proprioception</text>
+    <text x="105" y="122" text-anchor="middle" class="t-sm t-muted">joints, IMU, foot contacts</text>
+    <line class="ln" x1="190" y1="105" x2="250" y2="105" marker-end="url(#ah)"/>
+    <rect class="f-green" x="252" y="55" width="190" height="100" rx="12"/>
+    <text x="347" y="100" text-anchor="middle" class="t-lg">RMA</text>
+    <text x="347" y="124" text-anchor="middle" class="t-sm t-muted">one fixed set of weights</text>
+    <line class="ln" x1="442" y1="105" x2="502" y2="105" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="504" y="70" width="176" height="70" rx="8"/>
+    <text x="592" y="100" text-anchor="middle">12 joint targets</text>
+    <text x="592" y="122" text-anchor="middle" class="t-sm t-muted">every 0.01 s</text>
+    <rect class="f-gray" x="40" y="172" width="80" height="26" rx="5"/><text x="80" y="190" text-anchor="middle" class="t-sm">sand</text>
+    <rect class="f-gray" x="130" y="172" width="80" height="26" rx="5"/><text x="170" y="190" text-anchor="middle" class="t-sm">mud</text>
+    <rect class="f-gray" x="220" y="172" width="80" height="26" rx="5"/><text x="260" y="190" text-anchor="middle" class="t-sm">grass</text>
+    <rect class="f-gray" x="310" y="172" width="80" height="26" rx="5"/><text x="350" y="190" text-anchor="middle" class="t-sm">mattress</text>
+    <rect class="f-gray" x="400" y="172" width="80" height="26" rx="5"/><text x="440" y="190" text-anchor="middle" class="t-sm">stairs</text>
+    <rect class="f-orange" x="490" y="172" width="80" height="26" rx="5"/><text x="530" y="190" text-anchor="middle" class="t-sm">oil</text>
+    <rect class="f-gray" x="580" y="172" width="100" height="26" rx="5"/><text x="630" y="190" text-anchor="middle" class="t-sm">12 kg load</text>
+    <text x="350" y="30" text-anchor="middle" class="t-sm t-muted">trained only in simulation, no real-world fine-tuning</text>
+  </svg>
+  <figcaption>From the outside, RMA is an ordinary feedback controller. The interesting part is that its behavior changes with the terrain even though nothing tells it what the terrain is.</figcaption>
+</figure>
+
+<div class="analogy"><span class="label">Analogy</span><p>Think of a hiker who steps from a dry trail onto a patch of wet clay. The first step slides a little. The hiker's nervous system notices the mismatch between the motion it commanded and the motion it got, concludes "slippery", and switches to short, flat-footed steps. No conscious measurement of friction happens; the "estimate" lives in the switch of walking style. RMA's adaptation module plays the nervous system's role, and its 8-number output is the "slippery, heavy, soft" feeling. <em>Where the analogy breaks:</em> the hiker also looks at the clay before stepping on it. RMA is blind; it can only react after its feet have felt the change.</p></div>
+
+<p>Why is this hard? Because a controller that works well needs to know things it cannot sense. On ice, a trot that pushes hard sideways slides; on a mattress, the same trot sinks and stalls. A domain-randomized policy has to pick one compromise gait for all of them. Earlier adaptive methods (for example Peng et al. [41]) first collected a small dataset in the new environment, 4 to 8 minutes of walking (50 episodes of 5 to 10 s), and then optimized a latent from it. RMA's footnote 1 states the contrast plainly: <em>RMA takes less than 1 s</em>. On a rocky slope, a robot that needs minutes of trial runs to adapt will have fallen many times before it adapts.</p>
+
+<h2 id="open-box">Opening the Box: Two Modules, Two Clocks</h2>
+<p>Inside the black box there are two neural networks that run side by side.</p>
+<ul>
+<li>The <strong>base policy</strong> \(\pi\) is the walking controller. It takes the current state \(x_t\), the previous action \(a_{t-1}\), and an 8-number vector of <strong>extrinsics</strong>, and outputs the next action \(a_t\). It runs at <strong>100 Hz</strong>.</li>
+<li>The <strong>adaptation module</strong> \(\phi\) is the "feel". It reads the last 50 states and actions (half a second) and outputs an estimate of the extrinsics, <span class="w-pink">\(\hat z_t\)</span>. It runs at <strong>10 Hz</strong>.</li>
+</ul>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 300" role="img" aria-label="Deployment architecture: the adaptation module reads 50 past states and actions and produces an 8-dim extrinsics estimate at 10 Hz; the base policy combines it with the current state and previous action to produce 12 joint targets at 100 Hz, which a PD controller converts into torques.">
+    <rect class="f-blue" x="20" y="30" width="150" height="70" rx="8"/>
+    <text x="95" y="58" text-anchor="middle" class="t-sm">history: 50 × (x, a)</text>
+    <text x="95" y="80" text-anchor="middle" class="t-sm t-muted">50 × 42 numbers</text>
+    <line class="ln" x1="170" y1="65" x2="215" y2="65" marker-end="url(#ah)"/>
+    <rect class="f-green" x="217" y="30" width="150" height="70" rx="8"/>
+    <text x="292" y="60" text-anchor="middle">adaptation φ</text>
+    <text x="292" y="82" text-anchor="middle" class="t-sm t-muted">MLP + 1-D CNN, 10 Hz</text>
+    <line class="ln" x1="367" y1="65" x2="412" y2="65" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="414" y="42" width="96" height="46" rx="6"/>
+    <text x="462" y="70" text-anchor="middle">ẑ ∈ ℝ⁸</text>
+    <path class="ln" d="M462,88 L462,150" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="20" y="160" width="150" height="70" rx="8"/>
+    <text x="95" y="188" text-anchor="middle" class="t-sm">state xₜ ∈ ℝ³⁰</text>
+    <text x="95" y="210" text-anchor="middle" class="t-sm">previous action ∈ ℝ¹²</text>
+    <line class="ln" x1="170" y1="195" x2="385" y2="195" marker-end="url(#ah)"/>
+    <rect class="f-green" x="387" y="152" width="150" height="86" rx="8"/>
+    <text x="462" y="188" text-anchor="middle">base policy π</text>
+    <text x="462" y="210" text-anchor="middle" class="t-sm t-muted">MLP, 100 Hz</text>
+    <line class="ln" x1="537" y1="195" x2="572" y2="195" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="574" y="170" width="126" height="50" rx="6"/>
+    <text x="637" y="192" text-anchor="middle" class="t-sm">aₜ = q̂ ∈ ℝ¹²</text>
+    <text x="637" y="210" text-anchor="middle" class="t-sm t-muted">to PD (Kp 55, Kd 0.8)</text>
+    <path class="ln-muted" d="M637,220 L637,275 L95,275 L95,232" marker-end="url(#ah-muted)"/>
+    <text x="366" y="268" text-anchor="middle" class="t-sm t-muted">robot moves; the new state is also appended to the history</text>
+    <path class="ln-muted" d="M60,232 L60,250 L10,250 L10,15 L95,15 L95,28" marker-end="url(#ah-muted)"/>
+  </svg>
+  </div>
+  <figcaption>The deployed system (paper Fig. 2, bottom). The base policy never waits for the adaptation module: it reads whatever estimate ẑ was written most recently.</figcaption>
+</figure>
+
+<p>Let's pin down every input with its real size (Sec. IV-A and IV-B):</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Symbol</th><th>Meaning</th><th class="num">Size</th></tr></thead>
+<tbody>
+<tr><td>\(x_t\)</td><td>joint angles (12), joint velocities (12), torso roll and pitch (2), binary foot contacts (4)</td><td class="num">30</td></tr>
+<tr><td>\(a_{t-1}\)</td><td>previous desired joint angles</td><td class="num">12</td></tr>
+<tr><td><span class="w-blue">\(z_t\)</span> / <span class="w-pink">\(\hat z_t\)</span></td><td>true / estimated extrinsics</td><td class="num">8</td></tr>
+<tr><td><span class="w-orange">\(e_t\)</span></td><td>privileged environment factors (simulation only)</td><td class="num">17</td></tr>
+<tr><td><span class="w-green">history</span></td><td>last \(k = 50\) states and actions (0.5 s)</td><td class="num">50 × 42</td></tr>
+<tr><td>\(a_t\)</td><td>desired joint angles for 12 motors (3 per leg)</td><td class="num">12</td></tr>
+</tbody></table></div>
+
+<p>Two details are easy to miss. First, the policy sees the <strong>previous action</strong>. Because the action is a PD target, comparing \(a_{t-1}\) with the joint angles in \(x_t\) tells the policy how far the joints fell short of where they were told to go, which is a one-step version of the adaptation module's job. Second, the state contains no body velocity and no yaw. The paper does not say why; a plausible reason is that the A1 cannot measure body velocity directly without a separate state estimator. Body velocity appears only in the reward, which is computed in the simulator where it is known exactly.</p>
+
+<p>The two modules are trained separately, in two phases, and only in simulation:</p>
+<ol>
+<li><strong>Phase 1</strong>: train the base policy \(\pi\) together with an <strong>environment factor encoder</strong> \(\mu\) that turns the simulator's true physics <span class="w-orange">\(e_t\)</span> into the true extrinsics <span class="w-blue">\(z_t = \mu(e_t)\)</span>. This is reinforcement learning with PPO.</li>
+<li><strong>Phase 2</strong>: freeze \(\pi\) and \(\mu\). Train the adaptation module \(\phi\) to predict <span class="w-blue">\(z_t\)</span> from the history alone. This is supervised regression.</li>
+</ol>
+<p>At deployment the encoder \(\mu\) is thrown away (no one can give it \(e_t\) on a real robot) and \(\phi\) takes its place.</p>
+
+<dl class="qa">
+<dt>Q1. What does the base policy output, and how does it become torque?</dt>
+<dd>Twelve desired joint angles. A PD controller with \(K_p = 55\), \(K_d = 0.8\) and zero target velocity converts them into torques: \(\tau = K_p(\hat q - q) - K_d\dot q\).</dd>
+<dt>Q2. Which module needs privileged simulator information, and which one is deployed?</dt>
+<dd>The encoder \(\mu\) needs \(e_t\) and exists only in training. The adaptation module \(\phi\) needs only proprioceptive history and is deployed together with \(\pi\).</dd>
+<dt>Q3. How long is the history window, in steps and in seconds?</dt>
+<dd>\(k = 50\) steps; at 100 Hz that is 0.5 s.</dd>
+<dt>Q4. Why can't you just deploy the Phase 1 policy?</dt>
+<dd>It needs \(z_t = \mu(e_t)\), and the real robot cannot measure friction, payload, motor strength and so on.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="phase1">Phase 1: A Teacher Who Can See the Physics</h2>
+<p>Now that we have the two modules, let's build them in the order they are trained. Phase 1 trains two networks jointly:</p>
+
+<div class="keyeq"><span class="label">The Phase 1 model (paper Eqs. 1 and 2)</span>
+$$ \class{m-blue}{z_t} = \mu(\class{m-orange}{e_t}) \tag{1} $$
+$$ a_t = \pi(x_t, a_{t-1}, \class{m-blue}{z_t}) \tag{2} $$
+</div>
+
+<p>The encoder \(\mu\) is a 3-layer MLP with hidden sizes 256 and 128 that maps <span class="w-orange">\(e_t\in\mathbb{R}^{17}\)</span> to <span class="w-blue">\(z_t\in\mathbb{R}^8\)</span>. The base policy \(\pi\) is a 3-layer MLP with hidden size 128 that maps the concatenation \([x_t, a_{t-1}, z_t] \in \mathbb{R}^{30+12+8} = \mathbb{R}^{50}\) to 12 target joint angles (Sec. IV-B). For PPO, the MLP's output is the mean of the Gaussian action distribution. PPO also needs a critic (a value network); the paper does not describe it and points to the RaisimGymTorch reference implementation [21] for such details.</p>
+
+<p>The important word is <strong>jointly</strong>. Nobody tells \(\mu\) what \(z_t\) should be. The only training signal is the PPO loss on the policy's actions, and the gradient flows back through \(z_t\) into \(\mu\) by the chain rule. So \(\mu\) learns whatever 8-number summary of the physics makes the policy walk best. The paper puts it nicely: <em>"we don't need this vector of extrinsics to be correct in some 'ground truth' sense. What matters is that it leads to the 'right' action"</em> (Sec. I).</p>
+
+<div class="note"><span class="label">Why not feed \(e_t\) to the policy directly?</span><p>We could, and for Phase 1 alone it would probably work about as well (the paper does not test this). The bottleneck pays off in Phase 2: the adaptation module must predict whatever the policy consumes. Predicting 17 physical numbers, some of which have almost no visible effect on the motion, is harder (and less useful) than predicting the 8 numbers that actually change the action. Table II confirms this: the SysID baseline that predicts \(e_t\) reaches 56.5% success versus RMA's 73.5%.</p></div>
+
+<p>A manipulation reading of Phase 1: imagine training a pick-and-place policy in simulation that is told the object's true mass, friction and center of mass through an encoder. That policy learns, for example, to grip harder and lift slower for heavy, slippery objects. It is an expert for every object, provided someone whispers the physics in its ear. Phase 2 will replace the whisper.</p>
+
+<h2 id="worlds">Building Millions of Slightly Different Worlds</h2>
+<p>A teacher that sees the physics is only useful if it has seen many kinds of physics. Phase 1 runs in the RaiSim simulator [22] with the A1's URDF, and every episode samples a new world. The 17 numbers in <span class="w-orange">\(e_t\)</span> are (Sec. IV-A):</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 150" role="img" aria-label="The 17-dimensional environment vector: 3 numbers for payload mass and its position, 12 for per-motor strength, 1 for friction, 1 for local terrain height.">
+    <rect class="f-orange" x="20" y="40" width="114" height="44" rx="4"/>
+    <text x="77" y="67" text-anchor="middle" class="t-sm">mass + position</text>
+    <rect class="f-orange" x="134" y="40" width="456" height="44" rx="4" style="fill-opacity:0.6"/>
+    <text x="362" y="67" text-anchor="middle" class="t-sm">motor strength, one per motor</text>
+    <rect class="f-orange" x="590" y="40" width="38" height="44" rx="4"/>
+    <text x="609" y="67" text-anchor="middle" class="t-sm">μ</text>
+    <rect class="f-orange" x="628" y="40" width="38" height="44" rx="4"/>
+    <text x="647" y="67" text-anchor="middle" class="t-sm">h</text>
+    <text x="77" y="106" text-anchor="middle" class="t-sm t-muted">3 dims</text>
+    <text x="362" y="106" text-anchor="middle" class="t-sm t-muted">12 dims</text>
+    <text x="609" y="106" text-anchor="middle" class="t-sm t-muted">1</text>
+    <text x="647" y="106" text-anchor="middle" class="t-sm t-muted">1</text>
+    <text x="350" y="134" text-anchor="middle" class="t-sm">eₜ ∈ ℝ¹⁷: friction μ and local terrain height h are scalars</text>
+    <text x="350" y="24" text-anchor="middle" class="t-sm t-muted">widths drawn to scale (38 px per dimension)</text>
+  </svg>
+  <figcaption>What the encoder is allowed to see. K<sub>p</sub> and K<sub>d</sub> are also randomized (Table I) but are not part of e<sub>t</sub>, so the policy must cope with them without being told.</figcaption>
+</figure>
+
+<p>Table I of the paper gives the ranges. Testing deliberately extends past training, so that the simulation results measure some extrapolation:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Parameter</th><th>Training range</th><th>Testing range</th></tr></thead>
+<tbody>
+<tr><td>Friction</td><td>[0.05, 4.5]</td><td>[0.04, 6.0]</td></tr>
+<tr><td>\(K_p\)</td><td>[50, 60]</td><td>[45, 65]</td></tr>
+<tr><td>\(K_d\)</td><td>[0.4, 0.8]</td><td>[0.3, 0.9]</td></tr>
+<tr><td>Payload (kg)</td><td>[0, 6]</td><td>[0, 7]</td></tr>
+<tr><td>Center of mass (paper says cm)</td><td>[−0.15, 0.15]</td><td>[−0.18, 0.18]</td></tr>
+<tr><td>Motor strength</td><td>[0.90, 1.10]</td><td>[0.88, 1.22]</td></tr>
+<tr><td>Re-sample probability (per step)</td><td>0.004</td><td>0.01</td></tr>
+</tbody></table></div>
+
+<div class="note"><span class="label">Two small puzzles in Table I</span><p>The center-of-mass unit says "cm", but a shift of 0.15 cm (1.5 mm) would be negligible on a 12 kg robot. A range of ±0.15 m seems more plausible; treat the unit as uncertain. Also, the paper says the mass entry plus its position make 3 dimensions of \(e_t\); it does not spell out which coordinates of the position are included.</p></div>
+
+<p>The last row matters a lot. The physics is not fixed for a whole episode: at each control step, with probability 0.004 (training) or 0.01 (testing), the parameters are re-sampled. The number of steps until the next change follows a geometric distribution with mean \(1/p\): 250 steps (2.5 s) in training and 100 steps (1 s) in testing. An episode lasts at most 1000 steps (10 s), so the test robot experiences about ten sudden "new worlds" per episode. Any method that needs a long time to adapt will be permanently behind.</p>
+
+<h3 id="worlds-terrain">Uneven ground from a fractal generator</h3>
+<p>Instead of flat ground plus hand-designed foot-clearance rewards, RMA trains on rough terrain from RaiSim's built-in <strong>fractal terrain generator</strong> with octaves = 2, lacunarity = 2.0, gain = 0.25 and z-scale = 0.27 (Sec. IV-A). A fractal (fractional Brownian motion) heightmap is a sum of smooth noise layers called octaves; each new octave has <em>lacunarity</em> times the spatial frequency and <em>gain</em> times the amplitude of the previous one, and the z-scale multiplies the final height:</p>
+$$ h(p) = s_z \sum_{o=0}^{O-1} g^{\,o}\, n\!\left(\ell^{\,o} p\right), $$
+<p>with \(n\) a smooth noise function, \(O = 2\) octaves, \(\ell = 2\), \(g = 0.25\) and \(s_z = 0.27\). (This is the standard definition of these parameters; the paper only lists the values.) With two octaves and gain 0.25, the terrain is mostly gentle rolling hills with a small amount of finer bumpiness on top.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="An illustrative one-dimensional slice of a two-octave fractal terrain: the first octave gives rolling hills, the second adds smaller bumps at twice the frequency and a quarter of the amplitude.">
+    <path class="ln-muted" d="M40.0,96.5 L46.2,96.0 L52.4,94.5 L58.6,92.2 L64.8,89.4 L71.0,86.1 L77.2,82.7 L83.4,79.2 L89.6,75.8 L95.8,72.7 L102.0,70.2 L108.2,68.3 L114.4,67.2 L120.6,67.2 L126.8,67.6 L133.0,68.5 L139.2,69.6 L145.4,71.0 L151.6,72.5 L157.8,74.1 L164.0,75.6 L170.2,77.1 L176.4,78.3 L182.6,79.3 L188.8,80.0 L195.0,80.2 L201.2,81.3 L207.4,84.3 L213.6,88.9 L219.8,94.6 L226.0,101.2 L232.2,108.2 L238.4,115.3 L244.6,122.1 L250.8,128.3 L257.0,133.5 L263.2,137.3 L269.4,139.4 L275.6,139.6 L281.8,139.4 L288.0,138.8 L294.2,138.1 L300.4,137.3 L306.6,136.4 L312.8,135.4 L319.0,134.4 L325.2,133.5 L331.4,132.8 L337.6,132.1 L343.8,131.7 L350.0,131.6 L356.2,130.5 L362.4,127.3 L368.6,122.6 L374.8,116.6 L381.0,109.8 L387.2,102.5 L393.4,95.1 L399.6,88.0 L405.8,81.5 L412.0,76.1 L418.2,72.1 L424.4,69.9 L430.6,70.1 L436.8,73.4 L443.0,79.4 L449.2,87.6 L455.4,97.4 L461.6,108.1 L467.8,119.4 L474.0,130.4 L480.2,140.8 L486.4,149.8 L492.6,157.0 L498.8,161.7 L505.0,163.4 L511.2,161.8 L517.4,157.4 L523.6,150.6 L529.8,142.1 L536.0,132.4 L542.2,122.0 L548.4,111.5 L554.6,101.3 L560.8,92.2 L567.0,84.5 L573.2,78.8 L579.4,75.7 L585.6,75.3 L591.8,75.4 L598.0,75.6 L604.2,75.8 L610.4,76.1 L616.6,76.4 L622.8,76.7 L629.0,77.0 L635.2,77.3 L641.4,77.5 L647.6,77.7 L653.8,77.9 L660.0,77.9"/>
+    <path class="s-green" d="M40.0,102.5 L46.2,102.0 L52.4,100.6 L58.6,98.5 L64.8,95.8 L71.0,92.7 L77.2,89.3 L83.4,85.6 L89.6,81.4 L95.8,77.2 L102.0,73.4 L108.2,70.5 L114.4,68.8 L120.6,68.6 L126.8,68.9 L133.0,69.4 L139.2,70.1 L145.4,71.2 L151.6,72.4 L157.8,73.9 L164.0,75.3 L170.2,76.5 L176.4,77.5 L182.6,78.2 L188.8,78.6 L195.0,78.8 L201.2,79.0 L207.4,80.0 L213.6,81.8 L219.8,84.7 L226.0,89.0 L232.2,94.8 L238.4,102.1 L244.6,109.8 L250.8,117.2 L257.0,123.7 L263.2,128.6 L269.4,131.4 L275.6,131.8 L281.8,132.1 L288.0,132.6 L294.2,132.9 L300.4,133.1 L306.6,132.9 L312.8,132.0 L319.0,130.1 L325.2,127.3 L331.4,124.2 L337.6,121.3 L343.8,119.2 L350.0,118.4 L356.2,118.7 L362.4,119.2 L368.6,119.2 L374.8,118.1 L381.0,115.3 L387.2,110.1 L393.4,102.8 L399.6,95.9 L405.8,89.8 L412.0,84.7 L418.2,81.1 L424.4,79.1 L430.6,79.0 L436.8,80.8 L443.0,84.3 L449.2,89.6 L455.4,96.7 L461.6,105.6 L467.8,116.4 L474.0,129.0 L480.2,142.3 L486.4,154.9 L492.6,165.6 L498.8,173.0 L505.0,175.7 L511.2,174.2 L517.4,169.8 L523.6,163.1 L529.8,154.6 L536.0,144.9 L542.2,134.5 L548.4,123.5 L554.6,111.4 L560.8,99.4 L567.0,88.6 L573.2,80.3 L579.4,75.6 L585.6,74.9 L591.8,75.2 L598.0,75.6 L604.2,76.2 L610.4,76.7 L616.6,77.2 L622.8,77.5 L629.0,76.6 L635.2,74.6 L641.4,72.0 L647.6,69.4 L653.8,67.4 L660.0,66.7" style="stroke-width:3"/>
+    <line class="ln" x1="40" y1="200" x2="660" y2="200"/>
+    <text x="350" y="216" text-anchor="middle" class="t-sm t-muted">distance along the ground (illustrative)</text>
+    <line class="s-green" x1="420" y1="22" x2="450" y2="22" style="stroke-width:3"/><text x="458" y="27" class="t-sm">octave 1 + 0.25 × octave 2</text>
+    <line class="ln-muted" x1="420" y1="42" x2="450" y2="42"/><text x="458" y="47" class="t-sm">octave 1 only</text>
+  </svg>
+  <figcaption>An illustrative 1-D slice of a two-octave fractal heightmap with the paper's lacunarity and gain (my own noise sample, not RaiSim's). The second octave adds bumps at twice the frequency and a quarter of the height.</figcaption>
+</figure>
+
+<p>The terrain feature in <span class="w-orange">\(e_t\)</span> is deliberately coarse: the height under each foot is discretized to the first decimal place, and the maximum over the four feet is taken, giving one scalar. The paper's reason: the controller should not depend critically on fast, accurate terrain sensing, so that the slow adaptation module can stand in for it (Sec. IV-A). Note that while the terrain <em>difficulty</em> is fixed (there is no terrain curriculum), the local height changes constantly as the robot walks.</p>
+
+<p>Episodes end early if the body height drops below 0.28 m, the roll exceeds 0.4 rad or the pitch exceeds 0.2 rad (Sec. IV-A). The policy runs at 100 Hz. The paper lists the simulation time step as 0.025 s, which cannot be right if the policy acts every 0.01 s; the most likely reading is a typo for 0.0025 s, which would mean 4 physics steps per control step.</p>
+
+<h2 id="reward">Walking Like an Animal: The Reward</h2>
+<p>RMA uses no reference motions, no motion capture and no predefined foot trajectories. The gait has to come out of the reward. The authors' recipe is to reward forward progress, and to penalize the things that make walking costly or jarring for an animal: mechanical work, impacts, jerky torques, and wasted motion. Let's name the quantities first (all in the robot's base frame, Sec. III-A): \(v\) is the body's linear velocity, \(\theta\) its orientation, \(\omega\) its angular velocity, \(q, \dot q\) the joint angles and velocities, \(\tau\) the joint torques, \(f\) the ground reaction forces at the feet, \(v_f\) the feet velocities, and \(g\) the binary foot-contact vector. The reward is a weighted sum of ten terms:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Term</th><th>Expression</th><th class="num">Weight</th><th>What it discourages</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Forward</td><td>\(\min(v_x^t, 0.35)\)</td><td class="num">20</td><td>(reward) standing still; capped at 0.35 m/s</td></tr>
+<tr><td>2</td><td>Lateral movement and rotation</td><td>\(-\lVert v_y^t\rVert^2 - \lVert\omega_{\text{yaw}}^t\rVert^2\)</td><td class="num">21</td><td>drifting sideways, turning</td></tr>
+<tr><td>3</td><td>Work</td><td>\(-\lvert \tau^{\top}(q^t - q^{t-1})\rvert\)</td><td class="num">0.002</td><td>spending energy</td></tr>
+<tr><td>4</td><td>Ground impact</td><td>\(-\lVert f^t - f^{t-1}\rVert^2\)</td><td class="num">0.02</td><td>stomping</td></tr>
+<tr><td>5</td><td>Smoothness</td><td>\(-\lVert \tau^t - \tau^{t-1}\rVert^2\)</td><td class="num">0.001</td><td>jerky torques</td></tr>
+<tr><td>6</td><td>Action magnitude</td><td>\(-\lVert a^t\rVert^2\)</td><td class="num">0.07</td><td>extreme joint targets</td></tr>
+<tr><td>7</td><td>Joint speed</td><td>\(-\lVert \dot q^t\rVert^2\)</td><td class="num">0.002</td><td>fast, flailing joints</td></tr>
+<tr><td>8</td><td>Orientation</td><td>\(-\lVert \theta^t_{\text{roll,pitch}}\rVert^2\)</td><td class="num">1.5</td><td>tilting the body</td></tr>
+<tr><td>9</td><td>Z acceleration</td><td>\(-\lVert v_z^t\rVert^2\)</td><td class="num">2.0</td><td>bouncing</td></tr>
+<tr><td>10</td><td>Foot slip</td><td>\(-\lVert \operatorname{diag}(g^t)\, v_f^t\rVert^2\)</td><td class="num">0.8</td><td>feet sliding while in contact</td></tr>
+</tbody></table></div>
+
+<p>A few observations that help read this table:</p>
+<ul>
+<li><strong>The speed cap.</strong> Above 0.35 m/s the forward term stops growing, so at most it is worth \(20 \times 0.35 = 7\) per step. Since every penalty is negative, the policy has no reason to go faster than 0.35 m/s and every reason to be economical at that speed.</li>
+<li><strong>Term 9 is named "Z acceleration" but the formula is the squared vertical <em>velocity</em> \(v_z\).</strong> We copy the paper's formula; either way it discourages bouncing.</li>
+<li><strong>Foot slip uses the contact mask.</strong> \(\operatorname{diag}(g^t)\) zeroes out the velocity of feet in the air, so only feet that are touching the ground and still moving are penalized (the toolkit's tiny example in section 2).</li>
+<li><strong>Work uses the absolute value of the summed work</strong>, not the sum of absolute values per joint, exactly as written in the paper.</li>
+</ul>
+
+<p>The paper credits these "natural constraints" (bioenergetic rewards plus uneven terrain) with a striking result: the Phase 1 policy, without its adaptation module, already transfers to simple real setups such as a wooden floor without any simulation calibration (Sec. III-A, V-A). The rough terrain replaces the foot-clearance and push-robustness rewards used in earlier work [23].</p>
+
+<h3 id="reward-curriculum">The curriculum: let it learn to walk before it learns to be thrifty</h3>
+<p>If you train with all ten terms at full strength from the start, the penalties dominate. A random policy gets nothing but negative reward, and the easiest way to avoid penalties is to not move. The main text says the agent "learns to stay in place"; the supplementary says it "learns to fall". Either way, it never discovers walking.</p>
+<p>The fix, borrowed from Hwangbo et al. [23], is a multiplier \(k_t\) on penalty terms 3 to 10 (not on terms 1 and 2). It starts at \(k_0 = 0.03\) and follows a fixed schedule (supplementary S1):</p>
+$$ k_{t+1} = k_t^{\,0.997}, $$
+<p>where \(t\) counts PPO iterations. Because \(k_t \lt 1\), raising it to a power slightly below 1 makes it a bit larger each time. We derive the closed form in <a href="#math-details">Part 3</a>: \(k_t = 0.03^{\,0.997^t}\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="The penalty multiplier k_t rises from 0.03 to about 0.46 at iteration 500, 0.84 at 1000 and 0.99 at 2000.">
+    <line class="ln" x1="60" y1="190" x2="670" y2="190" marker-end="url(#ah)"/>
+    <line class="ln" x1="60" y1="200" x2="60" y2="20" marker-end="url(#ah)"/>
+    <line class="ln-muted" x1="60" y1="30" x2="660" y2="30"/>
+    <text x="50" y="34" text-anchor="end" class="t-sm">1.0</text>
+    <text x="50" y="114" text-anchor="end" class="t-sm">0.5</text>
+    <text x="50" y="194" text-anchor="end" class="t-sm">0</text>
+    <path class="s-purple" d="M60.0,185.2 L70.0,182.2 L80.0,178.1 L90.0,172.9 L100.0,166.6 L110.0,159.4 L120.0,151.5 L130.0,143.0 L140.0,134.2 L150.0,125.4 L160.0,116.7 L170.0,108.3 L180.0,100.2 L190.0,92.7 L200.0,85.7 L210.0,79.3 L220.0,73.5 L230.0,68.2 L240.0,63.5 L250.0,59.3 L260.0,55.5 L270.0,52.2 L280.0,49.3 L290.0,46.8 L300.0,44.5 L310.0,42.6 L320.0,40.9 L330.0,39.4 L340.0,38.1 L350.0,37.0 L360.0,36.1 L370.0,35.2 L380.0,34.5 L390.0,33.9 L400.0,33.4 L410.0,32.9 L420.0,32.5 L430.0,32.1 L440.0,31.9 L450.0,31.6 L460.0,31.4 L470.0,31.2 L480.0,31.0 L490.0,30.9 L500.0,30.8 L510.0,30.6 L520.0,30.6 L530.0,30.5 L540.0,30.4 L550.0,30.4 L560.0,30.3 L570.0,30.3 L580.0,30.2 L590.0,30.2 L600.0,30.2 L610.0,30.1 L620.0,30.1 L630.0,30.1 L640.0,30.1 L650.0,30.1 L660.0,30.1" style="stroke-width:3"/>
+    <circle class="d-purple" cx="160" cy="116.7" r="4"/><text x="170" y="128" class="t-sm">500: 0.46</text>
+    <circle class="d-purple" cx="260" cy="55.5" r="4"/><text x="270" y="70" class="t-sm">1000: 0.84</text>
+    <circle class="d-purple" cx="460" cy="31.4" r="4"/><text x="460" y="52" text-anchor="middle" class="t-sm">2000: 0.99</text>
+    <text x="60" y="210" text-anchor="middle" class="t-sm">0</text>
+    <text x="260" y="210" text-anchor="middle" class="t-sm">1000</text>
+    <text x="460" y="210" text-anchor="middle" class="t-sm">2000</text>
+    <text x="660" y="210" text-anchor="middle" class="t-sm">3000</text>
+    <text x="365" y="226" text-anchor="middle" class="t-sm t-muted">PPO iteration t (training runs to 15,000)</text>
+    <text x="100" y="180" class="t-sm">k₀ = 0.03</text>
+  </svg>
+  <figcaption>The penalty multiplier k<sub>t</sub> = 0.03 raised to the power 0.997<sup>t</sup>. For the first few hundred iterations the robot is mostly rewarded for moving forward; by iteration 2,000 (13% of training) the penalties are at full strength.</figcaption>
+</figure>
+
+<p>The paper also ramps the <em>difficulty of perturbations</em> (mass, friction, motor strength) linearly during training, but gives no schedule for it, and explicitly uses no curriculum on terrain (Sec. III-A). Fig. S2 in the supplementary plots the average step reward over the 15,000 iterations: the aggregate starts near −25 and climbs very early in training, then levels off at roughly +3, with the forward-plus-lateral part near +5.5 and the (curriculum-weighted) penalty sum near −3 (values read off the plot).</p>
+
+<h2 id="phase2">Phase 2: Learning to Feel the Floor</h2>
+<p>At the end of Phase 1 we have an expert that walks well <em>if it is told</em> <span class="w-blue">\(z_t\)</span>. Phase 2 builds the module that tells it. The adaptation module predicts the extrinsics from recent proprioception alone:</p>
+
+<div class="keyeq"><span class="label">The adaptation module (Sec. III-B)</span>
+$$ \class{m-pink}{\hat z_t} = \phi\big(\class{m-green}{x_{t-k:t-1},\ a_{t-k:t-1}}\big), \qquad k = 50 \tag{3} $$
+</div>
+
+<p>Why should this be possible at all? Go back to the PD controller. The policy commands a target \(a_t\). What the joints actually do next depends on friction, payload, motor strength and terrain. On oil, a stance leg that pushes backward slides instead of propelling the body; with a 5 kg sandbag, the knees sag further below their targets. So the <em>gap</em> between commanded and achieved motion, over a few gait cycles, carries a fingerprint of the physics. The paper compares this to a Kalman filter estimating hidden state from a history of observations (Sec. I). In manipulation terms: a gripper that commands a lift and sees the wrist lag behind can infer that the object is heavy.</p>
+
+<h3 id="phase2-arch">The architecture, tensor by tensor</h3>
+<p>Each of the 50 time steps contributes one state (30 numbers) and one action (12 numbers). A 2-layer MLP embeds each 42-number pair into 32 numbers, the same MLP at every time step. The resulting \(50 \times 32\) array is treated as a 32-channel signal of length 50 and passed through three 1-D convolutions, written [in channels, out channels, kernel, stride]: [32, 32, 8, 4], [32, 32, 5, 1], [32, 32, 5, 1]. The output is flattened and linearly projected to 8 numbers (Sec. IV-B).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 170" role="img" aria-label="Adaptation module tensor shapes: 50 by 42 history, per-step MLP to 50 by 32, conv layers to 11, 7 and 3 positions of 32 channels, flatten to 96, linear to 8.">
+    <rect class="f-blue" x="10" y="50" width="90" height="70" rx="6"/>
+    <text x="55" y="80" text-anchor="middle" class="t-sm">history</text>
+    <text x="55" y="100" text-anchor="middle" class="t-sm t-mono">50 × 42</text>
+    <line class="ln" x1="100" y1="85" x2="125" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-green" x="127" y="50" width="90" height="70" rx="6"/>
+    <text x="172" y="80" text-anchor="middle" class="t-sm">per-step</text>
+    <text x="172" y="100" text-anchor="middle" class="t-sm">MLP (2 layers)</text>
+    <line class="ln" x1="217" y1="85" x2="242" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="244" y="50" width="70" height="70" rx="6"/>
+    <text x="279" y="90" text-anchor="middle" class="t-sm">50 × 32</text>
+    <line class="ln" x1="314" y1="85" x2="339" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="341" y="55" width="62" height="60" rx="6"/>
+    <text x="372" y="90" text-anchor="middle" class="t-sm">11 × 32</text>
+    <line class="ln" x1="403" y1="85" x2="425" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="427" y="60" width="58" height="50" rx="6"/>
+    <text x="456" y="90" text-anchor="middle" class="t-sm">7 × 32</text>
+    <line class="ln" x1="485" y1="85" x2="507" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="509" y="65" width="56" height="40" rx="6"/>
+    <text x="537" y="90" text-anchor="middle" class="t-sm">3 × 32</text>
+    <line class="ln" x1="565" y1="85" x2="590" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-green" x="592" y="60" width="60" height="50" rx="6"/>
+    <text x="622" y="82" text-anchor="middle" class="t-sm">flat 96</text>
+    <text x="622" y="100" text-anchor="middle" class="t-sm">linear</text>
+    <line class="ln" x1="652" y1="85" x2="672" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="674" y="65" width="40" height="40" rx="6"/>
+    <text x="694" y="90" text-anchor="middle" class="t-sm">8</text>
+    <text x="372" y="140" text-anchor="middle" class="t-sm t-muted">conv1 k8 s4</text>
+    <text x="456" y="140" text-anchor="middle" class="t-sm t-muted">conv2 k5</text>
+    <text x="537" y="140" text-anchor="middle" class="t-sm t-muted">conv3 k5</text>
+    <text x="360" y="30" text-anchor="middle" class="t-sm t-muted">shapes written (time × channels); lengths assume no padding</text>
+  </svg>
+  </div>
+  <figcaption>The adaptation module φ. The convolutions see patterns across time (a slip lasts a few steps; a gait cycle lasts tens of steps), while the per-step MLP only mixes the 42 numbers inside a single step.</figcaption>
+</figure>
+
+<h3 id="phase2-target">What it regresses onto</h3>
+<p>In simulation we know <span class="w-orange">\(e_t\)</span>, so we can compute the "right answer" <span class="w-blue">\(z_t = \mu(e_t)\)</span> with the frozen encoder from Phase 1. Training is ordinary supervised learning with the MSE loss:</p>
+<div class="keyeq"><span class="label">The Phase 2 loss</span>
+$$ \operatorname{MSE}(\class{m-pink}{\hat z_t}, \class{m-blue}{z_t}) = \lVert \class{m-pink}{\hat z_t} - \class{m-blue}{z_t}\rVert^2, \qquad \class{m-blue}{z_t} = \mu(\class{m-orange}{e_t}) \tag{4} $$
+</div>
+<p>Note the target is <span class="w-blue">\(z_t\)</span>, not <span class="w-orange">\(e_t\)</span>. The module only has to recover the part of the physics that changes the policy's behavior, which is exactly what \(\mu\) was trained to keep (Sec. III-B).</p>
+
+<figure class="anim">
+  <video src="media/two_phase_training.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The two training phases. Phase 1: the encoder μ reads the privileged physics e<sub>t</sub>, and PPO trains μ and π together from reward. Phase 2: μ and π are frozen; the adaptation module φ reads half a second of history and learns, by regression, to output ẑ<sub>t</sub> ≈ z<sub>t</sub>, while the rollouts already use ẑ<sub>t</sub>.</figcaption>
+</figure>
+
+<h3 id="phase2-onpolicy">Why the rollouts must use the module's own guesses</h3>
+<p>Here is the subtle part. Where do the training histories come from? The obvious choice is to roll out the Phase 1 expert with the true <span class="w-blue">\(z_t\)</span> and record its histories. The paper explains why that fails: such a dataset "will contain examples of only good trajectories where the robot walks seamlessly" (Sec. III-B). At deployment, \(\phi\) will make errors, the robot will stumble, and the history will look like nothing in the training set. A regressor that has never seen a stumble cannot recognize one.</p>
+
+<p>The fix is the same idea as DAgger (Ross et al. [45]): roll out the base policy using the <em>adaptation module's own estimate</em> <span class="w-pink">\(\hat z_t\)</span>, starting from a randomly initialized \(\phi\), and label every visited history with the true <span class="w-blue">\(z_t\)</span>. Train, roll out again with the improved \(\phi\), and repeat until convergence. Algorithm 1 in the supplementary makes the rollout explicit: \(a_t \leftarrow \pi(x_t, a_{t-1}, \hat z_t)\), while \(z_t \leftarrow \mu(e_t)\) is computed only to be stored as the label.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Expert-only data covers a narrow band of states; on-policy data with imperfect estimates covers the deviations the module will meet at deployment.">
+    <text x="175" y="22" text-anchor="middle" class="t-lg">roll out with true z</text>
+    <rect class="f-gray" x="30" y="40" width="290" height="140" rx="10" style="fill-opacity:0.5"/>
+    <path class="s-blue" d="M45,110 C100,100 160,120 220,108 C260,100 290,112 310,108" style="stroke-width:10;stroke-opacity:0.35"/>
+    <path class="s-blue" d="M45,110 C100,100 160,120 220,108 C260,100 290,112 310,108"/>
+    <text x="175" y="200" text-anchor="middle" class="t-sm">only smooth, successful histories</text>
+    <path class="s-pink" d="M120,108 C150,90 170,70 200,60" style="stroke-dasharray:5 4"/>
+    <text x="48" y="62" class="t-sm">drift: unseen</text>
+    <text x="525" y="22" text-anchor="middle" class="t-lg">roll out with ẑ (RMA)</text>
+    <rect class="f-gray" x="380" y="40" width="290" height="140" rx="10" style="fill-opacity:0.5"/>
+    <path class="s-blue" d="M395,110 C450,100 510,120 570,108 C610,100 640,112 660,108" style="stroke-width:60;stroke-opacity:0.18"/>
+    <path class="s-pink" d="M395,110 C430,95 470,70 500,78 C530,86 560,120 600,115 C630,110 650,104 660,106"/>
+    <path class="s-pink" d="M395,110 C440,125 470,140 510,135 C550,128 590,104 660,108"/>
+    <path class="s-blue" d="M395,110 C450,100 510,120 570,108 C610,100 640,112 660,108"/>
+    <text x="525" y="200" text-anchor="middle" class="t-sm">stumbles and recoveries are in the data</text>
+  </svg>
+  <figcaption>Why Phase 2 is on-policy. Left: training only on the expert's histories covers a thin band of states. Right: rolling out with the module's own imperfect estimates visits the deviations it will cause at deployment, each labeled with the true z<sub>t</sub>.</figcaption>
+</figure>
+
+<p>The paper names two sources of useful exploration: the randomly initialized \(\phi\) early on, and the imperfect predictions of <span class="w-pink">\(\hat z_t\)</span> later. Phase 2 runs 1000 iterations with batches of 80,000 steps (80 million simulated steps), taking about 3 hours on a desktop with one GPU (Sec. IV-B).</p>
+
+<div class="note"><span class="label">A note on the history indices</span><p>The paper writes the history in slightly different ways in different places: \(x_{t-k:t-1}, a_{t-k:t-1}\) in Sec. III-B; \(x_{t-51}\dots x_{t-1}\) in Fig. 2 (training); \(x_{t-50}\dots x_t\) with \(a_{t-51}\dots a_{t-1}\) in Fig. 2 (deployment); and \(x_{t-k:k}, a_{t-k-1:k-1}\) in Algorithms 1 and 2 (where the upper index \(k\) is evidently a typo for \(t\)). All agree on the essential point: the most recent 50 state-action pairs, with nothing from the future. The deployment version, which includes the newest state \(x_t\) and the action that led to it, is the natural "everything available now" reading.</p></div>
+
+<h2 id="deploy">Two Clocks, No Conductor: Asynchronous Deployment</h2>
+<p>On the A1's limited on-board computer, the two modules run as two separate processes at very different rates, with no shared clock (Sec. III-C, Algorithm 2):</p>
+<ul>
+<li><strong>Process 1, 100 Hz:</strong> \(a_t \leftarrow \pi(x_t, a_{t-1}, \hat z^{\text{async}})\); step the robot.</li>
+<li><strong>Process 2, about 10 Hz:</strong> \(\hat z^{\text{async}} \leftarrow \phi(\text{last 50 states and actions})\).</li>
+</ul>
+<p>The base policy simply reads whatever estimate was written last. The adaptation module is slower because it processes 50 steps of history through a CNN; the base policy is a small MLP on 50 numbers. Between two updates of \(\hat z\), the policy takes about ten actions with the same extrinsics.</p>
+
+<figure class="anim">
+  <video src="media/async_timelines.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The asynchronous design over 0.3 s. The adaptation module writes a new ẑ roughly every 0.1 s; each 100 Hz policy step (square) uses whichever version is current. Compute durations are illustrative.</figcaption>
+</figure>
+
+<p>Why is it safe for \(\hat z\) to be up to a tenth of a second old? Because it describes things that change slowly compared with the robot's state: friction, payload and motor strength stay fixed for seconds or minutes, while joint angles change every few milliseconds. The paper calls this the "decoupling of the relatively infrequently changing extrinsics vector with the quickly changing robot state" (Sec. III-C). The 100 Hz loop still reacts instantly to the state; only its <em>style</em> updates at 10 Hz.</p>
+
+<h3 id="deploy-onebig">Why not one big policy that reads the history?</h3>
+<p>A natural alternative is a single network \(\pi(x_{t-k:t}, a_{t-k:t-1})\) trained end to end with RL, with no extrinsics in between. The authors tried it and report three problems (Sec. III-C):</p>
+<ol>
+<li>it learned <strong>unnatural gaits and performed poorly</strong> in simulation (RL from a 50-step history is a harder learning problem than RL from privileged \(z\) plus regression);</li>
+<li>it could only run at <strong>10 Hz</strong> on the on-board computer, since the expensive history network would sit inside the control loop;</li>
+<li>it <strong>loses the asynchronous design</strong>, which they found critical for seamless deployment.</li>
+</ol>
+<p>The decomposition is therefore both a learning trick (split a hard RL problem into easy RL with privileged information plus easy regression) and a systems trick (split the computation by timescale).</p>
+
+<figure class="anim">
+  <video src="media/slip_adaptation.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>What adaptation looks like at deployment (schematic). The robot steps onto an oily sheet at t = 2 s. The pink box is the adaptation module's 0.5 s window; as slip-affected steps (orange) fill it, the 10 Hz estimate ẑ steps to a new value and stays there while the robot keeps walking on oil. The curves are illustrative; the paper's measured curves are in its Fig. 4.</figcaption>
+</figure>
+
+<dl class="qa">
+<dt>Q1. During Phase 2 rollouts, does the base policy use \(z_t\) or \(\hat z_t\)? Why?</dt>
+<dd>\(\hat z_t\), the adaptation module's own estimate. That way the training histories include the deviations caused by estimation errors, which is what the module will see at deployment (the DAgger idea). \(z_t\) is computed only as the regression label.</dd>
+<dt>Q2. Which networks receive gradients in Phase 2?</dt>
+<dd>Only \(\phi\). The base policy \(\pi\) and the encoder \(\mu\) are frozen.</dd>
+<dt>Q3. What happens if you train with all penalties at full weight from the start?</dt>
+<dd>The agent learns to stand still (main text) or to fall (supplementary) rather than walk. The multiplier \(k_t\) starts at 0.03 and grows to about 1 by iteration 2,000.</dd>
+<dt>Q4. Why is a 10 Hz adaptation module good enough for a 100 Hz controller?</dt>
+<dd>The quantities it estimates (friction, load, motor strength, terrain type) change much more slowly than 0.1 s, while the fast state is handled by the 100 Hz policy directly.</dd>
+<dt>Q5. Why would a slip show up in the history at all?</dt>
+<dd>The policy commands joint targets through a PD spring; on a slippery floor the resulting joint motion and foot contacts differ from those on a grippy floor, and the difference persists over several steps, which the temporal convolutions can detect.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math-rl">The Math of Phase 1: From Return to PPO</h2>
+<p>The paper states its RL objective and says it trains with PPO; it does not derive anything. Since the whole of Phase 1 rests on that one sentence, let's derive the chain from "maximize return" to the exact loss that RMA minimizes. First, a notation table.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>\(x_t, a_t, r_t\)</td><td>state (30), action (12), reward at step \(t\)</td></tr>
+<tr><td>\(\class{m-orange}{e_t}\)</td><td>privileged environment factors (17), known only in simulation</td></tr>
+<tr><td>\(o_t = (x_t, a_{t-1}, \class{m-orange}{e_t})\)</td><td>everything the Phase 1 system sees (our shorthand, not the paper's)</td></tr>
+<tr><td>\(\mu_\psi, \pi_\theta\)</td><td>encoder with weights \(\psi\), base policy with weights \(\theta\)</td></tr>
+<tr><td>\(\pi_{\theta,\psi}(a\mid o)\)</td><td>the Gaussian action distribution with mean \(\pi_\theta(x_t, a_{t-1}, \mu_\psi(e_t))\)</td></tr>
+<tr><td>\(V_\omega(o)\)</td><td>value function (critic) with weights \(\omega\)</td></tr>
+<tr><td>\(\class{m-purple}{\hat A_t}\)</td><td>advantage estimate</td></tr>
+<tr><td>\(\gamma, \lambda\)</td><td>discount 0.998, GAE parameter 0.95</td></tr>
+</tbody></table></div>
+
+<h3 id="math-objective">Step 1: the objective</h3>
+<div class="keyeq"><span class="label">The RL objective (Sec. III-A)</span>
+$$ J(\pi) = \mathbb{E}_{\tau\sim p(\tau\mid\pi)}\left[\sum_{t=0}^{T-1}\gamma^t \class{m-purple}{r_t}\right] \tag{5} $$
+</div>
+<p>Here \(\tau = \{(x_0,a_0,r_0),(x_1,a_1,r_1),\dots\}\) and \(p(\tau\mid\pi)\) is the probability of the trajectory when the policy is \(\pi\). Since \(\mu\) and \(\pi\) are trained together, it helps to see them as <em>one</em> stochastic policy over the augmented observation \(o_t\): the encoder is just the first few layers of a network whose input happens to include \(e_t\). Everything below then is standard policy-gradient math with \(\Theta = (\theta, \psi)\).</p>
+
+<h3 id="math-pg">Step 2: the policy gradient theorem</h3>
+<ol class="deriv">
+<li>$$ p(\tau\mid\Theta) = p(o_0)\prod_{t=0}^{T-1}\pi_\Theta(a_t\mid o_t)\,p(o_{t+1}\mid o_t, a_t) $$<p class="why">The trajectory probability factorizes: start state, then alternate the policy's choice and the environment's response. The environment includes the random re-sampling of \(e_t\) and the terrain.</p></li>
+<li>$$ \begin{aligned}\nabla_\Theta J &= \nabla_\Theta \int p(\tau\mid\Theta) R(\tau)\,d\tau \\ &= \int p(\tau\mid\Theta)\,\nabla_\Theta\log p(\tau\mid\Theta)\,R(\tau)\,d\tau\end{aligned} $$<p class="why">With \(R(\tau) = \sum_t\gamma^t r_t\). We moved the gradient inside the integral and used the <strong>log-derivative trick</strong> \(\nabla p = p\,\nabla\log p\), which turns the gradient back into an expectation we can sample.</p></li>
+<li>$$ \nabla_\Theta\log p(\tau\mid\Theta) = \sum_{t=0}^{T-1}\nabla_\Theta\log\pi_\Theta(a_t\mid o_t) $$<p class="why">The log turns the product into a sum, and \(p(o_0)\) and the physics \(p(o_{t+1}\mid o_t,a_t)\) do not depend on \(\Theta\), so their gradients vanish. We never need a model of the physics.</p></li>
+<li>$$ \begin{aligned}\mathbb{E}_{a\sim\pi_\Theta(\cdot\mid o)}\big[\nabla_\Theta\log\pi_\Theta(a\mid o)\big] &= \int \nabla_\Theta\pi_\Theta(a\mid o)\,da \\ &= \nabla_\Theta\!\int\pi_\Theta(a\mid o)\,da = \nabla_\Theta 1 = 0\end{aligned} $$<p class="why">The <strong>score function has zero mean</strong>. This lemma powers the next two steps.</p></li>
+<li>$$ \nabla_\Theta J = \mathbb{E}_\tau\left[\sum_{t}\nabla_\Theta\log\pi_\Theta(a_t\mid o_t)\Big(\sum_{t'\ge t}\gamma^{t'}r_{t'} - b(o_t)\Big)\right] $$<p class="why">Rewards earned before \(t\) do not depend on \(a_t\), so their product with the zero-mean score has zero expectation and can be dropped (causality). For the same reason we can subtract any <strong>baseline</strong> \(b(o_t)\) that does not depend on \(a_t\). It changes nothing in expectation but reduces variance.</p></li>
+<li>$$ \nabla_\Theta J \approx \mathbb{E}_t\Big[\nabla_\Theta\log\pi_\Theta(a_t\mid o_t)\,\class{m-purple}{\hat A_t}\Big] $$<p class="why">Choosing \(b = V(o_t)\) makes the bracket an <strong>advantage</strong>. Practical implementations, PPO included, also drop the leading \(\gamma^t\) factor (they treat every time step equally); this is a standard, slightly biased simplification, not something specific to RMA.</p></li>
+</ol>
+
+<h3 id="math-gae">Step 3: generalized advantage estimation</h3>
+<p>RMA estimates \(\hat A_t\) with GAE [47] using \(\gamma = 0.998\) and \(\lambda = 0.95\) (supplementary S1). GAE blends short and long look-aheads.</p>
+<ol class="deriv">
+<li>$$ \delta_t = r_t + \gamma V(o_{t+1}) - V(o_t) $$<p class="why">The <strong>TD error</strong>: one real reward plus the critic's guess of the rest, minus the critic's guess from here. It is a one-step advantage estimate.</p></li>
+<li>$$ \hat A^{(n)}_t = \sum_{l=0}^{n-1}\gamma^l r_{t+l} + \gamma^n V(o_{t+n}) - V(o_t) = \sum_{l=0}^{n-1}\gamma^l\delta_{t+l} $$<p class="why">The \(n\)-step estimate uses \(n\) real rewards. The second form follows because the sum of discounted TD errors telescopes: each \(\gamma^{l+1}V(o_{t+l+1})\) appears once with a plus sign and once with a minus sign.</p></li>
+<li>$$ \class{m-purple}{\hat A_t^{\text{GAE}}} = (1-\lambda)\sum_{n=1}^{\infty}\lambda^{n-1}\hat A_t^{(n)} $$<p class="why">GAE is an exponentially weighted average of all \(n\)-step estimates. The weights \((1-\lambda)\lambda^{n-1}\) sum to 1.</p></li>
+<li>$$ = \sum_{l=0}^\infty \gamma^l\delta_{t+l}\,(1-\lambda)\sum_{n=l+1}^{\infty}\lambda^{n-1} = \sum_{l=0}^{\infty}(\gamma\lambda)^l\,\delta_{t+l} $$<p class="why">Swap the order of summation: \(\delta_{t+l}\) appears in every \(\hat A^{(n)}\) with \(n \gt l\). The geometric tail \((1-\lambda)\sum_{n\gt l}\lambda^{n-1} = \lambda^l\) collapses the weights.</p></li>
+</ol>
+<p><strong>With RMA's numbers:</strong> \(\gamma\lambda = 0.998\times0.95 = 0.9481\), so TD errors \(l\) steps ahead are weighted by \(0.9481^l\); the effective look-ahead is \(1/(1-0.9481)\approx 19\) steps, about 0.2 s. The critic's value, with \(\gamma = 0.998\), still looks about 5 s ahead.</p>
+
+<h3 id="math-ppo">Step 4: the PPO surrogate and why clipping works</h3>
+<p>PPO reuses one batch of data for several gradient steps (RMA: 4 mini-batches × 4 passes per batch of 80,000 steps). After the first step the data is slightly off-policy, so we need an objective that is valid near \(\Theta_{\text{old}}\).</p>
+<ol class="deriv">
+<li>$$ \begin{aligned}\mathbb{E}_{a\sim\pi_\Theta}\big[\hat A(o,a)\big] &= \int \pi_{\text{old}}(a\mid o)\,\frac{\pi_\Theta(a\mid o)}{\pi_{\text{old}}(a\mid o)}\hat A(o,a)\,da \\ &= \mathbb{E}_{a\sim\pi_{\text{old}}}\Big[\frac{\pi_\Theta(a\mid o)}{\pi_{\text{old}}(a\mid o)}\hat A(o,a)\Big]\end{aligned} $$<p class="why"><strong>Importance sampling</strong>: an expectation under the new policy equals an expectation under the old one, reweighted by the probability ratio \(\rho = \pi_\Theta/\pi_{\text{old}}\). (We keep the old state distribution, which is the approximation PPO makes.)</p></li>
+<li>$$ \begin{aligned} L^{\text{IS}}(\Theta) &= \mathbb{E}_t\big[\rho_t(\Theta)\,\class{m-purple}{\hat A_t}\big] \\ \nabla_\Theta L^{\text{IS}}\Big|_{\Theta_{\text{old}}} &= \mathbb{E}_t\big[\nabla_\Theta\log\pi_\Theta(a_t\mid o_t)\,\class{m-purple}{\hat A_t}\big]\end{aligned} $$<p class="why">At \(\Theta = \Theta_{\text{old}}\), \(\nabla\rho = \nabla\pi_\Theta/\pi_{\text{old}} = \nabla\log\pi_\Theta\) because \(\pi_\Theta = \pi_{\text{old}}\) there. So the surrogate has exactly the policy gradient as its slope: it is a local model of \(J\).</p></li>
+<li>$$ L^{\text{CLIP}}(\Theta) = \mathbb{E}_t\Big[\min\big(\rho_t\class{m-purple}{\hat A_t},\ \operatorname{clip}(\rho_t, 0.8, 1.2)\,\class{m-purple}{\hat A_t}\big)\Big] $$<p class="why">The local model is only trustworthy for small changes, so PPO caps how much a single sample can reward a change, with \(\epsilon = 0.2\) as in RMA.</p></li>
+<li>$$ \hat A_t \gt 0:\ \ \min(\cdot) = \begin{cases}\rho_t\hat A_t & \rho_t \le 1.2\\ 1.2\,\hat A_t & \rho_t \gt 1.2\end{cases}\qquad \hat A_t \lt 0:\ \ \min(\cdot) = \begin{cases}0.8\,\hat A_t & \rho_t \lt 0.8\\ \rho_t\hat A_t & \rho_t\ge 0.8\end{cases} $$<p class="why">Case analysis. For a good action, once its probability has grown by 20% the term is constant and its gradient is zero. For a bad action, once its probability has shrunk by 20% the same happens. In the "wrong" direction (good action becoming less likely, bad action more likely) the unclipped term is the smaller one and its gradient stays on.</p></li>
+<li>$$ L^{\text{CLIP}}(\Theta) \le L^{\text{IS}}(\Theta)\ \ \text{for every sample},\qquad L^{\text{CLIP}}(\Theta_{\text{old}}) = L^{\text{IS}}(\Theta_{\text{old}}) $$<p class="why">The min makes the clipped objective a <strong>pessimistic</strong> (lower) version of the surrogate that touches it at the old policy, with the same gradient there. Maximizing a pessimistic local model is the trust-region idea in a form that only needs first-order optimization.</p></li>
+</ol>
+
+<p>The critic is trained by regression of \(V_\omega(o_t)\) onto return targets \(\hat R_t = \hat A_t + V_{\text{old}}(o_t)\). The supplementary says the value targets are clipped "within the 0.8-1.2 times range of the corresponding old values". The usual implementation of value clipping (as in common PPO code bases such as the RaisimGymTorch reference) clips the change in the prediction instead:</p>
+$$ \begin{aligned} L^V(\omega) = \mathbb{E}_t\Big[\max\Big(&\big(V_\omega(o_t) - \hat R_t\big)^2, \\ &\big(V_{\text{old}}(o_t) + \operatorname{clip}(V_\omega(o_t) - V_{\text{old}}(o_t), -0.2, 0.2) - \hat R_t\big)^2\Big)\Big]. \end{aligned} $$
+<p>We show the common form; the paper's wording does not pin down which variant was used. The total loss is then (supplementary S1: "the sum of surrogate policy loss and 0.5 times the value loss", no entropy term):</p>
+<div class="keyeq"><span class="label">Phase 1 loss, minimized with Adam (lr \(5\times10^{-4}\))</span>
+$$ \mathcal{L}_1(\theta,\psi,\omega) = -L^{\text{CLIP}}(\theta,\psi) + 0.5\,L^V(\omega) \tag{6} $$
+</div>
+
+<h3 id="math-encoder">Step 5: how the RL loss reaches the encoder</h3>
+<p>Write the Gaussian policy's mean as \(m = \pi_\theta(x, a_{t-1}, z)\) with \(z = \mu_\psi(e)\) and a diagonal covariance \(\sigma^2 I\) (with \(\sigma \ge 0.2\) in RMA).</p>
+<ol class="deriv">
+<li>$$ \log\pi(a\mid o) = -\frac{\lVert a - m\rVert^2}{2\sigma^2} + \text{const},\qquad \nabla_m\log\pi = \frac{a-m}{\sigma^2} $$<p class="why">Log of a diagonal Gaussian; the constant collects \(\log\sigma\) and \(\log 2\pi\) terms, which do not depend on \(m\).</p></li>
+<li>$$ \nabla_{\psi}\log\pi(a\mid o) = \Big(\frac{\partial \class{m-blue}{z}}{\partial\psi}\Big)^{\!\top}\Big(\frac{\partial m}{\partial \class{m-blue}{z}}\Big)^{\!\top}\frac{a-m}{\sigma^2} $$<p class="why">Chain rule through \(z\). \(\partial m/\partial z\) (12 × 8) says how the policy's mean responds to each extrinsic; \(\partial z/\partial\psi\) says how the encoder's weights move \(z\).</p></li>
+</ol>
+<p>Read it as: "if a sampled action turned out better than expected (\(\hat A \gt 0\)), move \(z\) in whatever direction would have made the policy's mean closer to that action, for <em>this</em> environment \(e\)". Over millions of samples, \(\mu\) arranges the 8-dim space so that environments needing similar adjustments land near each other. Nothing forces \(z\) to be interpretable, which is why Fig. 4 can only show that some components move when the floor gets slippery, not that "component 1 is friction".</p>
+
+<dl class="qa">
+<dt>Q1. Why does the physics model never appear in the policy gradient?</dt>
+<dd>Because \(\nabla\log p(\tau)\) only contains \(\nabla\log\pi\) terms: the transition probabilities do not depend on the policy weights, so their gradients are zero.</dd>
+<dt>Q2. With \(\hat A = 3\) and \(\rho = 0.7\), what is the clipped term, and does it produce a gradient?</dt>
+<dd>\(\min(0.7\times3, 0.8\times3) = \min(2.1, 2.4) = 2.1\), the unclipped term, so yes: the gradient pushes \(\rho\) up, back toward making this good action more likely.</dd>
+<dt>Q3. What is the effective GAE horizon in RMA?</dt>
+<dd>\(1/(1-\gamma\lambda) = 1/(1-0.9481)\approx 19\) steps, about 0.2 s at 100 Hz.</dd>
+</dl>
+
+<h2 id="math-adapt">The Math of Phase 2: Regression on Your Own Mistakes</h2>
+<p>Let \(h_t = (x_{t-k:t-1}, a_{t-k:t-1})\) be the history. Phase 2 minimizes the MSE of Eq. (4), but over a distribution of histories that depends on \(\phi\) itself.</p>
+
+<div class="keyeq"><span class="label">The Phase 2 objective (Algorithm 1)</span>
+$$ \mathcal{L}_2(\phi) = \mathbb{E}_{(h_t,\, e_t)\sim d_{\pi,\phi}}\Big[\big\lVert \phi(\class{m-green}{h_t}) - \mu(\class{m-orange}{e_t})\big\rVert^2\Big] \tag{7} $$
+</div>
+<p>Here \(d_{\pi,\phi}\) is the distribution of (history, environment) pairs visited when the frozen base policy acts with \(\hat z_t = \phi(h_t)\). In practice Algorithm 1 collects \(N_{\text{env}}\) rollouts of length \(T\), averages \(\lVert\hat z_t - z_t\rVert^2\) over them, takes a gradient step, and repeats with fresh rollouts from the updated \(\phi\), treating the data distribution as fixed within each step.</p>
+
+<h3 id="math-adapt-grad">Step 1: the gradient</h3>
+<ol class="deriv">
+<li>$$ \nabla_\phi\,\lVert\phi(h) - z\rVert^2 = 2\Big(\frac{\partial\phi(h)}{\partial\phi}\Big)^{\!\top}\big(\phi(h) - z\big) $$<p class="why">Chain rule on a squared norm: the derivative of \(\lVert u\rVert^2\) is \(2u\), times the Jacobian of the network output with respect to its weights. The error vector \(\hat z - z\) is the whole teaching signal.</p></li>
+<li>$$ \theta_\phi \leftarrow \theta_\phi - \lambda_\phi\,\nabla_{\theta_\phi}\frac{1}{T N_{\text{env}}}\sum_{i=1}^{N_{\text{env}}}\sum_{t=1}^{T}\big\lVert\class{m-pink}{\hat z^{\,i}_t} - \class{m-blue}{z^{\,i}_t}\big\rVert^2 $$<p class="why">This is Algorithm 1's update, a Monte Carlo estimate of the gradient of Eq. (7). In practice it is done with Adam and 4 mini-batches per batch of 80,000 steps. No gradient flows through the rollout itself: the histories are treated as fixed data.</p></li>
+</ol>
+
+<h3 id="math-adapt-mean">Step 2: what the best possible \(\phi\) outputs</h3>
+<p>Fix a history \(h\). Several environments may be consistent with it. Let \(\bar z(h) = \mathbb{E}[z\mid h]\) be the average extrinsics over those environments (under the training distribution of worlds).</p>
+<ol class="deriv">
+<li>$$ \mathbb{E}\big[\lVert f(h) - z\rVert^2\big] = \mathbb{E}\big[\lVert (f(h) - \bar z(h)) + (\bar z(h) - z)\rVert^2\big] $$<p class="why">Add and subtract \(\bar z(h)\) inside the norm.</p></li>
+<li>$$ = \mathbb{E}\big[\lVert f(h) - \bar z(h)\rVert^2\big] + 2\,\mathbb{E}\big[(f(h)-\bar z(h))^\top(\bar z(h) - z)\big] + \mathbb{E}\big[\lVert\bar z(h) - z\rVert^2\big] $$<p class="why">Expand the square \(\lVert u+v\rVert^2 = \lVert u\rVert^2 + 2u^\top v + \lVert v\rVert^2\).</p></li>
+<li>$$ \mathbb{E}\big[(f(h)-\bar z(h))^\top(\bar z(h) - z)\big] = \mathbb{E}_h\Big[(f(h)-\bar z(h))^\top\,\mathbb{E}\big[\bar z(h) - z\mid h\big]\Big] = 0 $$<p class="why">Condition on \(h\): the first factor is then fixed, and \(\mathbb{E}[z\mid h] = \bar z(h)\) makes the second factor's conditional mean zero.</p></li>
+<li>$$ \mathbb{E}\big[\lVert f(h) - z\rVert^2\big] = \underbrace{\mathbb{E}\big[\lVert f(h) - \bar z(h)\rVert^2\big]}_{\text{reducible}} + \underbrace{\mathbb{E}\big[\lVert z - \bar z(h)\rVert^2\big]}_{\text{irreducible}} $$<p class="why">Only the first term depends on \(f\), and it is zero exactly when \(f(h) = \bar z(h)\). So the MSE-optimal adaptation module outputs the <strong>posterior mean</strong> of the extrinsics given the history.</p></li>
+</ol>
+<p>This explains the behavior we want. When the robot has just been dropped on an unknown floor and the history says little, \(\hat z\) sits near the average extrinsics of all plausible worlds, a cautious "I don't know yet" setting. As the history fills with evidence (a slip, a sag), the posterior narrows and \(\hat z\) moves to the specific world. The irreducible term is the average leftover uncertainty: some physics simply cannot be read from 0.5 s of walking (for example, friction while all feet are planted and not pushing sideways).</p>
+
+<h3 id="math-adapt-ident">Step 3: why predict \(z\) and not \(e\)</h3>
+<p>Take the simplest non-identifiable case: two equally likely worlds \(e\) and \(e'\) that produce exactly the same distribution of histories. Then \(\bar e(h) = (e+e')/2\) for every \(h\), and by Step 2 the best possible explicit estimator still has error</p>
+$$ \mathbb{E}\big[\lVert \hat e - e_{\text{true}}\rVert^2\big] = \tfrac12\Big\lVert \tfrac{e+e'}{2} - e\Big\rVert^2 + \tfrac12\Big\lVert\tfrac{e+e'}{2} - e'\Big\rVert^2 = \frac{\lVert e - e'\rVert^2}{4}. $$
+<p>The implicit estimator's best error is \(\lVert\mu(e) - \mu(e')\rVert^2/4\). If the two worlds call for the same behavior, the policy gains nothing from separating them, and the encoder is free to map them close together, so this error can be small. Explicit sysID is graded on distinctions that are invisible <em>and</em> irrelevant; implicit sysID is not. This is the paper's identifiability argument (Sec. I) made concrete, and it is consistent with the SysID baseline's lower success rate (56.5% vs 73.5%, Table II), although that comparison also differs in other ways.</p>
+
+<h3 id="math-adapt-dagger">Step 4: why the data must come from \(\hat z\)-rollouts</h3>
+<p>Suppose we trained \(\phi\) only on histories from the expert (rolled out with true \(z\)), reaching a small error \(\varepsilon\) on that distribution. At deployment, every small error in \(\hat z\) perturbs the action, which perturbs the next state, which changes the next history, which may be outside the training distribution, where the error can be much larger. Errors can feed on themselves. Ross et al. [45] showed for imitation learning that training on the learner's own state distribution (DAgger) avoids this compounding: the learner is evaluated on the distribution it will actually induce. RMA's Phase 2 is the same move. Eq. (7) is an expectation under \(d_{\pi,\phi}\), the distribution the deployed system produces, so a small training loss is a small loss <em>where it matters</em>. The paper motivates this informally and cites [45]; it does not state a formal bound for RMA.</p>
+
+<dl class="qa">
+<dt>Q1. If the history is completely uninformative, what does the MSE-optimal \(\phi\) output?</dt>
+<dd>The unconditional mean \(\mathbb{E}[z]\) over the training distribution of worlds, the "average world" setting.</dd>
+<dt>Q2. Which part of the Phase 2 MSE can no amount of training remove?</dt>
+<dd>\(\mathbb{E}[\lVert z - \mathbb{E}[z\mid h]\rVert^2]\), the uncertainty that remains about \(z\) after seeing the history.</dd>
+<dt>Q3. Why is it fine that the module never learns the true friction value?</dt>
+<dd>The base policy only consumes \(z\). Any two worlds with the same \(z\) get the same action, so recovering friction beyond what \(z\) encodes cannot improve control.</dd>
+</dl>
+
+<h2 id="math-details">Reward, Curriculum, Convolutions and Clocks</h2>
+<p>The remaining formulas are smaller, but each hides a number worth checking by hand.</p>
+
+<h3 id="math-reward">The full reward</h3>
+<p>Putting the ten terms of Sec. III-A together with their weights and the curriculum multiplier \(k_t\) on terms 3 to 10 (supplementary S1):</p>
+<div class="keyeq"><span class="label">RMA's per-step reward</span>
+$$ \begin{aligned}
+\class{m-purple}{r_t} = {}& 20\min(v_x^t, 0.35) \;-\; 21\big(\lVert v_y^t\rVert^2 + \lVert\omega_{\text{yaw}}^t\rVert^2\big) \\
+&- k_t\Big[\,0.002\,\big|\tau^\top(q^t - q^{t-1})\big| + 0.02\,\lVert f^t - f^{t-1}\rVert^2 \\
+&\qquad + 0.001\,\lVert\tau^t - \tau^{t-1}\rVert^2 + 0.07\,\lVert a^t\rVert^2 + 0.002\,\lVert\dot q^t\rVert^2 \\
+&\qquad + 1.5\,\lVert\theta^t_{\text{roll,pitch}}\rVert^2 + 2.0\,\lVert v_z^t\rVert^2 + 0.8\,\lVert\operatorname{diag}(g^t)v_f^t\rVert^2\Big]
+\end{aligned} \tag{8} $$
+</div>
+<p><strong>Worked example (body terms only).</strong> Suppose the robot moves at \(v_x = 0.30\) m/s, drifts at \(v_y = 0.05\) m/s, yaws at 0.1 rad/s, has roll and pitch \((0.05, 0.03)\) rad and bounces at \(v_z = 0.1\) m/s, with \(k_t = 1\). Forward: \(20\times0.30 = 6.0\). Lateral: \(21\times(0.0025 + 0.01) = 0.263\). Orientation: \(1.5\times(0.0025+0.0009) = 0.005\). Vertical: \(2.0\times0.01 = 0.02\). So far \(r \approx 5.71\) before the joint and contact terms. The yaw rate is the most expensive of these small errors: weight 21 on a squared rate means turning at 0.3 rad/s would cost \(21\times0.09 = 1.9\), almost a third of the forward reward.</p>
+
+<h3 id="math-curriculum">The curriculum in closed form</h3>
+<ol class="deriv">
+<li>$$ k_{t+1} = k_t^{\,0.997} \;\Longrightarrow\; \ln k_{t+1} = 0.997\,\ln k_t $$<p class="why">Take logs of the update rule from supplementary S1.</p></li>
+<li>$$ \ln k_t = 0.997^{\,t}\,\ln k_0 \;\Longrightarrow\; k_t = k_0^{\,0.997^t} = 0.03^{\,0.997^t} $$<p class="why">The log is multiplied by 0.997 at every iteration, a geometric sequence. Since \(\ln k_0 = \ln 0.03 = -3.51 \lt 0\) and \(0.997^t \to 0\), \(\ln k_t\) rises toward 0 and \(k_t\) toward 1.</p></li>
+<li>$$ t(k) = \frac{\ln\big(\ln k / \ln k_0\big)}{\ln 0.997} $$<p class="why">Solve step 2 for the iteration at which the multiplier reaches \(k\).</p></li>
+</ol>
+<p><strong>Numbers.</strong> \(k = 0.5\) at \(t \approx 540\); \(k = 0.9\) at \(t\approx 1{,}167\); \(k = 0.99\) at \(t \approx 1{,}949\). With 15,000 iterations in total, the first eighth of training is the "learn to move" period and the rest is "learn to move efficiently".</p>
+
+<h3 id="math-pd-toy">Why the history reveals the physics: a one-joint toy model</h3>
+<p>The paper's key insight is that commanded and actual motion differ in a way that depends on the extrinsics. Here is a toy model of my own (not from the paper) that makes this quantitative. Take one knee joint with inertia \(I\), PD gains \(K_p, K_d\), a motor-strength factor \(s\) that scales the delivered torque, and a load torque \(\tau_{\text{load}}\) from the body weight and payload:</p>
+<ol class="deriv">
+<li>$$ I\ddot q = s\big[K_p(\hat q - q) - K_d\dot q\big] - \tau_{\text{load}} $$<p class="why">Newton's law for a rotating joint: PD torque, scaled by motor strength, minus the load.</p></li>
+<li>$$ 0 = s K_p(\hat q - q^*) - \tau_{\text{load}} \;\Longrightarrow\; \hat q - q^* = \frac{\tau_{\text{load}}}{s\,K_p} $$<p class="why">At steady state \(\ddot q = \dot q = 0\). The joint settles short of its target by a <strong>sag</strong> proportional to the load and inversely proportional to strength.</p></li>
+</ol>
+<p>With \(K_p = 55\) and an extra load of 2 Nm, the sag is \(2/55 = 0.036\) rad (about 2°) at \(s = 1\), and \(2/(0.9\times55) = 0.040\) rad at \(s = 0.9\). Both \(\hat q = a_{t-1}\) and \(q\) are in the history, so the sag is directly visible to \(\phi\). Notice also that load and strength appear only through \(\tau_{\text{load}}/s\): this toy joint cannot tell "heavier" from "weaker", which is exactly the identifiability problem from Part 3, and exactly why a latent \(z\) is the right target. Friction works through a different channel: it caps the horizontal foot force (the friction cone), so on oil the stance-phase joint motion and contact pattern change.</p>
+
+<h3 id="math-conv">The convolution arithmetic</h3>
+<p>Using the output-length formula \(\lfloor (L-K)/S\rfloor + 1\) from the toolkit (assuming no padding, which the paper does not specify):</p>
+$$ \begin{aligned} L_1 &= \Big\lfloor\frac{50-8}{4}\Big\rfloor + 1 = 11, \qquad L_2 = 11 - 5 + 1 = 7, \\ L_3 &= 7 - 5 + 1 = 3, \qquad 3\times32 = 96 \;\to\; \mathbb{R}^8. \end{aligned} $$
+<p>The <strong>receptive field</strong> of each final output: a conv3 position \(j\) sees conv2 positions \(j..j{+}4\), which see conv1 positions \(j..j{+}8\), which see input steps \(4j\) through \(4(j{+}8){+}7 = 4j+39\). So each of the three outputs looks at a 40-step (0.4 s) stretch, starting at steps 0, 4 and 8: three heavily overlapping views of the recent past.</p>
+
+<div class="deeper"><span class="label">Going deeper: a curiosity about the last two steps</span><p>Under the no-padding assumption, the first convolution's last window covers steps 40 to 47, so input steps 48 and 49 never reach any output (\(4\times10 + 8 = 48 \lt 50\)). If the history is ordered oldest to newest, the newest 20 ms would be ignored. This costs little for slowly varying extrinsics, but it is a good reminder to check stride arithmetic when you build such an encoder; padding or a window of \(L = 4m + 8\) steps avoids it. The paper gives neither the padding nor the ordering, so treat this as a property of our reconstruction, not a claim about their code.</p></div>
+
+<p><strong>Size.</strong> The three convolutions have \(32\cdot32\cdot8 + 32 = 8{,}224\) and \(2\times(32\cdot32\cdot5+32) = 10{,}304\) weights, and the final projection \(96\cdot8+8 = 776\). If the 3-layer encoder MLP means three linear layers \(17\to256\to128\to8\), it has 38,536 weights. These are tiny networks, which is what makes them fit on the A1's onboard computer at all.</p>
+
+<h3 id="math-clocks">Clocks: how stale can \(\hat z\) be, and how fast does the world change?</h3>
+<ol class="deriv">
+<li>$$ P(N = n) = (1-p)^{n-1}p,\qquad \mathbb{E}[N] = \sum_{n\ge1} n(1-p)^{n-1}p = \frac{1}{p} $$<p class="why">If physics is re-sampled with probability \(p\) at each step, the wait \(N\) until the next change is geometric. The sum is \(p\cdot\frac{1}{(1-(1-p))^2} = 1/p\), using \(\sum_n n r^{n-1} = 1/(1-r)^2\).</p></li>
+<li>$$ \mathbb{E}[N_{\text{train}}] = \frac{1}{0.004} = 250 \text{ steps} = 2.5\text{ s},\qquad \mathbb{E}[N_{\text{test}}] = \frac{1}{0.01} = 100\text{ steps} = 1\text{ s} $$<p class="why">Plug in Table I's re-sample probabilities at 100 Hz.</p></li>
+<li>$$ \Delta_{\text{react}} \;\lesssim\; \underbrace{0.5\text{ s}}_{\text{window fills}} + \underbrace{0.1\text{ s}}_{\text{next } \phi \text{ update}} + \text{compute} $$<p class="why">After a change, the window needs up to 0.5 s to contain only new-world data, and the estimate refreshes every 0.1 s. In practice evidence accumulates before the window is full, so \(\hat z\) starts to move earlier (our rough bound, not a number from the paper).</p></li>
+</ol>
+<p>So RMA's worst-case reaction time (well under a second) is shorter than the average interval between changes in the simulated test (1 s), while AWR, which needs 40,000 samples (400 s of experience) per adaptation, cannot track such changes at all. That is the mechanism behind the AWR row of Table II.</p>
+
+<dl class="qa">
+<dt>Q1. At iteration 1,000, what fraction of their final weight do the penalty terms have?</dt>
+<dd>\(k_{1000} = 0.03^{0.997^{1000}} = 0.03^{0.0496} \approx 0.84\).</dd>
+<dt>Q2. In the toy model, what sag would a 4 Nm load produce with \(K_p = 50\) (the low end of training)?</dt>
+<dd>\(4/50 = 0.08\) rad, about 4.6°, at full motor strength.</dd>
+<dt>Q3. How many outputs does the CNN's last layer have, and how many steps does each one see?</dt>
+<dd>3 positions × 32 channels; each position sees 40 consecutive input steps (0.4 s), under the no-padding assumption.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training and Inference, Step by Step</h2>
+<p>Here is the whole recipe as pseudocode, following Algorithms 1 and 2 of the supplementary with the hyperparameters filled in.</p>
+
+<pre class="algo"><code>Algorithm 1  RMA training (simulation only)
+
+Phase 1: base policy pi and encoder mu, PPO
+ 1: init pi, mu, critic V randomly; k = 0.03                # penalty multiplier
+ 2: for itr = 1 .. 15,000 do
+ 3:     collect 80,000 steps from parallel envs:
+ 4:         x_0, e_0 <- env.reset()                         # random friction, payload, ...
+ 5:         z_t = mu(e_t);  a_t ~ N(pi(x_t, a_{t-1}, z_t), sigma^2), sigma >= 0.2
+ 6:         x_{t+1}, e_{t+1}, r_t <- env.step(a_t)           # r_t uses k on terms 3..10
+ 7:         with prob. 0.004 per step: re-sample e           # physics can change mid-episode
+ 8:         end episode at 1000 steps, or height &lt; 0.28 m, |roll| &gt; 0.4, |pitch| &gt; 0.2
+ 9:     compute GAE advantages (gamma = 0.998, lambda = 0.95)
+10:     for epoch = 1..4, for each of 4 mini-batches:
+11:         loss = -L_clip(eps = 0.2) + 0.5 * L_value       # no entropy bonus
+12:         Adam step on (pi, mu, V), lr = 5e-4
+13:     k <- k ** 0.997
+
+Phase 2: adaptation module phi, supervised, on-policy
+14: freeze pi, mu; init phi randomly
+15: for itr = 1 .. 1,000 do
+16:     collect 80,000 steps:
+17:         z_hat_t = phi(last 50 states and actions)
+18:         z_t     = mu(e_t)                               # label only
+19:         a_t     = pi(x_t, a_{t-1}, z_hat_t)              # act with the ESTIMATE
+20:         x_{t+1}, e_{t+1} <- env.step(a_t);  store (history, z_t)
+21:     Adam steps on MSE ||z_hat_t - z_t||^2, 4 mini-batches, lr = 5e-4
+</code></pre>
+
+<pre class="algo"><code>Algorithm 2  RMA deployment on the A1 (two asynchronous processes)
+
+Process 1, 100 Hz:                       Process 2, ~10 Hz:
+  while not fallen:                        while not fallen:
+    a_t = pi(x_t, a_{t-1}, z_async)          z_async = phi(last 50 states, actions)
+    send a_t to PD (Kp = 55, Kd = 0.8)
+    read x_{t+1} from encoders, IMU, foot sensors
+</code></pre>
+
+<p>Line 19 is the line that makes RMA work, and line 7 is the one that makes the simulated test hard. We did not add details the paper lacks: the number of parallel environments, the critic's architecture and the exact perturbation-difficulty schedule are not given in the paper. Whether the Phase 2 policy samples actions or uses the mean is also not stated; we write the deterministic mean, as in Algorithm 1 of the paper.</p>
+
+<h3 id="training-hparams">Hyperparameters</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Simulator</td><td>RaiSim, A1 URDF, fractal terrain (octaves 2, lacunarity 2.0, gain 0.25, z-scale 0.27)</td><td>Sec. IV-A</td></tr>
+<tr><td>Control rate / episode length</td><td>100 Hz / 1000 steps</td><td>Sec. IV-A</td></tr>
+<tr><td>Base policy \(\pi\)</td><td>3-layer MLP, hidden 128, input 50, output 12</td><td>Sec. IV-B</td></tr>
+<tr><td>Encoder \(\mu\)</td><td>3-layer MLP (256, 128), 17 → 8</td><td>Sec. IV-B</td></tr>
+<tr><td>Adaptation \(\phi\)</td><td>2-layer MLP to 32 per step; 1-D CNN [32,32,8,4], [32,32,5,1], [32,32,5,1]; linear to 8</td><td>Sec. IV-B</td></tr>
+<tr><td>History length</td><td>\(k = 50\) steps (0.5 s)</td><td>Sec. III-B</td></tr>
+<tr><td>PPO iterations / batch</td><td>15,000 / 80,000 steps, 4 mini-batches, 4 epochs</td><td>Sec. IV-B, S1</td></tr>
+<tr><td>PPO clip / value coefficient / entropy</td><td>0.2 / 0.5 / none (std ≥ 0.2 instead)</td><td>S1</td></tr>
+<tr><td>GAE \(\gamma\), \(\lambda\)</td><td>0.998, 0.95</td><td>S1</td></tr>
+<tr><td>Optimizer</td><td>Adam, lr \(5\times10^{-4}\), \(\beta = (0.9, 0.999)\), \(\epsilon = 10^{-8}\)</td><td>S1</td></tr>
+<tr><td>Penalty curriculum</td><td>\(k_0 = 0.03\), \(k_{t+1} = k_t^{0.997}\)</td><td>S1</td></tr>
+<tr><td>Phase 1 cost</td><td>about 24 h, 1 GPU, 1.2 billion simulated steps</td><td>Sec. IV-B</td></tr>
+<tr><td>Phase 2</td><td>1,000 iterations × 80,000 steps, lr \(5\times10^{-4}\), about 3 h, 80 million steps</td><td>Sec. IV-B</td></tr>
+<tr><td>Deployment</td><td>\(\pi\) at 100 Hz, \(\phi\) at 10 Hz, async; PD \(K_p = 55\), \(K_d = 0.8\)</td><td>Sec. III-C, IV-A</td></tr>
+</tbody></table></div>
+<p>Sanity check: \(15{,}000\times80{,}000 = 1.2\times10^9\) and \(1{,}000\times80{,}000 = 8\times10^7\), matching the reported step counts. At 100 Hz, 1.2 billion steps is about 3.3 million seconds, roughly 38 days of simulated walking compressed into one day of training.</p>
+
+<h2 id="results">What the Experiments Show</h2>
+<p>The paper evaluates in three places: simulation with extended parameter ranges (Table II), controlled indoor setups on the real A1 (Fig. 3), and outdoor terrain (Fig. 1). The baselines are (Sec. V):</p>
+<ul>
+<li><strong>A1 Controller</strong>: Unitree's default force-based MPC controller (real world only).</li>
+<li><strong>Robust</strong>: domain randomization, the base policy trained without \(z_t\) [52, 40].</li>
+<li><strong>Expert</strong>: the Phase 1 policy with the true \(z_t\) (simulation only; an upper bound).</li>
+<li><strong>RMA w/o Adaptation</strong>: the base policy with the adaptation module turned off. (The paper does not state which fixed \(z\) it then receives.)</li>
+<li><strong>SysID</strong>: predict the physical parameters \(\hat e_t\) instead of \(\hat z_t\) [57].</li>
+<li><strong>AWR</strong>: optimize \(\hat z_t\) offline with Advantage-Weighted Regression from rollouts in the test environment [41].</li>
+</ul>
+
+<h3 id="results-sim">Simulation: Table II</h3>
+<p>Test parameters come from Table I's wider ranges and are re-sampled with probability 0.01 per step. Each number averages 3 random seeds × 1,000 episodes. TTF is time-to-fall divided by episode length; reward is the average per-step forward plus lateral reward; torque, smoothness (jerk) and ground impact are lower-is-better.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Method</th><th class="num">Success (%)</th><th class="num">TTF</th><th class="num">Reward</th><th class="num">Distance (m)</th><th class="num">Samples</th><th class="num">Torque</th><th class="num">Smoothness</th><th class="num">Ground impact</th></tr></thead>
+<tbody>
+<tr><td>Robust [52, 40]</td><td class="num">62.4</td><td class="num">0.80</td><td class="num">4.62</td><td class="num">1.13</td><td class="num">0</td><td class="num">527.59</td><td class="num">122.50</td><td class="num">4.20</td></tr>
+<tr><td>SysID [57]</td><td class="num">56.5</td><td class="num">0.74</td><td class="num">4.82</td><td class="num">1.17</td><td class="num">0</td><td class="num">565.85</td><td class="num">149.75</td><td class="num">4.03</td></tr>
+<tr><td>AWR [41]</td><td class="num">41.7</td><td class="num">0.65</td><td class="num">4.17</td><td class="num">0.95</td><td class="num">40k</td><td class="num">599.71</td><td class="num">162.60</td><td class="num">4.02</td></tr>
+<tr><td>RMA w/o Adapt</td><td class="num">52.1</td><td class="num">0.75</td><td class="num">4.72</td><td class="num">1.15</td><td class="num">0</td><td class="num">524.18</td><td class="num">106.25</td><td class="num">4.55</td></tr>
+<tr><td><strong>RMA</strong></td><td class="num"><strong>73.5</strong></td><td class="num"><strong>0.85</strong></td><td class="num"><strong>5.22</strong></td><td class="num"><strong>1.34</strong></td><td class="num">0</td><td class="num">500.00</td><td class="num">92.85</td><td class="num">4.27</td></tr>
+<tr><td>Expert (true \(z\))</td><td class="num">76.2</td><td class="num">0.86</td><td class="num">5.23</td><td class="num">1.35</td><td class="num">0</td><td class="num">485.07</td><td class="num">85.56</td><td class="num">3.90</td></tr>
+</tbody></table></div>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Bar chart of simulation success rates: AWR 41.7, RMA without adaptation 52.1, SysID 56.5, Robust 62.4, RMA 73.5, Expert 76.2 percent.">
+    <line class="ln" x1="150" y1="20" x2="150" y2="225"/>
+    <line class="ln-muted" x1="350" y1="20" x2="350" y2="225"/>
+    <line class="ln-muted" x1="550" y1="20" x2="550" y2="225"/>
+    <text x="150" y="243" text-anchor="middle" class="t-sm">0</text>
+    <text x="350" y="243" text-anchor="middle" class="t-sm">50</text>
+    <text x="550" y="243" text-anchor="middle" class="t-sm">100%</text>
+    <text x="140" y="44" text-anchor="end" class="t-sm">AWR</text><rect class="f-gray" x="150" y="28" width="166.8" height="24"/><text x="324" y="45" class="t-sm">41.7</text>
+    <text x="140" y="78" text-anchor="end" class="t-sm">RMA w/o Adapt</text><rect class="f-gray" x="150" y="62" width="208.4" height="24"/><text x="366" y="79" class="t-sm">52.1</text>
+    <text x="140" y="112" text-anchor="end" class="t-sm">SysID</text><rect class="f-gray" x="150" y="96" width="226" height="24"/><text x="384" y="113" class="t-sm">56.5</text>
+    <text x="140" y="146" text-anchor="end" class="t-sm">Robust (DR)</text><rect class="f-gray" x="150" y="130" width="249.6" height="24"/><text x="408" y="147" class="t-sm">62.4</text>
+    <text x="140" y="180" text-anchor="end" class="t-sm">RMA</text><rect class="f-green" x="150" y="164" width="294" height="24"/><text x="452" y="181" class="t-sm">73.5</text>
+    <text x="140" y="214" text-anchor="end" class="t-sm">Expert (true z)</text><rect class="f-purple" x="150" y="198" width="304.8" height="24"/><text x="462" y="215" class="t-sm">76.2</text>
+  </svg>
+  <figcaption>Simulated success rates from Table II. RMA recovers most of the gap between the blind baselines and the Expert that is handed the true extrinsics.</figcaption>
+</figure>
+
+<p>What each row teaches:</p>
+<ul>
+<li><strong>RMA vs Expert (73.5 vs 76.2):</strong> the adaptation module recovers almost all of the value of knowing the true \(z\). The remaining gap is the cost of having to infer it from 0.5 s of history.</li>
+<li><strong>RMA vs RMA w/o Adapt (73.5 vs 52.1):</strong> the same base policy without \(\hat z\) is worse than plain DR. A policy trained to <em>rely</em> on extrinsics is fragile when deprived of them, which is the price of specialization.</li>
+<li><strong>Robust (62.4):</strong> DR gives up performance for robustness, a conservative middle ground (Sec. V-C).</li>
+<li><strong>SysID (56.5):</strong> estimating the 17 physical parameters is harder and does not help more; the paper reads this as evidence that explicit estimation is "difficult and unnecessary".</li>
+<li><strong>AWR (41.7, 40k samples):</strong> adaptation from rollouts is far too slow when the physics changes every second on average.</li>
+<li><strong>Energy and smoothness:</strong> RMA also uses less torque (500.00 vs 527.59 for Robust) and is smoother (92.85 vs 122.50). Ground impact is the one column where RMA (4.27) is not better than Robust (4.20), SysID (4.03) and AWR (4.02).</li>
+</ul>
+
+<p>Fig. S4 extends this to sweeps of a single factor: payload up to 15 kg, terrain height variation (fractal z-scale) from 0.25 to 0.40 m, and friction down to 0.0125. The paper reports RMA as the best non-Expert method across all three sweeps in success, TTF and reward (the figure shows curves with standard deviations over 3 seeds; we do not quote values read off it).</p>
+
+<h3 id="results-indoor">Real world, indoors: Fig. 3</h3>
+<p>Indoors, RMA is compared with the A1's own controller and with RMA w/o Adaptation; the authors limited the baselines to avoid damaging the robot, ran 5 trials per method, and stopped after 2 trials if a method failed drastically. Distances and TTF are normalized to [0, 1].</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Setup</th><th>Metric</th><th class="num">RMA</th><th class="num">RMA w/o Adapt</th><th class="num">A1 controller</th></tr></thead>
+<tbody>
+<tr><td>Uneven foam (180 cm)</td><td>Success / TTF / Dist.</td><td class="num">80 / 0.9 / 0.9</td><td class="num">0 / 0.1 / 0.1</td><td class="num">20 / 0.36 / 0.36</td></tr>
+<tr><td>Upward incline (6°)</td><td>Success / TTF / Dist.</td><td class="num">100 / 1 / 1</td><td class="num">20 / 1 / 0.6</td><td class="num">100 / 1 / 1</td></tr>
+<tr><td>Memory-foam mattress (60 cm)</td><td>Success / TTF / Dist.</td><td class="num">100 / 1 / 1</td><td class="num">0 / 1 / 0.25</td><td class="num">100 / 1 / 1</td></tr>
+<tr><td>Step down 15 cm</td><td>Success</td><td class="num">100</td><td class="num">0</td><td class="num">60</td></tr>
+<tr><td>Step up 6 cm</td><td>Success</td><td class="num">100</td><td class="num">40</td><td class="num">80</td></tr>
+<tr><td>Step up 8 cm</td><td>Success</td><td class="num">60</td><td class="num">0</td><td class="num">20</td></tr>
+</tbody></table></div>
+<div class="note"><span class="label">A caption mismatch</span><p>The Fig. 3 caption says RMA "steps down a height of 15cm with 80% success rate" and walks on "a slightly uneven foam with 100% success rate". The tables inside the same figure show the reverse: 100% for Step Down-15 and 80% for uneven foam. We report the tables.</p></div>
+
+<p>Notice the pattern for RMA w/o Adaptation: on the incline and mattress its TTF is 1 (it never falls) but its distance is low (0.6, 0.25). Without the extrinsics estimate, the policy is cautious enough to stay up but cannot make progress. The <strong>payload</strong> sweep (walk 300 cm carrying 0, 5, 8 and 12 kg, bottom of Fig. 3) shows the same story: the A1 controller handles more than its advertised 5 kg but sags and degrades from 8 kg and fails at 12 kg; RMA w/o Adaptation "mostly doesn't fall, but also doesn't move forward"; RMA keeps its height and carries up to 12 kg, 100% of its own body weight, with a high success rate (around 80% at 12 kg as read from the plot).</p>
+
+<h3 id="results-outdoor">Real world, outdoors: Fig. 1</h3>
+<p>None of these terrains appears in training (Sec. V-B):</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Terrain</th><th class="num">RMA success</th><th>What makes it hard</th></tr></thead>
+<tbody>
+<tr><td>Sand, mud, dirt</td><td class="num">100%</td><td>sinking, sticking feet; footholds must change dynamically</td></tr>
+<tr><td>Tall vegetation, bush crossing</td><td class="num">100%</td><td>feet get entangled; the robot must power through</td></tr>
+<tr><td>Mud pile, walking downhill</td><td class="num">100%</td><td>deformable and sloped</td></tr>
+<tr><td>Cement pile and pebbles</td><td class="num">80%</td><td>loose debris on a ground sloping steeply sideways</td></tr>
+<tr><td>Hiking-trail stairs, going down</td><td class="num">70%</td><td>never sees a staircase in training</td></tr>
+<tr><td>Oily plastic sheet (feet wrapped in plastic)</td><td class="num">90%</td><td>very low friction (Fig. 4)</td></tr>
+</tbody></table></div>
+
+<h3 id="results-analysis">Watching the extrinsics move: Figs. 4 and S3</h3>
+<p>The most telling plot in the paper records one oily-patch run (Fig. 4): the gait pattern of all four feet, the knee torque, and the median-filtered 1st and 5th components of \(\hat z\). The robot first slips at about 2 s. The regular gait breaks down, the two \(\hat z\) components change (one rises, the other falls), and after roughly a second of an "adaptation" phase the gait period returns to about its original value. Three details matter:</p>
+<ol>
+<li>the change in \(\hat z\) <strong>persists</strong> after recovery, "continu[ing] to capture the fact that the surface is still slippery", so \(\hat z\) is a description of the floor, not a transient alarm;</li>
+<li>after adaptation the knee torques settle at a <strong>higher</strong> magnitude, so the policy walks differently, not just the same way with more care;</li>
+<li>the gait timing recovers, so the robot has not simply frozen.</li>
+</ol>
+<p>Fig. S3 repeats the analysis for a 5 kg payload thrown onto the robot's back mid-run. The body dips, the 2nd and 7th components of \(\hat z\) jump and stay changed, torques settle higher, and the gait period roughly recovers. (The supplementary notes the video frames are mirrored, which is why the sandbag label reads "2Kg".) The two experiments use different components of \(\hat z\), consistent with the latent dimensions encoding different physical effects, but the paper does not claim a clean one-to-one mapping.</p>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<ul>
+<li><strong>Blind.</strong> RMA uses only proprioception, so it can only react after its feet feel a change. The authors note failures from large perturbations such as sudden falls on stairs or multiple leg obstructions from rocks, and name vision (exteroception) as the important next step (Sec. VI).</li>
+<li><strong>The randomization ranges must cover reality.</strong> The adaptation module can only recognize worlds similar to those in Table I. The surprising success on stairs, mud and grass suggests that the 17 factors span a useful space of "how the ground pushes back", but nothing guarantees it.</li>
+<li><strong>Slow walking.</strong> The reward caps speed at 0.35 m/s. Fast, agile gaits change how much time there is to adapt and how costly a slip is.</li>
+<li><strong>Specialization makes the base policy dependent on \(\hat z\).</strong> Without the adaptation module the base policy does worse than plain DR (52.1 vs 62.4). A wrong \(\hat z\) is not harmless.</li>
+<li><strong>Limited real-world statistics.</strong> Indoor results are 5 trials per setup, so a 20-point difference is one trial. The authors' care to avoid damaging the robot is sensible, but the confidence intervals are wide.</li>
+<li><strong>Unspecified details.</strong> The critic architecture, number of parallel environments, perturbation-difficulty schedule, the fixed \(z\) used for "w/o Adapt", the exact history indexing and the CNN padding are not given, and two values look like typos (the 0.025 s simulation step and the "cm" unit for center of mass).</li>
+</ul>
+<p>Open questions this paper leaves for follow-up work: how to add vision while keeping the fast, blind reflexes; whether the same two-phase recipe scales to faster gaits and to bipeds; and how to adapt to changes the simulator cannot express at all (a broken motor, a wet sensor). Several of these were answered by later work from the same group and others, listed in Go Forth.</p>
+
+<h2 id="connects">How It Connects</h2>
+<p>RMA sits at a crossroads of several ideas in this series.</p>
+<ul>
+<li><strong>The Illustrated Dynamics Randomization (08).</strong> Peng et al. randomize physics and give a recurrent policy the history, so it can implicitly identify the dynamics. RMA keeps the randomization but splits identification out into a separately trained module with an explicit, privileged target. Our "Robust" baseline is the non-recurrent version of that idea.</li>
+<li><strong>The Illustrated Asymmetric Actor-Critic (09).</strong> Both exploit privileged simulator information at training time only. Asymmetric actor-critic gives it to the critic; RMA gives it to the actor (through \(\mu\)) and then distills it away in Phase 2. This "teacher with privileged information, student with real sensors" pattern became standard for legged robots.</li>
+<li><strong>The Illustrated Sim-to-Real Exploration paper (10, Wagenmaker et al.).</strong> That work studies when simulation helps exploration in the real world; RMA is the extreme case of zero real-world data, which works only because the adaptation happens inside the policy's inputs.</li>
+<li><strong>The Illustrated HIL-SERL (11) and RLDG (12).</strong> Those systems fine-tune on real hardware with human help. RMA asks how far you can go without any real-world learning; the two approaches are complementary (an RMA-style adaptive prior is a natural starting point for real-world fine-tuning).</li>
+<li><strong>The Illustrated "An Invitation to Imitation" (16).</strong> Phase 2 is DAgger in disguise: the "expert" is the frozen encoder \(\mu\) with privileged inputs, the "learner" is \(\phi\), and the data comes from the learner's own rollouts.</li>
+<li><strong>The Illustrated PETS (19), DreamerV3 (15) and World Models (21).</strong> Model-based methods also infer hidden dynamics from history, but to predict the future. RMA infers only what changes the action, which is cheaper and is the same "value-relevant, not reconstruction" philosophy behind MuZero (20).</li>
+<li><strong>The Illustrated DPPO (05).</strong> Both use PPO as the workhorse optimizer for robot policies; DPPO applies it to diffusion policies, RMA to a small Gaussian MLP.</li>
+</ul>
+<p>For an arm: an RMA-style system for manipulation would randomize object mass, friction and center of mass, train a privileged policy that grips and moves accordingly, and then train a module that infers those properties from the last half second of wrist torques and joint lags during the grasp and lift.</p>
+
+<h2 id="go-forth">Go Forth</h2>
+<p>We started with a robot stepping onto oil and ended with the full machinery that lets it cope. The whole paper compresses into a handful of ideas:</p>
+<div class="recap"><span class="label">Recap</span><ul>
+<li><strong>Two modules, two phases.</strong> A base policy \(\pi(x_t, a_{t-1}, z_t)\) trained with PPO while an encoder \(\mu\) compresses 17 privileged physics parameters into 8 extrinsics; then an adaptation module \(\phi\) trained by regression to recover those extrinsics from the last 50 state-action pairs.</li>
+<li><strong>Predict what matters, not what is physical.</strong> \(z\) only has to carry what changes the action, which avoids the identifiability trap of explicit system identification (SysID 56.5% vs RMA 73.5% in simulation).</li>
+<li><strong>Train the estimator on its own mistakes.</strong> Phase 2 rolls out the policy with \(\hat z\), not \(z\), so the module learns to read stumbles and recoveries (DAgger).</li>
+<li><strong>Natural rewards and rough ground instead of hand-crafted motion.</strong> Bioenergetic penalties with a curriculum (\(k_t = 0.03^{0.997^t}\)) plus fractal terrain give a gait that transfers without calibration.</li>
+<li><strong>Split by timescale.</strong> \(\pi\) at 100 Hz, \(\phi\) at 10 Hz, asynchronous, because the world's physics changes far more slowly than the robot's state.</li>
+<li><strong>Results.</strong> 73.5% vs 76.2% (Expert) in simulation; 100% on sand, mud, grass and mattress, 90% on oil, 70% down hiking stairs, 12 kg payloads, all with zero real-world training data and adaptation in under a second.</li>
+</ul></div>
+
+<p>Where to go next:</p>
+<ul>
+<li><strong>Same recipe, new bodies.</strong> Kumar et al., "Adapting Rapid Motor Adaptation for Bipedal Robots" (IROS 2022), and Qi et al., "In-Hand Object Rotation via Rapid Motor Adaptation" (CoRL 2022). The second is the most direct bridge to manipulation: a multi-fingered hand infers object properties from proprioceptive history, exactly as the A1 infers floor properties.</li>
+<li><strong>Where the gaits come from.</strong> Fu, Kumar, Malik and Pathak, "Minimizing Energy Consumption Leads to the Emergence of Gaits in Legged Robots" (CoRL 2021), pushes the bioenergetic-reward idea further.</li>
+<li><strong>Adding vision.</strong> Fu et al., "Coupling Vision and Proprioception for Navigation of Legged Robots" (CVPR 2022), and Agarwal et al., "Legged Locomotion in Challenging Terrains using Egocentric Vision" (CoRL 2022), answer the paper's own limitation.</li>
+<li><strong>The teacher-student cousin.</strong> Lee et al., "Learning Quadrupedal Locomotion over Challenging Terrain" (Science Robotics 2020), distills a privileged teacher into a proprioceptive student by imitating its actions, rather than regressing a latent.</li>
+</ul>
+<p>If you build manipulation policies in GPU simulators, the cheapest experiment to try tomorrow is Phase 2 alone: take a privileged policy you already have, freeze it, and train a small 1-D CNN on its own rollouts to regress the privileged latent from the last half second of joint and wrist readings.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+<li>A. Kumar, Z. Fu, D. Pathak, J. Malik. <a href="https://arxiv.org/abs/2107.04034">RMA: Rapid Motor Adaptation for Legged Robots</a>. RSS 2021. <a href="https://ashish-kmr.github.io/rma-legged-robots/">Project page and videos</a>.</li>
+<li>J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. <a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a>. 2017. (Paper ref. [48])</li>
+<li>J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel. <a href="https://arxiv.org/abs/1506.02438">High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>. ICLR 2016. (Paper ref. [47])</li>
+<li>S. Ross, G. Gordon, D. Bagnell. <a href="https://arxiv.org/abs/1011.0686">A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning</a>. AISTATS 2011. (DAgger, paper ref. [45])</li>
+<li>X. B. Peng, M. Andrychowicz, W. Zaremba, P. Abbeel. <a href="https://arxiv.org/abs/1710.06537">Sim-to-Real Transfer of Robotic Control with Dynamics Randomization</a>. ICRA 2018. (Paper ref. [40])</li>
+<li>J. Tobin, R. Fong, A. Ray, J. Schneider, W. Zaremba, P. Abbeel. <a href="https://arxiv.org/abs/1703.06907">Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World</a>. IROS 2017. (Paper ref. [52])</li>
+<li>W. Yu, J. Tan, C. K. Liu, G. Turk. <a href="https://arxiv.org/abs/1702.02453">Preparing for the Unknown: Learning a Universal Policy with Online System Identification</a>. RSS 2017. (SysID baseline, paper ref. [57])</li>
+<li>X. B. Peng, E. Coumans, T. Zhang, T.-W. E. Lee, J. Tan, S. Levine. <a href="https://arxiv.org/abs/2004.00784">Learning Agile Robotic Locomotion Skills by Imitating Animals</a>. RSS 2020. (AWR adaptation baseline, paper ref. [41])</li>
+<li>J. Hwangbo, J. Lee, A. Dosovitskiy, D. Bellicoso, V. Tsounis, V. Koltun, M. Hutter. <a href="https://arxiv.org/abs/1901.08652">Learning Agile and Dynamic Motor Skills for Legged Robots</a>. Science Robotics 2019. (Reward curriculum, paper ref. [23])</li>
+<li>J. Lee, J. Hwangbo, L. Wellhausen, V. Koltun, M. Hutter. <a href="https://arxiv.org/abs/2010.11251">Learning Quadrupedal Locomotion over Challenging Terrain</a>. Science Robotics 2020. (Paper ref. [32])</li>
+<li>J. Hwangbo, J. Lee, M. Hutter. Per-Contact Iteration Method for Solving Contact Dynamics. IEEE RA-L 2018. <a href="https://raisim.com">RaiSim</a>. (Paper ref. [22])</li>
+<li>D. T. Polet, J. E. A. Bertram. An Inelastic Quadrupedal Model Discovers Four-Beat Walking, Two-Beat Running, and Pseudo-Elastic Actuation as Energetically Optimal. PLoS Computational Biology 2019. (Bioenergetics motivation, paper ref. [42])</li>
+<li>A. Kumar, Z. Li, J. Zeng, D. Pathak, K. Sreenath, J. Malik. Adapting Rapid Motor Adaptation for Bipedal Robots. IROS 2022.</li>
+<li>H. Qi, A. Kumar, R. Calandra, Y. Ma, J. Malik. In-Hand Object Rotation via Rapid Motor Adaptation. CoRL 2022.</li>
+<li>Z. Fu, A. Kumar, J. Malik, D. Pathak. Minimizing Energy Consumption Leads to the Emergence of Gaits in Legged Robots. CoRL 2021.</li>
+<li>A. Agarwal, A. Kumar, J. Malik, D. Pathak. Legged Locomotion in Challenging Terrains using Egocentric Vision. CoRL 2022.</li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

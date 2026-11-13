@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated SFV</title>
+<meta name="description" content="How SFV turns a single YouTube clip into a physics-based controller: per-frame pose estimation, a latent-space motion reconstruction, and DeepMimic-style RL with a learned start-state distribution, derived step by step.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated SFV</h1>
+<p class="post-date">Paper: Xue Bin Peng, Angjoo Kanazawa, Jitendra Malik, Pieter Abbeel, Sergey Levine, "SFV: Reinforcement Learning of Physical Skills from Videos" (SIGGRAPH Asia 2018, ACM TOG 37(6)) · <a href="https://arxiv.org/abs/1810.03599">arXiv</a></p>
+
+<p>Suppose we want a simulated humanoid to do a backflip. The classic recipe is to put a gymnast in a motion-capture studio, glue reflective markers to their body, record the flip with a ring of cameras, clean up the data by hand, and then train a controller to copy it. That works beautifully, and it is also slow, expensive, and impossible for anything that does not fit inside the studio. Meanwhile, the internet holds endless phone videos of people doing flips, cartwheels, vaults and dances.</p>
+
+<p><strong>SFV</strong> ("Skills From Videos") asks a simple question: can we skip the studio and learn a physically simulated skill straight from one ordinary video clip? The paper's answer is a three-stage pipeline. First, off-the-shelf neural networks guess the actor's pose in every frame. Second, an optimization stitches those noisy guesses into one clean, smooth 3D motion. Third, deep reinforcement learning trains a controller that makes a physics-simulated character reproduce that motion, with a new trick called <strong>adaptive state initialization</strong> that lets the learner cope with whatever errors survive the first two stages.</p>
+
+<p>For anyone who trains robot policies, the paper is a compact lesson in a question we face every day: <em>what do we do when our demonstrations are noisy?</em> Teleoperated demos of a gripper picking a cup have jitter, dropped frames and calibration errors too. SFV's answer, "clean what you can, then let physics plus RL absorb the rest, and learn where to start practicing", transfers directly. In this post we will build every piece from scratch: rotations and quaternions, cameras, smoothness priors, imitation rewards, PPO, and then derive the paper's equations one line at a time.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need (skip any concept you already know). Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, results and limits.</p>
+  <p><strong>Paper at a glance.</strong> Input: one monocular video clip (YouTube) plus a character model. Output: a neural-network controller for a 12-joint, 45 kg humanoid (or a 169.5 kg Atlas robot) simulated in Bullet. Policy: 197-D state, 36-D action, 30 Hz.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">Part 1 · A high-level look</a></li>
+    <li><a href="#open-box">Opening the box: three stages, real sizes</a></li>
+    <li><a href="#pose-est">Part 2 · Stage 1: reading poses off pixels</a></li>
+    <li><a href="#reconstruction">Stage 2: ironing out the wrinkles</a></li>
+    <li><a href="#reward">Stage 3a: scoring an imitation</a></li>
+    <li><a href="#asi">Stage 3b: where should an episode start?</a></li>
+    <li><a href="#policy">The policy, the PD controllers and the physics loop</a></li>
+    <li><a href="#retarget">Same clip, different body, different ground</a></li>
+    <li><a href="#completion">Predicting motion from one still image</a></li>
+    <li><a href="#math-rec">Part 3 · Deriving the reconstruction objective</a></li>
+    <li><a href="#math-reward">Deriving the reward and the quaternion distance</a></li>
+    <li><a href="#math-asi">Deriving the ASI gradient</a></li>
+    <li><a href="#math-ppo">PPO and GAE, as SFV uses them</a></li>
+    <li><a href="#training">Part 4 · Training and inference</a></li>
+    <li><a href="#results">Results: what the numbers say</a></li>
+    <li><a href="#limits">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+
+<p>SFV sits at the meeting point of three fields: computer vision (finding a person's pose in an image), character animation (rotations, skeletons, forward kinematics) and reinforcement learning (policy gradients, PPO). That means a lot of different notation. Let's collect all of it here, in order, each piece with a small example you can check by hand. If a concept is familiar, skim its "Where it shows up here" line and move on.</p>
+
+<p>Throughout the post we color the recurring quantities the same way: <span class="w-blue">blue</span> for estimates read off the video, <span class="w-green">green</span> for the cleaned-up reference motion, <span class="w-pink">pink</span> for the simulated character and its actions, <span class="w-purple">purple</span> for rewards and returns, and <span class="w-orange">orange</span> for the learned start-state distribution.</p>
+
+<h3 id="primer-norms">1. Vectors, norms and distances</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A gripper is supposed to be at a target, and it is 3 cm off along x and 4 cm off along y. How "wrong" is it? You could add the two misses (7 cm of total travel along the axes, like a taxi on a city grid), or measure the straight-line gap (5 cm, like a crow). Both are reasonable rulers. They just punish errors differently.</p></div>
+<p>A <strong>vector</strong> \(v = (v_1, \dots, v_n)\) is a list of numbers. A <strong>norm</strong> measures its size. The two we need:</p>
+$$ \lVert v \rVert_1 = \sum_{i=1}^{n} |v_i|, \qquad \lVert v \rVert_2 = \sqrt{\sum_{i=1}^{n} v_i^2}, \qquad \lVert v \rVert_2^2 = \sum_{i=1}^{n} v_i^2 . $$
+<p>\(\lVert v\rVert_1\) is the <strong>L1 norm</strong> ("taxi distance"), \(\lVert v\rVert_2\) the <strong>L2 norm</strong> (straight-line length) and \(\lVert v\rVert_2^2\) its square. The distance between two points \(a\) and \(b\) is the norm of their difference, \(\lVert a - b\rVert\). When a paper writes \(\lVert\cdot\rVert\) with no subscript it almost always means L2.</p>
+<p><strong>Tiny example.</strong> \(v = (3, -4)\): \(\lVert v\rVert_1 = 3 + 4 = 7\), \(\lVert v\rVert_2 = \sqrt{9+16} = 5\), \(\lVert v\rVert_2^2 = 25\).</p>
+<p>Why care which one? Look at how each penalty grows with an error \(e\) along one axis. The squared L2 penalty \(e^2\) grows faster and faster, so one huge error dominates everything. The L1 penalty \(|e|\) grows at a constant rate, so one wild outlier costs only in proportion to its size. That makes L1 the <strong>robust</strong> choice when some measurements are garbage. Squared L2 is the smooth, "average everything" choice, ideal when errors are many and small.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 250" role="img" aria-label="Plot of absolute value versus squared penalty as a function of error">
+    <line class="ln" x1="60" y1="210" x2="640" y2="210"/>
+    <line class="ln" x1="340" y1="20" x2="340" y2="215"/>
+    <text class="t-sm t-muted" x="635" y="232" text-anchor="end">error e</text>
+    <text class="t-sm t-muted" x="348" y="30">penalty</text>
+    <text class="t-sm" x="340" y="230" text-anchor="middle">0</text>
+    <text class="t-sm" x="440" y="230" text-anchor="middle">1</text>
+    <text class="t-sm" x="540" y="230" text-anchor="middle">2</text>
+    <text class="t-sm" x="240" y="230" text-anchor="middle">-1</text>
+    <text class="t-sm" x="140" y="230" text-anchor="middle">-2</text>
+    <line class="ln-muted" x1="440" y1="210" x2="440" y2="40"/>
+    <line class="ln-muted" x1="540" y1="210" x2="540" y2="40"/>
+    <polyline class="s-blue" points="100,114 340,210 580,114"/>
+    <path class="s-orange" d="M 130 33.6 Q 340 386.4 550 33.6"/>
+    <text x="586" y="112" class="t-sm">L1: |e|</text>
+    <text x="165" y="30" class="t-sm">squared L2: e²</text>
+    <circle class="d-blue" cx="540" cy="130" r="4.5"/>
+    <circle class="d-orange" cx="540" cy="50" r="4.5"/>
+    <circle class="d-purple" cx="440" cy="170" r="4.5"/>
+    <text class="t-sm" x="550" y="146">|2| = 2</text>
+    <text class="t-sm" x="560" y="56">2² = 4</text>
+    <text class="t-sm" x="450" y="190">at e = 1 both are 1</text>
+  </svg>
+  <figcaption>L1 (blue) grows linearly; squared L2 (orange) grows quadratically (same vertical scale for both). They agree at an error of 1, but at an error of 2 the squared penalty is already twice the L1 penalty, and the gap keeps widening.</figcaption>
+</figure>
+
+<p><strong>Where it shows up here.</strong> The reconstruction loss uses an L1 norm for 2D keypoint errors (robust to wrong detections) and a squared L2 norm for smoothness; the rewards use squared L2 errors inside exponentials.</p>
+
+<h3 id="primer-gauss">2. Expectation and the Gaussian</h3>
+<div class="analogy"><span class="label">Analogy</span><p>If a robot's grasp succeeds 80% of the time and each success is worth 1 point, the "typical" score per attempt is 0.8, even though no single attempt ever scores 0.8. That long-run average is the expectation.</p></div>
+<p>For a random variable \(X\) with probabilities \(p(x)\), the <strong>expectation</strong> of a function \(f\) is the probability-weighted average</p>
+$$ \mathbb{E}_{x \sim p}[f(x)] = \sum_x p(x)\, f(x) \quad\text{or}\quad \int p(x)\, f(x)\, dx \text{ for continuous } x . $$
+<p>We almost never compute it exactly. Instead we draw samples \(x^{(1)}, \dots, x^{(N)}\) from \(p\) and average \(f\) over them; this <strong>Monte Carlo estimate</strong> gets closer to the truth as \(N\) grows. Every "\(\mathbb{E}\)" in RL is estimated this way, from rollouts.</p>
+<p>The <strong>Gaussian</strong> (normal) distribution with mean \(\mu\) and standard deviation \(\sigma\) has density</p>
+$$ \mathcal{N}(x;\mu,\sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2}\right), $$
+$$ \log \mathcal{N}(x;\mu,\sigma^2) = -\tfrac12\log(2\pi) - \log\sigma - \frac{(x-\mu)^2}{2\sigma^2}. $$
+<p>A vector version with a <strong>diagonal covariance</strong> \(\Sigma = \operatorname{diag}(\sigma_1^2, \dots, \sigma_n^2)\) is just \(n\) independent 1-D Gaussians multiplied together, so its log density is a sum of \(n\) copies of the expression above. We will need the two derivatives of the log density, which follow from differentiating that expression term by term:</p>
+$$ \frac{\partial}{\partial \mu}\log\mathcal{N} = \frac{x-\mu}{\sigma^2}, \qquad \frac{\partial}{\partial \sigma}\log\mathcal{N} = -\frac{1}{\sigma} + \frac{(x-\mu)^2}{\sigma^3}. $$
+<p><strong>Tiny example.</strong> \(\mu = 0, \sigma = 1, x = 1\): the density is \(e^{-0.5}/\sqrt{2\pi} \approx 0.242\). The mean-derivative is \((1-0)/1 = 1\) (moving \(\mu\) toward \(x\) makes \(x\) more likely). The \(\sigma\)-derivative is \(-1 + 1 = 0\) (a sample exactly one standard deviation away neither asks for a wider nor a narrower bell).</p>
+<p><strong>Where it shows up here.</strong> The policy outputs a Gaussian over actions; the learned start-state distribution is ten diagonal Gaussians; and the ASI update in Part 3 is built from exactly these two derivatives.</p>
+
+<h3 id="primer-chain">3. Kinematic chains and joint angles</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A 7-joint robot arm is a chain: base, shoulder, elbow, wrist, gripper. Move the shoulder and everything downstream moves with it. A human skeleton is the same idea, except it branches: the pelvis is the base, and five chains (spine-head, two arms, two legs) hang off it. Such a branching chain is called a <strong>kinematic tree</strong>.</p></div>
+<p>A kinematic tree has a <strong>root</strong> link (here the pelvis) whose position and orientation in the world we track directly. Every other link \(j\) has a <strong>parent</strong>, and its configuration is described by a <strong>local rotation</strong> \(q_j\) relative to the parent's coordinate frame. A <strong>revolute</strong> joint (a hinge, like the xArm's joints or a knee) has 1 degree of freedom: a single angle. A <strong>spherical</strong> joint (a ball-and-socket, like a hip) has 3 degrees of freedom: any 3D rotation. The full <strong>pose</strong> is the root transform plus all local rotations, \(q = \{q_j\}\).</p>
+<p>SFV's humanoid has 12 joints. The elbows and knees are revolute (1-DoF each); every other joint is spherical (3-DoF each) (Sec. 9). So the joint-space degrees of freedom are \(4 \times 1 + 8 \times 3 = 28\), plus the 6 DoF of the free-floating root.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 330" role="img" aria-label="Kinematic tree of the humanoid, root pelvis with chains for spine, arms and legs">
+    <line class="ln-thick" x1="200" y1="190" x2="200" y2="140"/>
+    <line class="ln-thick" x1="200" y1="140" x2="200" y2="95"/>
+    <line class="ln-thick" x1="200" y1="140" x2="165" y2="110"/><line class="ln-thick" x1="165" y1="110" x2="135" y2="150"/><line class="ln-thick" x1="135" y1="150" x2="110" y2="190"/>
+    <line class="ln-thick" x1="200" y1="140" x2="235" y2="110"/><line class="ln-thick" x1="235" y1="110" x2="265" y2="150"/><line class="ln-thick" x1="265" y1="150" x2="290" y2="190"/>
+    <line class="ln-thick" x1="200" y1="190" x2="183" y2="200"/><line class="ln-thick" x1="183" y1="200" x2="176" y2="255"/><line class="ln-thick" x1="176" y1="255" x2="173" y2="300"/><line class="ln-thick" x1="173" y1="300" x2="155" y2="308"/>
+    <line class="ln-thick" x1="200" y1="190" x2="217" y2="200"/><line class="ln-thick" x1="217" y1="200" x2="224" y2="255"/><line class="ln-thick" x1="224" y1="255" x2="227" y2="300"/><line class="ln-thick" x1="227" y1="300" x2="245" y2="308"/>
+    <circle class="ln none" cx="200" cy="72" r="14"/>
+    <rect class="f-gray" x="178" y="179" width="44" height="22" rx="4"/>
+    <text class="t-sm" x="200" y="194" text-anchor="middle">root</text>
+    <circle class="f-blue" cx="200" cy="140" r="7"/>
+    <circle class="f-blue" cx="200" cy="95" r="7"/>
+    <circle class="f-blue" cx="165" cy="110" r="7"/><circle class="f-blue" cx="235" cy="110" r="7"/>
+    <circle class="f-pink" cx="135" cy="150" r="7"/><circle class="f-pink" cx="265" cy="150" r="7"/>
+    <circle class="f-blue" cx="183" cy="205" r="7"/><circle class="f-blue" cx="217" cy="205" r="7"/>
+    <circle class="f-pink" cx="176" cy="255" r="7"/><circle class="f-pink" cx="224" cy="255" r="7"/>
+    <circle class="f-blue" cx="173" cy="300" r="7"/><circle class="f-blue" cx="227" cy="300" r="7"/>
+    <text class="t-sm" x="211" y="145">chest</text>
+    <text class="t-sm" x="212" y="99">neck</text>
+    <text class="t-sm" x="244" y="104">shoulder</text>
+    <text class="t-sm" x="124" y="146" text-anchor="end">elbow</text>
+    <text class="t-sm" x="164" y="259" text-anchor="end">knee</text>
+    <text class="t-sm" x="164" y="214" text-anchor="end">hip</text>
+    <text class="t-sm" x="238" y="298">ankle</text>
+    <circle class="f-blue" cx="380" cy="90" r="9"/>
+    <text x="398" y="95">spherical joint: 3 DoF</text>
+    <circle class="f-pink" cx="380" cy="130" r="9"/>
+    <text x="398" y="135">revolute joint: 1 DoF</text>
+    <rect class="f-gray" x="370" y="160" width="20" height="18" rx="3"/>
+    <text x="398" y="175">root: free position + orientation</text>
+    <text x="380" y="222" class="t-sm t-muted">12 joints = 8 spherical + 4 revolute</text>
+    <text x="380" y="244" class="t-sm t-muted">action: 8 x 4 + 4 x 1 = 36 numbers</text>
+    <text x="380" y="266" class="t-sm t-muted">(spherical PD targets are 4-D axis-angle)</text>
+  </svg>
+  <figcaption>The humanoid as a kinematic tree. Each joint stores a rotation relative to its parent. The 36-D action count comes straight from the joint types (Sec. 9). The exact placement of the spherical joints in this sketch is illustrative; the paper only says elbows and knees are revolute.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> If the right knee angle is \(0.5\) rad and the right hip rotates by \(0.3\) rad about the same axis, the shin's angle relative to the pelvis is \(0.3 + 0.5 = 0.8\) rad: local rotations compose down the chain (for rotations about one shared axis they simply add).</p>
+<p><strong>Where it shows up here.</strong> HMR predicts a pose as local joint rotations; the reward compares local rotations joint by joint; the action is a set of local target rotations for PD controllers.</p>
+
+<h3 id="primer-quat">4. Rotations: axis-angle and quaternions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Hold a cup and turn your wrist. Any such turn, however complicated it feels, can be described as "spin by some angle around some fixed axis through the wrist". That pair (axis, angle) is the most natural description of a 3D rotation.</p></div>
+<p>The <strong>axis-angle</strong> form describes a rotation by a unit axis \(n\) (a 3-vector of length 1) and an angle \(\theta\). Packing them as one 3-vector \(\theta n\) gives the <strong>rotation vector</strong>; this is the format HMR outputs for each joint (Sec. 4).</p>
+<p>A <strong>unit quaternion</strong> stores the same rotation as four numbers:</p>
+$$ q = (w, x, y, z) = \big(\cos\tfrac{\theta}{2},\; \sin\tfrac{\theta}{2}\, n\big), \qquad w^2 + x^2 + y^2 + z^2 = 1 . $$
+<p>We call \(w\) the <strong>scalar part</strong> and \(v = (x, y, z)\) the <strong>vector part</strong>. Three facts are all we need:</p>
+<ul>
+<li><strong>Multiplication composes rotations.</strong> For \(q_1 = (w_1, v_1)\) and \(q_2 = (w_2, v_2)\): \(q_1 q_2 = \big(w_1 w_2 - v_1\!\cdot v_2,\; w_1 v_2 + w_2 v_1 + v_1 \times v_2\big)\). The product means "rotate by \(q_2\), then by \(q_1\)".</li>
+<li><strong>The inverse is the conjugate.</strong> For a unit quaternion, \(q^{-1} = q^{*} = (w, -v)\): same axis, opposite direction.</li>
+<li><strong>Double cover.</strong> \(q\) and \(-q\) describe the same rotation (an angle \(\theta\) about \(n\) equals an angle \(2\pi - \theta\) about \(-n\)). Any distance we build must not be fooled by this sign flip.</li>
+</ul>
+<p>Why not just store three Euler angles? Because Euler angles have singular configurations (gimbal lock) and wrap-arounds where two nearly identical orientations get very different numbers. Quaternions vary smoothly with the rotation, which is exactly what a neural network input and a reward function want.</p>
+<p><strong>Tiny example.</strong> A 90° turn about the z axis: \(\theta = \pi/2\), \(n = (0,0,1)\), so \(q = (\cos 45°, 0, 0, \sin 45°) = (0.7071, 0, 0, 0.7071)\). Check the length: \(0.7071^2 + 0.7071^2 = 1\). Its inverse is \((0.7071, 0, 0, -0.7071)\), a 90° turn the other way.</p>
+<p><strong>Where it shows up here.</strong> The policy's state lists each link's rotation as a quaternion, the pose reward compares quaternions, and spherical-joint actions are 4-D axis-angle targets (Sec. 9).</p>
+
+<h3 id="primer-qdist">5. The angle between two rotations</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Two people point their forearms in slightly different directions. The most honest measure of how different the poses are is "by how many degrees would I have to turn one forearm to make it match the other?"</p></div>
+<p>Given two orientations \(q_1\) and \(q_2\), the <strong>difference rotation</strong> is the rotation that takes one to the other, written \(q_1 \ominus q_2\) in the paper. A standard choice is \(q_1 \ominus q_2 = q_1 q_2^{-1}\). Its angle is the distance we want. Let's derive it.</p>
+<ol class="deriv">
+  <li>$$ q_1 q_2^{-1} = (w_1, v_1)(w_2, -v_2) = \big(w_1 w_2 + v_1\!\cdot v_2,\; \dots\big) $$<p class="why">Apply the product rule with \(v_2\) replaced by \(-v_2\): the scalar part is \(w_1 w_2 - v_1 \cdot(-v_2)\). We only need the scalar part.</p></li>
+  <li>$$ w_1 w_2 + v_1\!\cdot v_2 = \langle q_1, q_2\rangle $$<p class="why">That scalar part is just the ordinary 4-D dot product of the two quaternions viewed as vectors.</p></li>
+  <li>$$ \cos\tfrac{\theta}{2} = \langle q_1, q_2 \rangle \;\Rightarrow\; \theta = 2\arccos \langle q_1, q_2\rangle $$<p class="why">The difference rotation is itself a unit quaternion, and the scalar part of any unit quaternion is \(\cos(\theta/2)\) of its rotation angle.</p></li>
+  <li>$$ \theta(q_1, q_2) = 2\arccos \big|\langle q_1, q_2\rangle\big| \;\in [0, \pi] $$<p class="why">Flipping the sign of \(q_2\) flips the sign of the dot product but is the same rotation, so we take the absolute value. This picks the shorter of the two equivalent turns.</p></li>
+</ol>
+<p>The order does not matter: \(q_2^{-1} q_1\) has the same scalar part, so "local" and "global" conventions for \(\ominus\) give the same angle. In the paper's notation this angle is \(\lVert q_1 \ominus q_2\rVert\), "the scalar rotation of a quaternion about its axis" (Sec. 7.2).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 230" role="img" aria-label="Two orientations of a limb separated by an angle theta, and the formula for theta">
+    <circle class="f-gray" cx="110" cy="170" r="10"/>
+    <line class="s-green" x1="110" y1="170" x2="290" y2="170" stroke-width="7"/>
+    <line class="s-pink" x1="110" y1="170" x2="266" y2="80" stroke-width="7"/>
+    <path class="ln" d="M 200 170 A 90 90 0 0 0 188 125"/>
+    <text x="210" y="150">θ</text>
+    <text class="t-sm" x="296" y="174">reference q*</text>
+    <text class="t-sm" x="272" y="78">simulated q</text>
+    <text class="t-sm t-muted" x="60" y="205">joint (parent frame)</text>
+    <rect class="f-yellow" x="390" y="40" width="270" height="150" rx="8"/>
+    <text x="405" y="70">1. d = ⟨q*, q⟩ (4-D dot)</text>
+    <text x="405" y="102">2. θ = 2 arccos |d|</text>
+    <text x="405" y="134">3. example: 15° vs 45° about x</text>
+    <text x="405" y="160" class="t-sm">d = cos 15° = 0.966 → θ = 30°</text>
+    <text x="405" y="180" class="t-sm t-muted">(the sign of d never matters)</text>
+  </svg>
+  <figcaption>The pose distance is the angle you would have to turn the simulated joint (pink) to line it up with the reference (green). Using the absolute dot product makes it immune to the quaternion sign ambiguity.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> \(q_1\) = identity \((1,0,0,0)\), \(q_2\) = the 90° turn above. \(\langle q_1, q_2\rangle = 0.7071\), so \(\theta = 2\arccos(0.7071) = 2 \times 45° = 90° = 1.571\) rad. Good: the distance between "no turn" and "a 90° turn" is 90°. Second check: rotations of 30° and 60° about the x axis have quaternions \((\cos 15°, \sin 15°, 0, 0)\) and \((\cos 30°, \sin 30°, 0, 0)\); their dot product is \(\cos 15°\cos 30° + \sin 15° \sin 30° = \cos(30° - 15°) = 0.9659\), giving \(\theta = 30°\).</p>
+<figure class="anim">
+  <video src="media/quat_distance_scene.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>A limb turns a full circle away from the reference. The 4-D dot product falls from 1 to -1, but the distance with the absolute value (solid) rises to π at half a turn and comes back to 0 at a full turn, because a 360° turn is the same orientation. Without the absolute value (dashed) a full turn would wrongly count as 2π.</figcaption>
+</figure>
+
+<p><strong>Where it shows up here.</strong> This angle is \(\operatorname{dist}(\cdot,\cdot)\) in the 3D consistency loss, the \(\lVert q^*_{t,j} \ominus q_{t,j}\rVert\) in the pose reward, and the pose-matching rule in motion completion.</p>
+
+<h3 id="primer-fk">6. Forward kinematics</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Every robot arm driver has an FK function: give it the joint encoder readings, it tells you where the gripper is. For a skeleton it is the same function, just with more branches.</p></div>
+<p><strong>Forward kinematics</strong> (FK) maps a pose \(q\) (root transform plus local joint rotations) to the 3D position of every joint. Walking down the tree from the root, each joint's world rotation is its parent's world rotation times its own local rotation, and its world position is its parent's position plus the parent's world rotation applied to a fixed bone offset \(o_j\):</p>
+$$ R^{\text{world}}_j = R^{\text{world}}_{\text{parent}(j)}\, R(q_j), \qquad F_j(q) = F_{\text{parent}(j)}(q) + R^{\text{world}}_{\text{parent}(j)}\, o_j . $$
+<p>The paper writes \(F_j(q)\) for "the 3D position of joint \(j\) given pose \(q\)" (Sec. 6). FK is a chain of multiplications and additions, so it is differentiable: we can backpropagate a position error into the joint rotations.</p>
+<p><strong>Tiny example.</strong> A planar 2-link arm with lengths 0.4 m and 0.3 m, shoulder angle \(\theta_1 = 30°\), elbow angle \(\theta_2 = 45°\) (relative to the first link). Elbow: \(0.4(\cos 30°, \sin 30°) = (0.346, 0.200)\). The second link points at \(30° + 45° = 75°\) in the world, so the hand is at \((0.346 + 0.3\cos 75°,\; 0.200 + 0.3\sin 75°) = (0.424, 0.490)\) m.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 290" role="img" aria-label="Two-link planar arm forward kinematics example">
+    <line class="ln-muted" x1="60" y1="260" x2="380" y2="260"/>
+    <line class="ln-muted" x1="100" y1="280" x2="100" y2="30"/>
+    <rect class="f-gray" x="84" y="252" width="32" height="16" rx="3"/>
+    <line class="s-blue" x1="100" y1="260" x2="238.6" y2="180" stroke-width="8"/>
+    <line class="s-blue" x1="238.6" y1="180" x2="269.6" y2="64.1" stroke-width="8"/>
+    <circle class="f-blue" cx="100" cy="260" r="8"/>
+    <circle class="f-blue" cx="238.6" cy="180" r="8"/>
+    <circle class="f-pink" cx="269.6" cy="64.1" r="9"/>
+    <line class="ln-muted" x1="238.6" y1="180" x2="307" y2="140.5"/>
+    <path class="ln" d="M 160 260 A 60 60 0 0 0 152 230"/>
+    <text x="166" y="250" class="t-sm">θ₁ = 30°</text>
+    <path class="ln" d="M 282 155 A 50 50 0 0 0 251.5 131.7"/>
+    <text x="285" y="128" class="t-sm">θ₂ = 45°</text>
+    <text x="255" y="200" class="t-sm">elbow (0.346, 0.200)</text>
+    <text x="282" y="60" class="t-sm">hand (0.424, 0.490)</text>
+    <text x="140" y="230" class="t-sm" text-anchor="end">0.4 m</text>
+    <text x="222" y="120" class="t-sm" text-anchor="end">0.3 m</text>
+    <rect class="f-yellow" x="420" y="60" width="240" height="150" rx="8"/>
+    <text x="435" y="90" class="t-sm">elbow = l₁ (cos θ₁, sin θ₁)</text>
+    <text x="435" y="118" class="t-sm">hand = elbow +</text>
+    <text x="450" y="140" class="t-sm">l₂ (cos(θ₁+θ₂), sin(θ₁+θ₂))</text>
+    <text x="435" y="172" class="t-sm t-muted">angles add down the chain;</text>
+    <text x="435" y="192" class="t-sm t-muted">positions add bone by bone</text>
+  </svg>
+  <figcaption>Forward kinematics on a 2-link arm. The humanoid's F<sub>j</sub> is the same computation in 3D, with rotations as quaternions and a branching tree instead of a single chain.</figcaption>
+</figure>
+
+<p><strong>Where it shows up here.</strong> \(F_j\) turns a candidate pose into joint positions so that the reconstruction can compare them to 2D keypoints and penalize jerky joint motion; the end-effector and center-of-mass rewards are computed from the reference pose by FK (Sec. 7.2).</p>
+
+<h3 id="primer-camera">7. Cameras: 2D keypoints, 3D pose and weak perspective</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A wrist camera on a robot sees a cup as a blob of pixels. To grasp it, we need the cup's 3D position, but a single image has lost depth: a small cup nearby and a big cup far away can look identical. Human pose from one video has exactly the same problem.</p></div>
+<p>A <strong>2D keypoint</strong> is the pixel location \(x_j \in \mathbb{R}^2\) of joint \(j\) in the image. A 2D pose detector such as OpenPose outputs, per joint, a location and a <strong>confidence</strong> score \(c_j\) (Sec. 4). A <strong>3D pose</strong> is the full set of joint rotations \(q\), from which FK gives 3D joint positions.</p>
+<p>To compare the two we need a camera model that maps 3D points to pixels. The <strong>pinhole</strong> camera with focal length \(f\) (in pixels) maps a point \((X, Y, Z)\) at depth \(Z\) to \((fX/Z,\, fY/Z)\) plus an image-center offset. When the whole body is far from the camera compared to its own depth extent, every joint has roughly the same depth \(Z_0\), and the division by \(Z\) becomes a single shared scale. That is the <strong>weak-perspective</strong> camera:</p>
+$$ \Pi(X, Y, Z) = s \begin{pmatrix} X \\ Y \end{pmatrix} + \begin{pmatrix} t_x \\ t_y \end{pmatrix}, \qquad s \approx f / Z_0 . $$
+<p>It has only three numbers: a scale \(s\) and a 2D translation \(t\). HMR predicts exactly this camera along with the pose (Sec. 4).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 250" role="img" aria-label="Pinhole perspective projection versus weak perspective projection">
+    <text x="170" y="22" text-anchor="middle" class="t-lg">pinhole</text>
+    <text x="510" y="22" text-anchor="middle" class="t-lg">weak perspective</text>
+    <circle class="f-gray" cx="30" cy="130" r="9"/>
+    <line class="ln" x1="120" y1="40" x2="120" y2="210"/>
+    <text class="t-sm t-muted" x="120" y="228" text-anchor="middle">image</text>
+    <circle class="d-blue" cx="200" cy="60" r="6"/>
+    <circle class="d-orange" cx="320" cy="60" r="6"/>
+    <line class="ln-muted" x1="200" y1="60" x2="30" y2="130"/>
+    <line class="ln-muted" x1="320" y1="60" x2="30" y2="130"/>
+    <circle class="d-blue" cx="120" cy="92.9" r="4"/>
+    <circle class="d-orange" cx="120" cy="108.3" r="4"/>
+    <text class="t-sm" x="200" y="46" text-anchor="middle">near</text>
+    <text class="t-sm" x="320" y="46" text-anchor="middle">far</text>
+    <text class="t-sm" x="128" y="150">different pixels</text>
+    <line class="ln" x1="420" y1="50" x2="420" y2="210"/>
+    <text class="t-sm t-muted" x="420" y="228" text-anchor="middle">image</text>
+    <line class="ln-muted" x1="600" y1="40" x2="600" y2="210"/>
+    <text class="t-sm t-muted" x="600" y="228" text-anchor="middle">plane Z₀</text>
+    <circle class="d-blue" cx="570" cy="80" r="6"/>
+    <circle class="d-orange" cx="640" cy="80" r="6"/>
+    <line class="ln-muted" x1="640" y1="80" x2="424" y2="80" marker-end="url(#ah-muted)"/>
+    <circle class="d-blue" cx="420" cy="80" r="5"/>
+    <text class="t-sm" x="430" y="110">same pixel: depth is lost</text>
+    <text class="t-sm" x="430" y="130">x = s X + t</text>
+  </svg>
+  <figcaption>Left: a pinhole camera divides by each point's depth, so near and far points at the same height land on different pixels. Right: weak perspective treats every point as if it sat at one depth Z<sub>0</sub>, projects straight onto the image and scales by s. Depth along the viewing ray is invisible, which is why a 3D pose estimator must lean on learned priors.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Take \(f = 1000\) px and an actor at \(Z_0 = 5\) m, so \(s = 200\) px/m, and \(t = (320, 240)\). A hand at \((X, Y) = (0.5, -0.2)\) m lands at \((200 \cdot 0.5 + 320,\; 200 \cdot (-0.2) + 240) = (420, 200)\). If that hand is actually 0.3 m farther away than the body (\(Z = 5.3\) m), the true pinhole offset is \(1000 \cdot 0.5 / 5.3 = 94.3\) px instead of 100 px: about a 6% error, the price of the approximation.</p>
+<p><strong>Where it shows up here.</strong> \(\Pi\) appears in the 2D consistency loss \(l_{2D}\) and in the confidence weight \(\delta_t\) of the 3D consistency loss: both project a candidate 3D pose into the image and compare with OpenPose's keypoints.</p>
+
+<h3 id="primer-opt">8. Optimization with a smoothness prior</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Your robot's joint encoder log is noisy. You could trust every reading exactly (jittery), or draw a smooth curve that stays close to the readings but refuses to zig-zag. The second is what a smoothness prior does: it encodes the belief that real bodies do not teleport between frames.</p></div>
+<p>We have noisy measurements \(y_1, \dots, y_T\) and want a cleaner sequence \(x_1, \dots, x_T\). We write a <strong>cost</strong> that adds a <strong>data term</strong> (stay near the measurements, weighted by how much we trust each one) and a <strong>smoothness term</strong> (stay near your neighbors):</p>
+$$ C(x) = \sum_t w_t (x_t - y_t)^2 + \lambda \sum_{t} (x_{t+1} - x_t)^2 . $$
+<p>We minimize it with <strong>gradient descent</strong>: repeat \(x \leftarrow x - \eta \nabla C(x)\) with a small step size \(\eta\). For an interior frame the gradient is</p>
+$$ \frac{\partial C}{\partial x_t} = 2 w_t (x_t - y_t) + 2\lambda\,(2x_t - x_{t-1} - x_{t+1}), $$
+<p>which pulls \(x_t\) toward its measurement and toward the average of its neighbors. If the variable we really optimize is some \(z\) that produces \(x = g(z)\), the <strong>chain rule</strong> gives \(\partial C / \partial z = (\partial C/\partial x)(\partial x / \partial z)\), which automatic differentiation computes for us.</p>
+<p><strong>Tiny example.</strong> Measurements \(y = (0, 1, 5, 3, 4)\), all \(w_t = 1\), \(\lambda = 1\). Trusting them exactly (\(x = y\)) costs \(0\) for data plus \(1 + 16 + 4 + 1 = 22\) for smoothness, total 22. The straight ramp \(x = (0, 1, 2, 3, 4)\) costs \((2-5)^2 = 9\) for data plus \(1+1+1+1 = 4\) for smoothness, total 13. The optimizer prefers the ramp: the spike at frame 3 is treated as a measurement error. If we had a reason to distrust frame 3 (a small \(w_3\)), it would be even more willing to override it.</p>
+<p><strong>Where it shows up here.</strong> This is the motion reconstruction stage in miniature: data terms for the 2D and 3D estimates (with per-frame trust weights) plus a smoothness term on 3D joint positions, optimized in HMR's latent space (Sec. 6).</p>
+
+<h3 id="primer-kernel">9. Exponential kernels: turning errors into rewards</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A peg-insertion reward could be "minus the distance to the hole", but that number is unbounded and says nothing about what counts as "close enough". A kernel like \(\exp(-k\,e^2)\) instead says: perfect gives 1, roughly-right gives something in between, way off gives almost 0. The constant \(k\) decides what "roughly right" means.</p></div>
+<p>An <strong>exponentiated tracking error</strong> maps a nonnegative error \(e^2\) to a reward in \((0, 1]\):</p>
+$$ r = \exp(-k\, e^2), \qquad r = 1 \text{ at } e = 0, \qquad r = \tfrac12 \text{ at } e_{1/2} = \sqrt{\ln 2 / k}. $$
+<p>The <strong>scale</strong> \(k\) sets the tolerance: big \(k\) means a narrow, demanding bell; small \(k\) means a forgiving one. The half-reward error \(e_{1/2}\) is the easiest way to read a scale. SFV uses four of these kernels, in the DeepMimic style, with the scales given in Sec. 7.2:</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 280" role="img" aria-label="Four exponential reward kernels with scales 2, 0.1, 40 and 10">
+    <line class="ln" x1="70" y1="230" x2="440" y2="230"/>
+    <line class="ln" x1="70" y1="30" x2="70" y2="235"/>
+    <line class="ln-muted" x1="70" y1="135" x2="430" y2="135"/>
+    <text class="t-sm" x="62" y="44" text-anchor="end">1</text>
+    <text class="t-sm" x="62" y="139" text-anchor="end">0.5</text>
+    <text class="t-sm" x="62" y="234" text-anchor="end">0</text>
+    <text class="t-sm" x="70" y="250" text-anchor="middle">0</text>
+    <text class="t-sm" x="250" y="250" text-anchor="middle">0.5</text>
+    <text class="t-sm" x="430" y="250" text-anchor="middle">1.0</text>
+    <text class="t-sm t-muted" x="250" y="270" text-anchor="middle">error e (square root of the summed squared error)</text>
+    <polyline class="s-blue" stroke-width="3" points="70.0,40.0 73.6,40.0 77.2,40.2 80.8,40.3 84.4,40.6 88.0,40.9 91.6,41.4 95.2,41.9 98.8,42.4 102.4,43.1 106.0,43.8 109.6,44.5 113.2,45.4 116.8,46.3 120.4,47.3 124.0,48.4 127.6,49.5 131.2,50.7 134.8,51.9 138.4,53.2 142.0,54.6 145.6,56.0 149.2,57.5 152.8,59.1 156.4,60.7 160.0,62.3 163.6,64.0 167.2,65.8 170.8,67.6 174.4,69.4 178.0,71.3 181.6,73.2 185.2,75.2 188.8,77.2 192.4,79.2 196.0,81.3 199.6,83.4 203.2,85.5 206.8,87.7 210.4,89.8 214.0,92.0 217.6,94.2 221.2,96.5 224.8,98.7 228.4,101.0 232.0,103.3 235.6,105.6 239.2,107.9 242.8,110.2 246.4,112.5 250.0,114.8 253.6,117.1 257.2,119.4 260.8,121.7 264.4,124.0 268.0,126.2 271.6,128.5 275.2,130.8 278.8,133.0 282.4,135.3 286.0,137.5 289.6,139.7 293.2,141.9 296.8,144.1 300.4,146.3 304.0,148.4 307.6,150.5 311.2,152.6 314.8,154.6 318.4,156.7 322.0,158.7 325.6,160.7 329.2,162.6 332.8,164.6 336.4,166.5 340.0,168.3 343.6,170.2 347.2,172.0 350.8,173.7 354.4,175.5 358.0,177.2 361.6,178.8 365.2,180.5 368.8,182.1 372.4,183.7 376.0,185.2 379.6,186.7 383.2,188.2 386.8,189.6 390.4,191.0 394.0,192.4 397.6,193.7 401.2,195.0 404.8,196.3 408.4,197.5 412.0,198.7 415.6,199.9 419.2,201.1 422.8,202.2 426.4,203.2 430.0,204.3"/>
+    <polyline class="s-green" stroke-width="3" points="70.0,40.0 73.6,40.0 77.2,40.0 80.8,40.0 84.4,40.0 88.0,40.0 91.6,40.1 95.2,40.1 98.8,40.1 102.4,40.2 106.0,40.2 109.6,40.2 113.2,40.3 116.8,40.3 120.4,40.4 124.0,40.4 127.6,40.5 131.2,40.5 134.8,40.6 138.4,40.7 142.0,40.8 145.6,40.8 149.2,40.9 152.8,41.0 156.4,41.1 160.0,41.2 163.6,41.3 167.2,41.4 170.8,41.5 174.4,41.6 178.0,41.7 181.6,41.8 185.2,41.9 188.8,42.1 192.4,42.2 196.0,42.3 199.6,42.4 203.2,42.6 206.8,42.7 210.4,42.9 214.0,43.0 217.6,43.2 221.2,43.3 224.8,43.5 228.4,43.6 232.0,43.8 235.6,44.0 239.2,44.2 242.8,44.3 246.4,44.5 250.0,44.7 253.6,44.9 257.2,45.1 260.8,45.3 264.4,45.5 268.0,45.7 271.6,45.9 275.2,46.1 278.8,46.3 282.4,46.5 286.0,46.7 289.6,46.9 293.2,47.2 296.8,47.4 300.4,47.6 304.0,47.9 307.6,48.1 311.2,48.3 314.8,48.6 318.4,48.8 322.0,49.1 325.6,49.3 329.2,49.6 332.8,49.9 336.4,50.1 340.0,50.4 343.6,50.7 347.2,50.9 350.8,51.2 354.4,51.5 358.0,51.8 361.6,52.1 365.2,52.4 368.8,52.6 372.4,52.9 376.0,53.2 379.6,53.5 383.2,53.9 386.8,54.2 390.4,54.5 394.0,54.8 397.6,55.1 401.2,55.4 404.8,55.7 408.4,56.1 412.0,56.4 415.6,56.7 419.2,57.1 422.8,57.4 426.4,57.7 430.0,58.1"/>
+    <polyline class="s-orange" stroke-width="3" points="70.0,40.0 73.6,40.8 77.2,43.0 80.8,46.7 84.4,51.8 88.0,58.1 91.6,65.5 95.2,73.8 98.8,82.9 102.4,92.6 106.0,102.6 109.6,112.9 113.2,123.2 116.8,133.4 120.4,143.3 124.0,152.8 127.6,161.8 131.2,170.2 134.8,178.0 138.4,185.2 142.0,191.6 145.6,197.4 149.2,202.6 152.8,207.1 156.4,211.0 160.0,214.4 163.6,217.3 167.2,219.7 170.8,221.7 174.4,223.4 178.0,224.8 181.6,225.9 185.2,226.8 188.8,227.6 192.4,228.1 196.0,228.6 199.6,228.9 203.2,229.2 206.8,229.4 210.4,229.6 214.0,229.7 217.6,229.8 221.2,229.8 224.8,229.9 228.4,229.9 232.0,229.9 235.6,230.0 239.2,230.0 242.8,230.0 246.4,230.0 250.0,230.0 253.6,230.0 257.2,230.0 260.8,230.0 264.4,230.0 268.0,230.0 271.6,230.0 275.2,230.0 278.8,230.0 282.4,230.0 286.0,230.0 289.6,230.0 293.2,230.0 296.8,230.0 300.4,230.0 304.0,230.0 307.6,230.0 311.2,230.0 314.8,230.0 318.4,230.0 322.0,230.0 325.6,230.0 329.2,230.0 332.8,230.0 336.4,230.0 340.0,230.0 343.6,230.0 347.2,230.0 350.8,230.0 354.4,230.0 358.0,230.0 361.6,230.0 365.2,230.0 368.8,230.0 372.4,230.0 376.0,230.0 379.6,230.0 383.2,230.0 386.8,230.0 390.4,230.0 394.0,230.0 397.6,230.0 401.2,230.0 404.8,230.0 408.4,230.0 412.0,230.0 415.6,230.0 419.2,230.0 422.8,230.0 426.4,230.0 430.0,230.0"/>
+    <polyline class="s-pink" stroke-width="3" points="70.0,40.0 73.6,40.2 77.2,40.8 80.8,41.7 84.4,43.0 88.0,44.7 91.6,46.7 95.2,49.1 98.8,51.8 102.4,54.8 106.0,58.1 109.6,61.7 113.2,65.5 116.8,69.5 120.4,73.8 124.0,78.3 127.6,82.9 131.2,87.7 134.8,92.6 138.4,97.6 142.0,102.6 145.6,107.8 149.2,112.9 152.8,118.1 156.4,123.2 160.0,128.3 163.6,133.4 167.2,138.3 170.8,143.3 174.4,148.1 178.0,152.8 181.6,157.3 185.2,161.8 188.8,166.1 192.4,170.2 196.0,174.2 199.6,178.0 203.2,181.7 206.8,185.2 210.4,188.5 214.0,191.6 217.6,194.6 221.2,197.4 224.8,200.1 228.4,202.6 232.0,204.9 235.6,207.1 239.2,209.1 242.8,211.0 246.4,212.8 250.0,214.4 253.6,215.9 257.2,217.3 260.8,218.5 264.4,219.7 268.0,220.8 271.6,221.7 275.2,222.6 278.8,223.4 282.4,224.2 286.0,224.8 289.6,225.4 293.2,225.9 296.8,226.4 300.4,226.8 304.0,227.2 307.6,227.6 311.2,227.9 314.8,228.1 318.4,228.4 322.0,228.6 325.6,228.8 329.2,228.9 332.8,229.1 336.4,229.2 340.0,229.3 343.6,229.4 347.2,229.5 350.8,229.6 354.4,229.6 358.0,229.7 361.6,229.7 365.2,229.8 368.8,229.8 372.4,229.8 376.0,229.9 379.6,229.9 383.2,229.9 386.8,229.9 390.4,229.9 394.0,229.9 397.6,230.0 401.2,230.0 404.8,230.0 408.4,230.0 412.0,230.0 415.6,230.0 419.2,230.0 422.8,230.0 426.4,230.0 430.0,230.0"/>
+    <circle class="d-blue" cx="281.9" cy="135" r="5"/>
+    <circle class="d-orange" cx="117.4" cy="135" r="5"/>
+    <circle class="d-pink" cx="164.8" cy="135" r="5"/>
+    <line class="s-blue" stroke-width="4" x1="462" y1="45" x2="490" y2="45"/>
+    <text x="498" y="50" class="t-sm">pose: k = 2, w = 0.65</text>
+    <text x="498" y="68" class="t-sm t-muted">half at 0.59 rad</text>
+    <line class="s-green" stroke-width="4" x1="462" y1="97" x2="490" y2="97"/>
+    <text x="498" y="102" class="t-sm">velocity: k = 0.1, w = 0.10</text>
+    <text x="498" y="120" class="t-sm t-muted">half at 2.63 rad/s</text>
+    <line class="s-orange" stroke-width="4" x1="462" y1="149" x2="490" y2="149"/>
+    <text x="498" y="154" class="t-sm">end-effector: k = 40, w = 0.15</text>
+    <text x="498" y="172" class="t-sm t-muted">half at 0.13 m</text>
+    <line class="s-pink" stroke-width="4" x1="462" y1="201" x2="490" y2="201"/>
+    <text x="498" y="206" class="t-sm">center of mass: k = 10, w = 0.10</text>
+    <text x="498" y="224" class="t-sm t-muted">half at 0.26 m</text>
+  </svg>
+  <figcaption>The four imitation-reward kernels with SFV's real scales. The horizontal axis is the square root of each kernel's summed squared error (radians for pose, rad/s for velocity, meters for end-effectors and center of mass), so the curves share an axis only as an illustration. Dots mark where each reward falls to one half; for velocity that happens off the chart, at 2.63 rad/s.</figcaption>
+</figure>
+
+<p>Two more properties matter. Because each kernel is positive, every step the character stays alive earns some reward; combined with early termination (concept 14) that makes "don't fall" valuable. And because the kernel flattens out far from zero, a character that is very far off gets almost no gradient signal, which is one reason good start states matter so much.</p>
+<p><strong>Tiny example.</strong> If all 12 joints are off by 0.1 rad, the summed squared pose error is \(12 \times 0.01 = 0.12\) and the pose reward is \(\exp(-2 \times 0.12) = 0.787\). If a single hand is 10 cm from its target, the end-effector reward is \(\exp(-40 \times 0.01) = 0.670\).</p>
+<p><strong>Where it shows up here.</strong> The whole imitation reward (Eq. (2) in Part 2) is a weighted sum of four such kernels, and the 3D-consistency weight \(w_t = \exp(-\delta_t)\) in the reconstruction is the same idea applied to trust.</p>
+
+<h3 id="primer-mdp">10. MDPs and physics simulation</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot control loop: read sensors, decide a command, the world moves, read sensors again. A Markov decision process is that loop written as math, with a score attached to each step.</p></div>
+<p>A <strong>Markov decision process</strong> (MDP) has states \(s\), actions \(a\), dynamics \(p(s'|s,a)\), a reward \(r_t\), an <strong>initial state distribution</strong> \(p(s_0)\) and a discount \(\gamma \in [0,1]\). A <strong>policy</strong> \(\pi_\theta(a|s)\) with parameters \(\theta\) picks actions. A rollout \(\tau = (s_0, a_0, s_1, \dots, s_T)\) has probability</p>
+$$ p_\theta(\tau) = p(s_0) \prod_{t=0}^{T-1} p(s_{t+1}|s_t, a_t)\, \pi_\theta(a_t|s_t), $$
+<p>and the goal is to maximize the <strong>expected return</strong> \(J(\theta) = \mathbb{E}_{\tau \sim p_\theta}\big[\sum_{t=0}^{T} \gamma^t r_t\big]\) (Sec. 4). The discount sets how far ahead the agent effectively cares: roughly \(1/(1-\gamma)\) steps.</p>
+<p>In SFV the "world" is a <strong>physics simulator</strong> (Bullet) that integrates rigid-body dynamics at 1.2 kHz, while the policy acts at 30 Hz, so each action is held for 40 physics steps (Sec. 9). The action is not a torque but a set of target joint angles for <strong>PD controllers</strong>, one per joint, which compute the torque</p>
+$$ \tau_j = k_p\,(\bar q_j - q_j) - k_d\,\dot q_j , $$
+<p>where \(\bar q_j\) is the target, \(q_j\) and \(\dot q_j\) the current angle and angular velocity, and \(k_p, k_d\) the stiffness and damping gains (SFV specifies them by hand, with torque limits; the values are not listed in the paper).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 220" role="img" aria-label="The control loop: policy, PD controllers, physics, state and reward">
+    <rect class="f-green" x="30" y="80" width="150" height="60" rx="8"/>
+    <text x="105" y="106" text-anchor="middle">policy π(a|s)</text>
+    <text x="105" y="126" text-anchor="middle" class="t-sm">30 Hz</text>
+    <line class="ln" x1="180" y1="110" x2="255" y2="110" marker-end="url(#ah)"/>
+    <text x="217" y="100" text-anchor="middle" class="t-sm">a: 36-D</text>
+    <rect class="f-pink" x="258" y="80" width="150" height="60" rx="8"/>
+    <text x="333" y="106" text-anchor="middle">PD controllers</text>
+    <text x="333" y="126" text-anchor="middle" class="t-sm">targets → torques</text>
+    <line class="ln" x1="408" y1="110" x2="478" y2="110" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="481" y="80" width="170" height="60" rx="8"/>
+    <text x="566" y="106" text-anchor="middle">Bullet physics</text>
+    <text x="566" y="126" text-anchor="middle" class="t-sm">1.2 kHz (40 steps/action)</text>
+    <path class="ln" d="M 566 140 L 566 190 L 105 190 L 105 143" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="215" y="175" width="120" height="30" rx="6"/>
+    <text x="275" y="195" text-anchor="middle" class="t-sm">state s: 197-D</text>
+    <rect class="f-purple" x="355" y="175" width="120" height="30" rx="6"/>
+    <text x="415" y="195" text-anchor="middle" class="t-sm">reward r ∈ (0,1]</text>
+    <text x="340" y="40" text-anchor="middle" class="t-sm t-muted">one MDP step = 1/30 s</text>
+    <path class="ln-muted" d="M 180 50 L 500 50"/>
+  </svg>
+  <figcaption>The motion-imitation MDP. The network never outputs torques directly; it moves the set-points of stiff PD servos, much like sending joint-position targets to a position-controlled robot arm.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> With SFV's \(\gamma = 0.95\) (Appendix A), the effective horizon is \(1/(1-0.95) = 20\) steps, which at 30 Hz is about 0.67 s of motion. For the PD law, take illustrative gains \(k_p = 300\), \(k_d = 30\), target \(0.5\) rad, current angle \(0.3\) rad, velocity \(1.0\) rad/s: \(\tau = 300 \times 0.2 - 30 \times 1.0 = 30\) N·m.</p>
+<p><strong>Where it shows up here.</strong> Stage 3 is exactly this MDP; ASI adds a second learner that controls \(p(s_0)\).</p>
+
+<h3 id="primer-pg">11. The policy gradient and the log-derivative trick</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You can't differentiate through a real robot (or through Bullet's contact solver, in practice). But you can try slightly different actions, see which ones scored well, and make those more likely next time. The log-derivative trick turns that intuition into an exact gradient formula.</p></div>
+<p>We want \(\nabla_\theta\, \mathbb{E}_{x\sim p_\theta}[f(x)]\) where \(f\) is not differentiable (or unknown). The trick:</p>
+<ol class="deriv">
+  <li>$$ \nabla_\theta \int p_\theta(x) f(x)\,dx = \int \nabla_\theta p_\theta(x)\, f(x)\, dx $$<p class="why">\(f\) does not depend on \(\theta\); only the sampling distribution does, so the gradient moves inside onto \(p_\theta\).</p></li>
+  <li>$$ \nabla_\theta p_\theta(x) = p_\theta(x)\, \nabla_\theta \log p_\theta(x) $$<p class="why">The chain rule on \(\log p\): \(\nabla \log p = \nabla p / p\). Multiply both sides by \(p\).</p></li>
+  <li>$$ \nabla_\theta\, \mathbb{E}_{p_\theta}[f] = \mathbb{E}_{p_\theta}\big[f(x)\, \nabla_\theta \log p_\theta(x)\big] $$<p class="why">Substituting step 2 into step 1 gives an integral against \(p_\theta\) again, that is, an expectation we can estimate from samples.</p></li>
+</ol>
+<p>Apply it with \(x = \tau\) and \(f = \sum_t \gamma^t r_t\). Taking the log of \(p_\theta(\tau)\) turns the product into a sum: \(\log p(s_0) + \sum_t \log p(s_{t+1}|s_t,a_t) + \sum_t \log \pi_\theta(a_t|s_t)\). Only the last sum depends on \(\theta\), so the dynamics (which we don't know) drop out. Two refinements give the form in the paper (Sec. 4): an action cannot affect rewards earned before it (so each \(\log\pi\) term is multiplied only by the reward-to-go \(R_t\)), and subtracting a <strong>baseline</strong> \(V(s_t)\) leaves the expectation unchanged, because \(\mathbb{E}_{a\sim\pi}[\nabla \log \pi(a|s)] = \nabla \sum_a \pi(a|s) = \nabla 1 = 0\). The result:</p>
+$$ \nabla_\theta J(\theta) = \mathbb{E}_{s_t \sim d_\theta,\, a_t \sim \pi_\theta}\big[\nabla_\theta \log \pi_\theta(a_t|s_t)\; \class{m-purple}{A_t}\big], \qquad \class{m-purple}{A_t} = \class{m-purple}{R_t} - V(s_t). $$
+<p><strong>Tiny example.</strong> A 1-D Gaussian policy with \(\mu = 0\), \(\sigma = 1\) samples \(a = 0.5\) and gets advantage \(A = 2\). Using concept 2, \(\nabla_\mu \log \pi = (a-\mu)/\sigma^2 = 0.5\), so this sample contributes \(0.5 \times 2 = 1\) to the gradient for \(\mu\): push the mean toward 0.5, because 0.5 did better than expected.</p>
+<p><strong>Where it shows up here.</strong> It trains the policy, and, with \(x = \tau\) and the parameters moved into \(p(s_0)\), it is the entire derivation of ASI in Part 3. There, only the \(\log p(s_0)\) term survives instead of the \(\log \pi\) terms.</p>
+
+<h3 id="primer-gae">12. Advantages, GAE and TD(λ)</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To judge one pick attempt, you could wait for the whole episode's score (honest but noisy), or ask a critic "how good does the situation look one step later?" (low noise, but biased if the critic is wrong). GAE blends all horizons in between with one knob, \(\lambda\).</p></div>
+<p>A <strong>value function</strong> \(V(s)\) estimates the expected return from state \(s\). The one-step <strong>TD error</strong> (we write \(\delta^V_t\) to avoid a clash with the paper's reprojection error \(\delta_t\)) is</p>
+$$ \delta^V_t = r_t + \gamma V(s_{t+1}) - V(s_t). $$
+<p>Summing \(n\) of them, the intermediate values cancel in pairs (a telescoping sum):</p>
+$$ \sum_{l=0}^{n-1} \gamma^l \delta^V_{t+l} = \sum_{l=0}^{n-1}\gamma^l r_{t+l} + \gamma^n V(s_{t+n}) - V(s_t) = \hat A^{(n)}_t , $$
+<p>the \(n\)-step advantage estimate. <strong>GAE(λ)</strong> averages all of them with weights \((1-\lambda)\lambda^{n-1}\). Collecting the coefficient of each \(\delta^V_{t+l}\) (it appears in every \(\hat A^{(n)}\) with \(n \gt l\), so its weight is \(\gamma^l (1-\lambda)\sum_{n \gt l} \lambda^{n-1} = \gamma^l \lambda^l\)) gives</p>
+$$ \hat A^{\text{GAE}}_t = \sum_{l=0}^{\infty} (\gamma\lambda)^l\, \delta^V_{t+l}, \qquad R^\lambda_t = \hat A^{\text{GAE}}_t + V(s_t). $$
+<p>The second quantity is the <strong>TD(λ) return</strong>, used as the regression target for \(V\). SFV uses \(\gamma = \lambda = 0.95\) for both (Appendix A). When an episode terminates early, all later rewards are 0 and the value after termination is 0.</p>
+<p><strong>Tiny example.</strong> \(\gamma\lambda = 0.9025\). With TD errors \((0.5, 0.2, -0.1)\) and then the episode ends, \(\hat A_0 = 0.5 + 0.9025(0.2) + 0.9025^2(-0.1) = 0.5 + 0.1805 - 0.0815 = 0.599\).</p>
+<p><strong>Where it shows up here.</strong> Algorithm 1 computes \(R_t\) with TD(λ) and \(A_t\) with GAE(λ); the ASI update uses \(R_0\), the return estimate at the very first step.</p>
+
+<h3 id="primer-ppo">13. PPO's clipped objective</h3>
+<div class="analogy"><span class="label">Analogy</span><p>When tuning a real robot's controller you change gains a little, test, and change again. Big jumps based on a handful of trials end badly. PPO enforces "small steps" automatically.</p></div>
+<p>PPO reuses a batch collected by the old policy \(\pi_{\theta_{\text{old}}}\) for several gradient steps. The <strong>probability ratio</strong> (we call it \(u_t\), since \(r_t\) is taken by the reward) measures how much the new policy has moved:</p>
+$$ u_t(\theta) = \frac{\pi_\theta(a_t|s_t)}{\pi_{\theta_{\text{old}}}(a_t|s_t)}, \qquad L^{\text{CLIP}}(\theta) = \mathbb{E}_t\Big[\min\big(u_t \class{m-purple}{A_t},\; \operatorname{clip}(u_t, 1-\epsilon, 1+\epsilon)\, \class{m-purple}{A_t}\big)\Big]. $$
+<p>Why this shape? Step by step:</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}_{a\sim\pi_{\text{old}}}\big[u\, A\big] = \mathbb{E}_{a \sim \pi_\theta}[A] $$<p class="why">Importance sampling: multiplying by \(\pi_\theta / \pi_{\text{old}}\) re-weights old samples as if they came from the new policy.</p></li>
+  <li>$$ \nabla_\theta\, u_t \big|_{\theta=\theta_{\text{old}}} = \nabla_\theta \log \pi_\theta(a_t|s_t)\big|_{\theta=\theta_{\text{old}}} $$<p class="why">At \(\theta = \theta_{\text{old}}\) the ratio equals 1, and \(\nabla \pi / \pi = \nabla \log \pi\). So the unclipped surrogate has exactly the policy gradient at the start of the update.</p></li>
+  <li>$$ A_t \gt 0:\; \min(u A, \operatorname{clip}(u) A) = \min(u, 1+\epsilon)\, A $$<p class="why">For a good action we raise its probability, but once the ratio passes \(1+\epsilon\) the objective goes flat and the gradient vanishes.</p></li>
+  <li>$$ A_t \lt 0:\; \min(u A, \operatorname{clip}(u) A) = \max(u, 1-\epsilon)\, A $$<p class="why">For a bad action we lower its probability, but only until the ratio reaches \(1-\epsilon\). Because the minimum is taken, mistakes in the other direction (raising a bad action) are never clipped away: the objective stays pessimistic.</p></li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 250" role="img" aria-label="PPO clipped objective as a function of the probability ratio for positive and negative advantage">
+    <text x="170" y="22" text-anchor="middle" class="t-lg">A &gt; 0 (here A = 1)</text>
+    <text x="500" y="22" text-anchor="middle" class="t-lg">A &lt; 0 (here A = -1)</text>
+    <line class="ln" x1="50" y1="200" x2="300" y2="200"/>
+    <line class="ln" x1="50" y1="40" x2="50" y2="205"/>
+    <line class="ln-muted" x1="170" y1="40" x2="170" y2="205"/>
+    <line class="ln-muted" x1="194" y1="40" x2="194" y2="205"/>
+    <polyline class="s-purple" stroke-width="3" points="50,200 194,80 290,80"/>
+    <text class="t-sm" x="170" y="220" text-anchor="middle">1</text>
+    <text class="t-sm" x="200" y="220">1.2</text>
+    <text class="t-sm t-muted" x="290" y="238" text-anchor="end">ratio u</text>
+    <text class="t-sm" x="210" y="72">flat: no push</text>
+    <line class="ln" x1="380" y1="60" x2="630" y2="60"/>
+    <line class="ln" x1="380" y1="40" x2="380" y2="225"/>
+    <line class="ln-muted" x1="476" y1="40" x2="476" y2="225"/>
+    <line class="ln-muted" x1="500" y1="40" x2="500" y2="225"/>
+    <polyline class="s-purple" stroke-width="3" points="380,124 476,124 620,220"/>
+    <text class="t-sm" x="470" y="52" text-anchor="end">0.8</text>
+    <text class="t-sm" x="504" y="52">1</text>
+    <text class="t-sm" x="392" y="145">flat: no push</text>
+    <text class="t-sm" x="545" y="150">still penalized</text>
+    <text class="t-sm t-muted" x="625" y="80" text-anchor="end">ratio u</text>
+  </svg>
+  <figcaption>The clipped objective for one sample as the ratio u varies, with SFV's ε = 0.2. For a good action the incentive stops at u = 1.2; for a bad action it stops at u = 0.8. Moving the wrong way is never clipped.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> \(\epsilon = 0.2\). With \(A = 2\) and \(u = 1.5\): \(\min(3.0,\; 1.2 \times 2) = 2.4\), a constant, so no gradient. With \(A = -1\) and \(u = 0.5\): \(\min(-0.5,\; 0.8 \times -1) = -0.8\), constant. With \(A = -1\) and \(u = 1.5\): \(\min(-1.5, -1.2) = -1.5\), not clipped, so the gradient pushes \(u\) back down.</p>
+<p><strong>Where it shows up here.</strong> SFV's policy updates are PPO with a clipping threshold of 0.2 (Appendix A).</p>
+
+<h3 id="primer-rsi">14. Reference state initialization and early termination</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Learning a hard piano piece, you don't always start from bar 1; you jump into the tricky passage and practice it directly. And when you make a hopeless mess, you stop and restart instead of playing on.</p></div>
+<p>These two tricks come from DeepMimic (Peng et al. 2018), SFV's direct ancestor. <strong>Fixed state initialization (FSI)</strong> starts every episode at the first frame of the reference motion. <strong>Reference state initialization (RSI)</strong> instead samples a random phase \(\phi\) of the motion and starts the character in the reference pose and velocity at that phase. <strong>Early termination (ET)</strong> ends an episode as soon as the character falls; in SFV a fall means any torso link touching the ground, after which "the policy receives 0 reward for all remaining timesteps" (Sec. 7.3). ET is switched off for contact-rich skills such as rolling.</p>
+<p>RSI matters for long, acrobatic skills: under FSI the agent only discovers what a good landing looks like after it has already learned the takeoff, because it never visits the landing otherwise. Under RSI it practices all parts in parallel.</p>
+<p><strong>Tiny example.</strong> Backflip A lasts 2.13 s, about 64 policy steps at 30 Hz (Table 1). Under RSI with a uniform phase, about a third of the episodes start in the final third of the flip, the landing. Under FSI, none do.</p>
+<p><strong>Where it shows up here.</strong> RSI assumes the reference states are physically sensible. With video-derived references they often are not (huge jitter velocities, impossible poses), and that is precisely the gap ASI fills.</p>
+
+<div class="recap"><span class="label">Recap of the toolkit</span><ul>
+<li>Norms measure errors; L1 is robust, squared L2 is smooth.</li>
+<li>Quaternions encode joint rotations; the distance between two is \(2\arccos|\langle q_1,q_2\rangle|\).</li>
+<li>FK maps rotations to joint positions; weak perspective maps 3D positions to pixels.</li>
+<li>Smoothness priors turn per-frame guesses into a coherent trajectory.</li>
+<li>Exponentiated errors make bounded imitation rewards; PPO with GAE optimizes them.</li>
+<li>The log-derivative trick differentiates an expectation through its sampling distribution, whatever that distribution is.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+
+<p>Let's start with SFV as a black box. In goes a short video clip of one person performing a skill, plus a description of a simulated character (its links, joints, masses, and PD-controller gains). Out comes a <strong>control policy</strong>: a neural network that, at 30 times per second, reads the simulated character's state and outputs joint targets that make it perform the skill under physics.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 170" role="img" aria-label="SFV as a black box: a video clip and a character model go in, a control policy comes out">
+    <rect class="f-blue" x="20" y="30" width="150" height="50" rx="8"/>
+    <text x="95" y="60" text-anchor="middle">video clip</text>
+    <rect class="f-gray" x="20" y="95" width="150" height="50" rx="8"/>
+    <text x="95" y="125" text-anchor="middle">character model</text>
+    <line class="ln" x1="170" y1="55" x2="245" y2="80" marker-end="url(#ah)"/>
+    <line class="ln" x1="170" y1="120" x2="245" y2="98" marker-end="url(#ah)"/>
+    <rect class="f-green" x="250" y="50" width="180" height="70" rx="10"/>
+    <text x="340" y="82" text-anchor="middle" class="t-lg">SFV</text>
+    <text x="340" y="104" text-anchor="middle" class="t-sm">vision + optimization + RL</text>
+    <line class="ln" x1="430" y1="85" x2="495" y2="85" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="500" y="55" width="160" height="60" rx="8"/>
+    <text x="580" y="82" text-anchor="middle">policy π(a|s)</text>
+    <text x="580" y="102" text-anchor="middle" class="t-sm">runs the skill in physics</text>
+  </svg>
+  <figcaption>The whole system as one box. No motion capture, no markers, no hand-labeled poses: a clip from the web and a character model are enough.</figcaption>
+</figure>
+
+<p>Here is the analogy we will keep coming back to. Imagine learning a cartwheel from a YouTube video. You first <em>watch</em> it and work out where the gymnast's arms and legs are in each moment. Then you mentally <em>clean up</em> what you saw: the video was blurry in one frame and the arm vanished behind the body in another, but you know arms don't teleport, so you fill in a sensible path. Finally you <em>practice</em> in your own body, under real gravity, and you naturally rehearse the hard part (the moment you are upside down) rather than always starting from a standing position.</p>
+
+<p>SFV is exactly those three steps, built from machine-learning parts: <strong>pose estimation</strong> (watch), <strong>motion reconstruction</strong> (clean up), and <strong>motion imitation</strong> with RL (practice). The "rehearse the hard part" instinct becomes a learned start-state distribution. Where the analogy breaks: a human brings a lifetime of motor skill to the practice stage, while SFV's simulated character starts with a randomly initialized network and needs about 150 million simulation samples per skill (Sec. 9).</p>
+
+<p>Why should a robotics engineer care about a graphics paper? Because the structure is the same one we use to learn manipulation from human video: estimate the human's hand or body pose, retarget it to the robot, then train a policy in simulation to track it, robust to the fact that the estimate is imperfect and the embodiment differs. SFV was one of the first systems to make this work for highly dynamic, whole-body skills, and its lessons (reconstruct globally, track with physics, learn where to start) apply directly to noisy teleoperation and human-video data.</p>
+
+<h2 id="open-box">Opening the Box: Three Stages, Real Sizes</h2>
+
+<p>Now let's open the box. Inside are three stages that run one after another. Only the third one involves the simulator and RL; the first two are pure computer vision and optimization, done once per clip.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 760 330" role="img" aria-label="The three stages of SFV with the sizes of their inputs and outputs">
+    <rect class="f-blue" x="10" y="120" width="100" height="70" rx="8"/>
+    <text x="60" y="150" text-anchor="middle">video</text>
+    <text x="60" y="170" text-anchor="middle" class="t-sm">T frames</text>
+    <line class="ln" x1="110" y1="155" x2="140" y2="155" marker-end="url(#ah)"/>
+    <rect class="none ln-muted" x="143" y="20" width="170" height="290" rx="10"/>
+    <text x="228" y="40" text-anchor="middle" class="t-sm t-muted">Stage 1: pose estimation</text>
+    <rect class="f-green" x="155" y="60" width="146" height="54" rx="8"/>
+    <text x="228" y="84" text-anchor="middle">OpenPose (2D)</text>
+    <text x="228" y="103" text-anchor="middle" class="t-sm">per frame</text>
+    <rect class="f-green" x="155" y="190" width="146" height="54" rx="8"/>
+    <text x="228" y="214" text-anchor="middle">HMR (3D)</text>
+    <text x="228" y="233" text-anchor="middle" class="t-sm">image → z (2048-D)</text>
+    <rect class="f-yellow" x="155" y="124" width="146" height="54" rx="8"/>
+    <text x="228" y="147" text-anchor="middle" class="t-sm">2D keypoints x̂ₜ,ⱼ</text>
+    <text x="228" y="166" text-anchor="middle" class="t-sm">+ confidence cₜ,ⱼ</text>
+    <rect class="f-yellow" x="155" y="254" width="146" height="48" rx="8"/>
+    <text x="228" y="274" text-anchor="middle" class="t-sm">3D pose q̂ₜ (rotations)</text>
+    <text x="228" y="292" text-anchor="middle" class="t-sm">+ camera Π</text>
+    <line class="ln" x1="313" y1="155" x2="343" y2="155" marker-end="url(#ah)"/>
+    <rect class="none ln-muted" x="346" y="20" width="170" height="290" rx="10"/>
+    <text x="431" y="40" text-anchor="middle" class="t-sm t-muted">Stage 2: reconstruction</text>
+    <rect class="f-green" x="358" y="95" width="146" height="72" rx="8"/>
+    <text x="431" y="120" text-anchor="middle">optimize</text>
+    <text x="431" y="140" text-anchor="middle" class="t-sm">Z = {zₜ}, all frames</text>
+    <text x="431" y="158" text-anchor="middle" class="t-sm">2D + 3D + smooth</text>
+    <rect class="f-yellow" x="358" y="190" width="146" height="54" rx="8"/>
+    <text x="431" y="214" text-anchor="middle">reference</text>
+    <text x="431" y="233" text-anchor="middle" class="t-sm">motion {q*ₜ}</text>
+    <line class="ln" x1="431" y1="167" x2="431" y2="187" marker-end="url(#ah)"/>
+    <line class="ln" x1="516" y1="155" x2="546" y2="155" marker-end="url(#ah)"/>
+    <rect class="none ln-muted" x="549" y="20" width="200" height="290" rx="10"/>
+    <text x="649" y="40" text-anchor="middle" class="t-sm t-muted">Stage 3: imitation (RL)</text>
+    <rect class="f-gray" x="561" y="60" width="176" height="54" rx="8"/>
+    <text x="649" y="84" text-anchor="middle">Bullet, 1.2 kHz</text>
+    <text x="649" y="103" text-anchor="middle" class="t-sm">12-joint humanoid / Atlas</text>
+    <rect class="f-green" x="561" y="128" width="176" height="54" rx="8"/>
+    <text x="649" y="152" text-anchor="middle">PPO + ASI</text>
+    <text x="649" y="171" text-anchor="middle" class="t-sm">~150M samples, ~1 day</text>
+    <rect class="f-pink" x="561" y="196" width="176" height="54" rx="8"/>
+    <text x="649" y="220" text-anchor="middle">policy π(a|s)</text>
+    <text x="649" y="239" text-anchor="middle" class="t-sm">197-D → 36-D, 30 Hz</text>
+    <text x="649" y="285" text-anchor="middle" class="t-sm t-muted">reward: track {q*ₜ}</text>
+  </svg>
+  </div>
+  <figcaption>Inside the box. Stage 1 runs two pre-trained networks independently on every frame. Stage 2 optimizes all frames jointly. Stage 3 trains a controller in physics. All sizes are from Sec. 4 and Sec. 9 of the paper.</figcaption>
+</figure>
+
+<p>Let's walk through one clip with real sizes.</p>
+<ul>
+<li><strong>Input.</strong> A clip trimmed to one demonstration of the skill, filmed with a mostly stationary camera and a single actor (Sec. 10). Clips are short: from 0.73 s (Run) to 2.97 s (Cartwheel A) (Table 1).</li>
+<li><strong>Stage 1: pose estimation.</strong> For each frame \(t\), OpenPose gives a 2D keypoint \(\class{m-blue}{\hat x_{t,j}} \in \mathbb{R}^2\) and a confidence \(\class{m-blue}{c_{t,j}}\) for every joint \(j\). Independently, HMR encodes the frame into a 2048-dimensional latent vector \(z_t\) and decodes it into a 3D pose \(\class{m-blue}{\hat q_t}\) (local joint rotations in axis-angle form) and a weak-perspective camera \(\Pi\).</li>
+<li><strong>Stage 2: motion reconstruction.</strong> An optimization adjusts all latent vectors \(Z = \{z_t\}\) at once so that the decoded poses agree with the 2D keypoints, stay close to the trustworthy 3D estimates, and move smoothly. The result is the <span class="w-green">reference motion</span> \(\{\class{m-green}{q^*_t}\}\).</li>
+<li><strong>Stage 3: motion imitation.</strong> A policy for the simulated character (a 45 kg, 1.62 m humanoid with 12 joints, or a 169.5 kg, 1.82 m Atlas) is trained with PPO to maximize a reward for tracking \(\class{m-green}{q^*_t}\). Its state is 197-D, its action 36-D, and it acts at 30 Hz. Each policy needs roughly 150 million samples, about one day on a 16-core machine (Sec. 9).</li>
+</ul>
+
+<p>The animation below runs this pipeline on a toy jumping-jack: frames, keypoints, a noisy per-frame estimate of one joint angle, its reconstruction, and finally a simulated character tracking the result while a pose reward scores it.</p>
+
+<figure class="anim">
+  <video src="media/pipeline_scene.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The SFV pipeline on a toy motion. The noisy curve and the two "wrong frames" are made up for illustration; the loss weights 10, 100 and 25 are the paper's.</figcaption>
+</figure>
+
+<p>Notice what each stage is for. Stage 1 gets information out of pixels, but frame by frame, with no notion of time or physics. Stage 2 adds <em>time</em>: neighboring frames must agree. Stage 3 adds <em>physics</em>: the character has mass, joint limits and contacts, so it physically cannot reproduce a pose that teleports or floats. The paper's central argument is that this last step is not just the goal but also a filter: "By reproducing the skill in a physical simulation, the learning process can refine imperfect and noisy pose sequences, compensate for missing frames, and take into account the physical constraints of the character and environment" (Sec. 1).</p>
+
+<div class="note"><span class="label">What SFV does not do</span><p>It does not learn a policy that takes images as input. The video is used only to build the reference motion; the trained controller sees only the simulated character's own body state (plus a terrain heightmap in the retargeting experiments). It also trains one policy per clip, not one policy for all skills.</p></div>
+
+<dl class="qa">
+  <dt>Check your understanding: which stages touch the physics simulator?</dt>
+  <dd>Only stage 3. Pose estimation and motion reconstruction are kinematic: they work with poses and pixels, not forces.</dd>
+  <dt>Why is the policy's input not the video?</dt>
+  <dd>The policy controls the simulated character, so it needs that character's state (positions, rotations, velocities, phase). The video only defines what the character should try to do, via the reward.</dd>
+  <dt>Why use two pose estimators instead of one?</dt>
+  <dd>OpenPose's 2D keypoints are more accurate in the image, but have no depth or joint rotations. HMR gives full 3D joint rotations, but is less accurate. Stage 2 combines their strengths.</dd>
+  <dt>About how many policy steps is a 2.13 s backflip?</dt>
+  <dd>At 30 Hz, about 64 steps.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="pose-est">Stage 1: Reading Poses Off Pixels</h2>
+
+<p>The first stage has one job: for every frame, say where the actor's body is. SFV does not train a pose estimator from scratch; it builds on two published ones and makes one important change to how they are trained.</p>
+
+<p><strong>OpenPose</strong> (Cao et al. 2017, building on Wei et al. 2016) detects people in an image and outputs, for each joint \(j\), a 2D location \(\class{m-blue}{x_j} \in \mathbb{R}^2\) in image coordinates and a confidence score \(\class{m-blue}{c_j} \in \mathbb{R}\) (Sec. 4). It is trained directly on 2D annotations, so it is good at "where in the image is the left wrist", but it says nothing about depth or about how the forearm is twisted.</p>
+
+<p><strong>HMR</strong> (Human Mesh Recovery, Kanazawa et al. 2018) predicts a full 3D body: the pose and shape of the SMPL body model (Loper et al. 2015) plus a weak-perspective camera. It works in two halves. An encoder \(f\) maps the image \(I\) to a 2048-dimensional latent vector \(z = f(I)\), and a decoder \(q(z)\) turns that vector into the pose \(q = \{q_j\}\), given as each joint's local rotation in axis-angle form relative to its parent. The root (the pelvis) is placed in the world using the predicted camera \(\Pi\) (Sec. 4). HMR is trained with weak supervision: an adversarial prior keeps its outputs looking like real human poses, so it can be trained on in-the-wild images that only have 2D labels (COCO, and sports datasets such as LSP). That matters a lot here, because flips and cartwheels are exactly the kind of poses you won't find in a mocap lab dataset.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 300" role="img" aria-label="Per-frame pose estimation with OpenPose and HMR, with rotation augmentation during training">
+    <rect class="f-blue" x="20" y="105" width="110" height="90" rx="8"/>
+    <text x="75" y="145" text-anchor="middle">frame Iₜ</text>
+    <text x="75" y="165" text-anchor="middle" class="t-sm">one image</text>
+    <line class="ln" x1="130" y1="130" x2="200" y2="70" marker-end="url(#ah)"/>
+    <line class="ln" x1="130" y1="170" x2="200" y2="225" marker-end="url(#ah)"/>
+    <rect class="f-green" x="205" y="40" width="160" height="60" rx="8"/>
+    <text x="285" y="66" text-anchor="middle">OpenPose</text>
+    <text x="285" y="86" text-anchor="middle" class="t-sm">2D detector</text>
+    <line class="ln" x1="365" y1="70" x2="440" y2="70" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="445" y="40" width="215" height="60" rx="8"/>
+    <text x="552" y="66" text-anchor="middle" class="t-sm">x̂ₜ,ⱼ ∈ ℝ² per joint (pixels)</text>
+    <text x="552" y="86" text-anchor="middle" class="t-sm">cₜ,ⱼ: confidence</text>
+    <rect class="f-green" x="205" y="195" width="75" height="60" rx="8"/>
+    <text x="242" y="222" text-anchor="middle">f</text>
+    <text x="242" y="242" text-anchor="middle" class="t-sm">encoder</text>
+    <line class="ln" x1="280" y1="225" x2="305" y2="225" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="308" y="205" width="52" height="40" rx="6"/>
+    <text x="334" y="230" text-anchor="middle" class="t-sm">z</text>
+    <text x="334" y="265" text-anchor="middle" class="t-sm t-muted">2048-D</text>
+    <line class="ln" x1="360" y1="225" x2="385" y2="225" marker-end="url(#ah)"/>
+    <rect class="f-green" x="388" y="195" width="60" height="60" rx="8"/>
+    <text x="418" y="222" text-anchor="middle">q(·)</text>
+    <text x="418" y="242" text-anchor="middle" class="t-sm">dec.</text>
+    <line class="ln" x1="448" y1="225" x2="470" y2="225" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="473" y="195" width="187" height="60" rx="8"/>
+    <text x="566" y="221" text-anchor="middle" class="t-sm">q̂ₜ: joint rotations</text>
+    <text x="566" y="241" text-anchor="middle" class="t-sm">(axis-angle) + camera Π</text>
+    <text x="285" y="150" text-anchor="middle" class="t-sm t-muted">training trick for both:</text>
+    <text x="285" y="170" text-anchor="middle" class="t-sm t-muted">rotate images by angle ~ U[0, 2π]</text>
+    <text x="340" y="290" text-anchor="middle" class="t-sm t-muted">both run independently on every frame: no notion of time yet</text>
+  </svg>
+  <figcaption>Stage 1. OpenPose gives accurate 2D joint positions with confidences; HMR gives full 3D joint rotations through a 2048-D latent code. SFV later optimizes that latent code, so HMR's encoder-decoder split is not a detail.</figcaption>
+</figure>
+
+<h3>The upside-down problem and rotation augmentation</h3>
+<p>Standard pose datasets are dominated by upright people. In the middle of a backflip the actor is upside down, and off-the-shelf estimators fall apart. SFV's fix is a data augmentation: it adds rotated copies of the training images, with the rotation angle sampled uniformly from \([0, 2\pi]\), and trains both estimators on the augmented set (Sec. 5). The paper reports that without it, "both pose estimators consistently fail to predict upside-down poses", and calls the step "vital" for the backflip and handspring (Sec. 10, Fig. 10).</p>
+<p>Robot learners know this trick under another name: it is the same reason we randomize object orientations when training a grasp detector. If the training distribution never contains the test condition, no amount of model capacity saves you.</p>
+
+<p>After stage 1 we have two trajectories, \(\{\class{m-blue}{\hat x_t}\}\) (2D keypoints) and \(\{\class{m-blue}{\hat q_t}\}\) (3D poses), each predicted one frame at a time. The paper notes that the 2D predictions "tend to be more accurate than the 3D predictions" (Sec. 5). Neither knows anything about the frames before or after.</p>
+
+<h2 id="reconstruction">Stage 2: Ironing Out the Wrinkles</h2>
+
+<p>If we simply play the per-frame 3D poses one after another, we get a jittery, sometimes teleporting motion: "high-frequency jitter and sudden changes in pose" (Sec. 6). A simulated character asked to track that would be fighting the artifacts rather than learning the skill. Stage 2 builds one consistent motion out of the two noisy sources.</p>
+
+<p>The key design choice is <em>what to optimize</em>. SFV does not adjust the joint rotations directly. It adjusts HMR's latent vectors \(Z = \{z_t\}\), one per frame, and decodes each with HMR's decoder to get the pose \(q(z_t)\). Because the decoder was trained (with the adversarial prior) to output realistic human poses, moving around in latent space tends to stay on the "manifold of 3D human poses" (Sec. 6). It is like editing a face photo by moving sliders of a face generator instead of pushing pixels: whatever you do, the result still looks like a face.</p>
+
+<p>The loss has three terms, one per piece of evidence:</p>
+<div class="keyeq">
+  <span class="label">Reconstruction loss (Sec. 6)</span>
+  $$ l_{rec}(Z) = w_{2D}\, l_{2D}(Z) + w_{3D}\, l_{3D}(Z) + w_{sm}\, l_{sm}(Z) \tag{1} $$
+  <p>with \(w_{2D} = 10\), \(w_{3D} = 100\), \(w_{sm} = 25\).</p>
+</div>
+<ul>
+<li><strong>2D consistency</strong> \(l_{2D}\): project each decoded pose into the image (FK, then \(\Pi\)) and compare with OpenPose's keypoints, weighted by OpenPose's confidence, using an L1 norm.</li>
+<li><strong>3D consistency</strong> \(l_{3D}\): stay close, in joint-rotation angle, to HMR's original prediction, but only for frames where HMR's prediction agreed with OpenPose. Frames where they disagree get a weight close to zero.</li>
+<li><strong>Smoothness</strong> \(l_{sm}\): penalize the squared distance each joint moves between consecutive frames.</li>
+</ul>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 330" role="img" aria-label="Computation graph of the motion reconstruction loss">
+    <rect class="f-yellow" x="20" y="135" width="80" height="50" rx="8"/>
+    <text x="60" y="158" text-anchor="middle">zₜ</text>
+    <text x="60" y="176" text-anchor="middle" class="t-sm">(optimized)</text>
+    <line class="ln" x1="100" y1="160" x2="135" y2="160" marker-end="url(#ah)"/>
+    <rect class="f-green" x="138" y="135" width="90" height="50" rx="8"/>
+    <text x="183" y="157" text-anchor="middle">decoder</text>
+    <text x="183" y="175" text-anchor="middle" class="t-sm">q(zₜ)</text>
+    <line class="ln" x1="228" y1="160" x2="263" y2="160" marker-end="url(#ah)"/>
+    <rect class="f-green" x="266" y="135" width="80" height="50" rx="8"/>
+    <text x="306" y="157" text-anchor="middle">FK</text>
+    <text x="306" y="175" text-anchor="middle" class="t-sm">Fⱼ(·)</text>
+    <line class="ln" x1="346" y1="160" x2="397" y2="160" marker-end="url(#ah)"/>
+    <rect class="f-green" x="400" y="135" width="80" height="50" rx="8"/>
+    <text x="440" y="165" text-anchor="middle">Π</text>
+    <line class="ln" x1="480" y1="160" x2="530" y2="160" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="533" y="130" width="170" height="60" rx="8"/>
+    <text x="618" y="155" text-anchor="middle">l₂D: L1 vs x̂ₜ,ⱼ</text>
+    <text x="618" y="175" text-anchor="middle" class="t-sm">weighted by cₜ,ⱼ</text>
+    <path class="ln" d="M 183 135 L 183 65 L 530 65" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="533" y="35" width="170" height="60" rx="8"/>
+    <text x="618" y="60" text-anchor="middle">l₃D: angle vs q̂ₜ</text>
+    <text x="618" y="80" text-anchor="middle" class="t-sm">weighted by wₜ = e^(-δₜ)</text>
+    <text x="360" y="55" text-anchor="middle" class="t-sm t-muted">joint rotations</text>
+    <path class="ln" d="M 306 185 L 306 265 L 530 265" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="533" y="235" width="170" height="60" rx="8"/>
+    <text x="618" y="260" text-anchor="middle">lsm: squared L2</text>
+    <text x="618" y="280" text-anchor="middle" class="t-sm">Fⱼ at t vs t+1</text>
+    <text x="420" y="255" text-anchor="middle" class="t-sm t-muted">3D joint positions</text>
+    <text x="360" y="318" text-anchor="middle" class="t-sm t-muted">gradients of all three flow back through FK and the decoder into every zₜ</text>
+  </svg>
+  </div>
+  <figcaption>Stage 2 as a computation graph. Everything between the latent code and the losses (decoder, forward kinematics, weak-perspective projection) is differentiable, so all frames are optimized jointly by gradient descent.</figcaption>
+</figure>
+
+<p>The 3D-term weighting is the clever part. For each frame the paper computes how well HMR's <em>original</em> 3D pose \(\class{m-blue}{\hat q_t}\) reprojects onto OpenPose's keypoints, \(\delta_t = \sum_j \class{m-blue}{c_{t,j}} \lVert \class{m-blue}{\hat x_{t,j}} - \Pi F_j(\class{m-blue}{\hat q_t})\rVert_2\), and sets \(w_t = \exp(-\delta_t)\). If the two estimators agree, \(\delta_t\) is small, \(w_t \approx 1\), and the 3D estimate is kept. If they disagree (HMR got the frame wrong, typically an upside-down or self-occluded pose), \(w_t \approx 0\), and the 2D and smoothness terms are free to repair the frame. "This ensures that initial 3D poses that are consistent with the 2D predictions are preserved, while inconsistent poses are adjusted through the other terms in the loss" (Sec. 6). Part 3 writes out each term and its gradient.</p>
+
+<p>The output is \(\{\class{m-green}{q^*_t}\} = \{q(z^*_t)\}\), where \(Z^* = \{z^*_t\}\) minimizes Eq. (1). The paper shows (Fig. 11) cases where HMR's raw prediction is badly wrong in a frame of a cartwheel or frontflip and the reconstruction fixes it.</p>
+
+<div class="note"><span class="label">Note</span><p>The paper does not spell out the optimizer, the number of iterations, or how SMPL's skeleton is mapped onto the 12-joint simulated character. Those details are left to the code; we will not guess them here.</p></div>
+
+<h2 id="reward">Stage 3a: Scoring an Imitation</h2>
+
+<p>With a clean reference motion in hand, we turn to RL. The first ingredient is a reward that says how well the simulated character is copying the reference right now. SFV uses a reward "similar to the imitation objective proposed by" DeepMimic (Peng et al. 2018) (Sec. 7.2):</p>
+<div class="keyeq">
+  <span class="label">Imitation reward (Sec. 7.2)</span>
+  $$ \class{m-purple}{r_t} = w^p r^p_t + w^v r^v_t + w^e r^e_t + w^c r^c_t \tag{2} $$
+  <p>with \(w^p = 0.65\), \(w^v = 0.1\), \(w^e = 0.15\), \(w^c = 0.1\).</p>
+</div>
+<p>Each term is one exponentiated tracking error from the toolkit:</p>
+$$ \begin{aligned} r^p_t &= \exp\Big[-2\Big(\textstyle\sum_j \lVert \class{m-green}{q^*_{t,j}} \ominus \class{m-pink}{q_{t,j}}\rVert^2\Big)\Big] && \text{pose: joint rotation angles}\\ r^v_t &= \exp\Big[-0.1\Big(\textstyle\sum_j \lVert \class{m-green}{\dot q^*_{t,j}} - \class{m-pink}{\dot q_{t,j}}\rVert^2\Big)\Big] && \text{velocity: joint angular velocities}\\ r^e_t &= \exp\Big[-40\Big(\textstyle\sum_e \lVert \class{m-green}{p^*_{t,e}} - \class{m-pink}{p_{t,e}}\rVert^2\Big)\Big] && \text{end-effectors: hands and feet}\\ r^c_t &= \exp\Big[-10\big(\lVert \class{m-green}{c^*_t} - \class{m-pink}{c_t}\rVert^2\big)\Big] && \text{center of mass} \end{aligned} $$
+<p>Green quantities come from the reference, pink ones from the simulated character. The target velocities \(\class{m-green}{\dot q^*_{t,j}}\) are computed from the reference by finite differences; end-effector positions \(p_{t,e}\) (left foot, right foot, left hand, right hand) are measured relative to the root; and \(\class{m-green}{p^*_{t,e}}\), \(\class{m-green}{c^*_t}\) come from the reference pose by forward kinematics (Sec. 7.2).</p>
+
+<p>Why four terms and not just the pose term? The pose term alone is blind to where the body is in space: a character could match every joint angle while slowly drifting or sinking. The end-effector term ties hands and feet to the right places (relative to the root), and the center-of-mass term ties the whole body's balance point to the reference. The velocity term, with its very forgiving scale, mostly discourages wild motion. The weights make the pose term dominant: 65% of the reward.</p>
+
+<figure class="anim">
+  <video src="media/reward_a_s_i_scene.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>First half: the four reward kernels with SFV's scales and weights, and the total reward as all errors grow together (an illustration, since the four errors have different units). Second half: adaptive state initialization on a made-up 1-D state feature. Ten Gaussians at fixed phases start on the reference, including on a jitter artifact; policy-gradient updates move their means and spreads to where episodes succeed, while every phase keeps the same weight.</figcaption>
+</figure>
+
+<p>Every term is in \((0, 1]\), and the weights sum to 1, so \(\class{m-purple}{r_t} \in (0, 1]\). That makes returns easy to normalize, which is how the paper reports performance: the <strong>normalized return</strong> (NR), "with 0 and 1 being the minimum and maximum possible return per episode" (Table 1). Remember that the reward measures distance to the <em>reconstructed reference</em>, not to the actor in the video. A high NR means "tracked the reference well", which is only as good as the reference itself. We will see this matter in the results.</p>
+
+<h2 id="asi">Stage 3b: Where Should an Episode Start?</h2>
+
+<p>Here is SFV's main algorithmic contribution. Every RL episode has to start somewhere: the initial state distribution \(p(s_0)\). In the toolkit we met the two classic choices. FSI always starts at the beginning of the motion, which makes long acrobatic skills very hard to discover. RSI starts at a random reference frame, which is very effective with clean mocap data (it was a key ingredient of DeepMimic).</p>
+
+<p>But with video-derived references, RSI has a hidden problem. A reference state at some phase might contain an artifact: a joint velocity that is huge because of jitter, or a pose that is physically impossible for the character. Starting there means the policy spends its episode trying to recover from a state that was never real. In the paper's words, naively initializing to such states "will then require the agent to recover from the artifacts of the reference motion" (Sec. 7.1).</p>
+
+<p>SFV's answer: <strong>learn</strong> the start-state distribution. Introduce a second "agent", the <span class="w-orange">start-state distribution</span> \(\class{m-orange}{\rho_\omega(s_0)}\) with parameters \(\omega\), whose only action is to propose where each episode begins. It cooperates with the policy: both are trained to maximize the same expected return (Sec. 7.1). Starting states that lead to high returns become more likely; states from which the character falls or loses track become less likely. This is <strong>adaptive state initialization (ASI)</strong>.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 330" role="img" aria-label="Fixed, reference and adaptive state initialization compared on a phase axis">
+    <text x="20" y="30" class="t-lg">FSI</text>
+    <line class="ln" x1="110" y1="60" x2="650" y2="60"/>
+    <path class="s-blue" d="M 110 60 C 200 20, 280 20, 370 60 S 560 100, 650 60"/>
+    <circle class="d-orange" cx="110" cy="60" r="7"/>
+    <text x="120" y="88" class="t-sm">always the first frame</text>
+    <text x="20" y="135" class="t-lg">RSI</text>
+    <line class="ln" x1="110" y1="160" x2="650" y2="160"/>
+    <path class="s-blue" d="M 110 160 C 200 120, 280 120, 370 160 C 420 180, 440 120, 455 110 C 470 150, 520 195, 650 160"/>
+    <circle class="d-orange" cx="180" cy="136" r="6"/><circle class="d-orange" cx="290" cy="134" r="6"/><circle class="d-orange" cx="400" cy="162" r="6"/><circle class="d-pink" cx="455" cy="110" r="7"/><circle class="d-orange" cx="560" cy="178" r="6"/>
+    <text x="465" y="106" class="t-sm">on the artifact: bad start</text>
+    <text x="120" y="198" class="t-sm">random phase, exact reference state (artifacts included)</text>
+    <text x="20" y="245" class="t-lg">ASI</text>
+    <line class="ln" x1="110" y1="270" x2="650" y2="270"/>
+    <path class="s-blue" d="M 110 270 C 200 230, 280 230, 370 270 C 420 290, 440 230, 455 220 C 470 260, 520 305, 650 270"/>
+    <ellipse class="f-orange" cx="137" cy="259" rx="10" ry="13"/><ellipse class="f-orange" cx="191" cy="244" rx="10" ry="12"/><ellipse class="f-orange" cx="245" cy="240" rx="10" ry="12"/><ellipse class="f-orange" cx="299" cy="246" rx="10" ry="13"/><ellipse class="f-orange" cx="353" cy="263" rx="10" ry="12"/><ellipse class="f-orange" cx="407" cy="279" rx="10" ry="10"/><ellipse class="f-orange" cx="461" cy="285" rx="10" ry="10"/><ellipse class="f-orange" cx="515" cy="275" rx="10" ry="12"/><ellipse class="f-orange" cx="569" cy="283" rx="10" ry="12"/><ellipse class="f-orange" cx="623" cy="276" rx="10" ry="13"/>
+    <text x="120" y="320" class="t-sm">k = 10 learned Gaussians at fixed phases; the one near the artifact has moved off it</text>
+  </svg>
+  <figcaption>Three ways to start episodes on the same reference motion (blue line; the bump is a reconstruction artifact). FSI always starts at the beginning. RSI samples the exact reference state at a random phase, artifacts included. ASI keeps one Gaussian per phase and learns where inside each phase to start. Sketch, not data.</figcaption>
+</figure>
+
+<h3>How ρ is parameterized</h3>
+<p>The state is split as \(s = [\hat s, \phi]\): the phase \(\phi \in [0,1]\) (how far through the motion we are) and everything else, \(\hat s\). The distribution factorizes as</p>
+$$ \class{m-orange}{\rho_\omega(s)} = p_\omega(\hat s\,|\,\phi)\; p(\phi), $$
+<p>where \(p(\phi)\) is uniform over \(k\) discrete phases \(\phi_0, \dots, \phi_{k-1}\) and each \(p_\omega(\hat s|\phi_i) = \mathcal{N}(\class{m-orange}{\mu_i}, \class{m-orange}{\Sigma_i})\) with a diagonal covariance. The parameters are \(\omega = \{\class{m-orange}{\mu_i}, \class{m-orange}{\Sigma_i}\}_{i=0}^{k-1}\). Sampling a start state means: pick a phase uniformly, then draw \(\hat s\) from that phase's Gaussian (Sec. 9). In the experiments \(k = 10\), the means start at the reference states at those phases, and every covariance starts at the sample covariance of the states over the whole reference motion; both means and covariances are then learned, while the phases stay fixed (Sec. 10).</p>
+
+<div class="deeper"><span class="label">A common misreading, corrected</span><p>It is tempting to describe ASI as "shifting the start distribution toward the hard phases of the motion". It does not do that: \(p(\phi)\) is fixed and uniform, so every phase is sampled equally often for the whole of training. What ASI learns is <em>which state to start in, within each phase</em>: it can nudge a start away from a jitter-corrupted velocity, toward a slightly different pose the character can actually be in, or widen the spread where variety helps. That is also why it cannot "cheat" by always starting at an easy phase: the reward compares the character to the reference at whatever phase it is in, and the phase mix is not under ASI's control. The paper's own argument for no cheating is that the reward requires tracking the entire reference motion (Sec. 7.1).</p></div>
+
+<p>How is \(\omega\) learned? With exactly the log-derivative trick from the toolkit, applied to \(\rho_\omega\) instead of \(\pi_\theta\). The result, derived fully in Part 3, is</p>
+<div class="keyeq">
+  <span class="label">ASI gradient (Sec. 7.1)</span>
+  $$ \nabla_\omega J(\theta, \omega) = \mathbb{E}_{\tau \sim p_{\theta,\omega}(\tau)}\Big[\nabla_\omega \log \class{m-orange}{\rho_\omega(s_0)} \sum_{t=0}^{T} \gamma^t \class{m-purple}{r_t}\Big]. \tag{3} $$
+</div>
+<p>Read it as: "make start states that were followed by a high discounted return more likely". Unlike the policy gradient, which has a term for every timestep, this one has a single term per episode, at \(t = 0\). And because of the discount (\(\gamma = 0.95\), effective horizon about 0.67 s), the start state is mostly credited for what happens in the first second of the episode, which matches the intuition that "the effects of the initial state attenuates as the episode progresses" (Sec. 7.1). The paper also frames this as <strong>automatic curriculum generation</strong>: \(\rho\) proposes states that are neither hopeless nor trivially easy for the current policy.</p>
+
+<h2 id="policy">The Policy, the PD Controllers and the Physics Loop</h2>
+
+<p>Now let's look at the learner itself. It is deliberately simple, the same design as DeepMimic.</p>
+
+<p><strong>State (197-D).</strong> The policy sees the character's own body: the position of each link relative to the root, each link's rotation as a quaternion, and each link's linear and angular velocity. Everything is expressed in a character-centric frame whose origin is at the root and whose x-axis points along the root's facing direction, so the policy does not care where in the world the character is or which way it faces. One more feature is crucial: the <strong>phase</strong> \(\phi \in [0, 1]\), with 0 at the start of the motion and 1 at the end. Since the target pose changes with time, the phase tells the policy which part of the motion it should be doing now (Sec. 9). Together these make a 197-dimensional state.</p>
+
+<p><strong>Action (36-D).</strong> Target rotations for the PD controller at each joint: a 4-D axis-angle target for each spherical joint and a scalar angle for each revolute joint (Sec. 9). With 8 spherical and 4 revolute joints, \(8 \times 4 + 4 \times 1 = 36\).</p>
+
+<p><strong>Network.</strong> Two fully connected hidden layers with 1024 and 512 ReLU units and a linear output layer. The action distribution is a Gaussian \(\pi(a|s) = \mathcal{N}(\mu(s), \Sigma)\) with a state-dependent mean and a fixed diagonal covariance. The value function \(V_\psi(s)\) uses the same architecture with a single scalar output (Sec. 9).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 230" role="img" aria-label="Policy network: 197-D state to 1024 to 512 to 36-D action mean, plus a fixed covariance">
+    <rect class="f-blue" x="20" y="70" width="110" height="90" rx="8"/>
+    <text x="75" y="103" text-anchor="middle">state s</text>
+    <text x="75" y="123" text-anchor="middle" class="t-sm">197-D</text>
+    <text x="75" y="143" text-anchor="middle" class="t-sm">incl. phase φ</text>
+    <line class="ln" x1="130" y1="115" x2="165" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-green" x="168" y="40" width="90" height="150" rx="8"/>
+    <text x="213" y="110" text-anchor="middle">1024</text>
+    <text x="213" y="130" text-anchor="middle" class="t-sm">ReLU</text>
+    <line class="ln" x1="258" y1="115" x2="290" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-green" x="293" y="60" width="80" height="110" rx="8"/>
+    <text x="333" y="110" text-anchor="middle">512</text>
+    <text x="333" y="130" text-anchor="middle" class="t-sm">ReLU</text>
+    <line class="ln" x1="373" y1="115" x2="405" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-green" x="408" y="85" width="70" height="60" rx="8"/>
+    <text x="443" y="112" text-anchor="middle" class="t-sm">linear</text>
+    <text x="443" y="130" text-anchor="middle" class="t-sm">μ(s)</text>
+    <line class="ln" x1="478" y1="115" x2="510" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="513" y="70" width="150" height="90" rx="8"/>
+    <text x="588" y="100" text-anchor="middle">a ~ N(μ(s), Σ)</text>
+    <text x="588" y="122" text-anchor="middle" class="t-sm">36-D PD targets</text>
+    <text x="588" y="142" text-anchor="middle" class="t-sm">Σ fixed, diagonal</text>
+    <text x="340" y="215" text-anchor="middle" class="t-sm t-muted">value network V(s): same layers, one scalar output</text>
+  </svg>
+  <figcaption>The policy is a plain two-layer MLP. Exploration comes from the fixed Gaussian noise around the mean; all the "intelligence" about which skill to do is carried by the phase input and the reward.</figcaption>
+</figure>
+
+<p><strong>Simulation.</strong> Bullet runs at 1.2 kHz, the policy at 30 Hz, and every episode lasts at most 20 s (600 policy steps). For a non-repeating (acyclic) skill like a backflip, the horizon is instead the clip length \(T_{cycle}\); for repeating (cyclic) skills like walking, the 20 s horizon applies (Table 1 caption). An episode also ends early when any torso link touches the ground, with zero reward afterwards, except for contact-rich skills such as rolling (Sec. 7.3).</p>
+
+<p><strong>Training loop.</strong> Each episode starts from a state drawn from \(\class{m-orange}{\rho_\omega}\), the policy is rolled out, and the collected data updates three things: the value function (TD(λ) targets), the policy (PPO with GAE(λ) advantages) and the start-state distribution (Eq. (3)). Full pseudocode and hyperparameters are in Part 4.</p>
+
+<p>For a robot engineer, this is a familiar sim setup: position-controlled joints, policy at tens of Hz, physics at around a kilohertz, proprioceptive state only, early termination on falls. The difference from a typical manipulation task is the phase variable and the time-varying target: the policy is a <em>tracking</em> controller for one specific motion, not a goal-reaching controller.</p>
+
+<h2 id="retarget">Same Clip, Different Body, Different Ground</h2>
+
+<p>A kinematic animation can only replay what was recorded. A physics-based controller can adapt, because the reward only asks it to <em>track</em> the reference as well as possible, and RL finds whatever forces make that work in the new setting. SFV shows two kinds of retargeting (Sec. 10).</p>
+
+<p><strong>New bodies.</strong> The same humanoid already imitates actors of very different builds, so every clip involves some morphology mismatch. To push this further, the paper trains a simulated <strong>Atlas</strong> robot (169.5 kg, 1.82 m, limb proportions far from human) on eight of the clips, using the same reward and the same pipeline. The policies reproduce the skills, though with lower normalized returns than the 45 kg humanoid on the acrobatic ones (Table 1; numbers in Part 4).</p>
+
+<p><strong>New terrain and objects.</strong> All clips were filmed on flat ground. With a heightmap of the surrounding terrain added to the state, and convolutional layers to process it (as in DeepMimic), policies learn to do Backflip A across randomly generated slopes, Cartwheel B across gaps (placing hands and feet to avoid them), and the push skill against a 50 kg box up and down a 15% slope (Sec. 10, Fig. 8). The reference motion has no idea any of this terrain exists; the policy finds a way to stay close to it anyway.</p>
+
+<p>This is the same reason sim-to-real practitioners like physics-based tracking: a reference trajectory from a human (or a planner) sets the style, and the RL policy supplies the feedback control that makes it work on a body and in a world the reference never saw.</p>
+
+<h2 id="completion">Predicting Motion From One Still Image</h2>
+
+<p>Once we have a library of trained skills, SFV can do something new: look at a single photo of a person mid-action and predict how the motion continues, using physics (Sec. 8). The library is a set of pairs \(\{(\{\class{m-green}{q^i_t}\}, \pi^i)\}\): reference motion \(i\) and the policy trained to imitate it.</p>
+
+<ol>
+<li>Run the 3D pose estimator on the image to get the actor's pose \(\bar q\).</li>
+<li>Compare \(\bar q\) to every frame of every reference motion in the library and pick the closest one, using the quaternion distance from the toolkit:
+$$ q^{i^*}_{t^*} = \arg\min_{q^i_t} \lVert \bar q \ominus q^i_t \rVert . $$</li>
+<li>Initialize the simulated character in pose \(\bar q\). A still image has no velocity, so borrow the velocity of the matched reference frame, \(\dot q^{i^*}_{t^*}\).</li>
+<li>Simulate forward with the matched policy \(\pi^{i^*}\).</li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 200" role="img" aria-label="Motion completion: image, 3D pose, nearest frame in the skill library, simulate with that policy">
+    <rect class="f-blue" x="15" y="65" width="100" height="70" rx="8"/>
+    <text x="65" y="97" text-anchor="middle">one image</text>
+    <text x="65" y="117" text-anchor="middle" class="t-sm">no velocity</text>
+    <line class="ln" x1="115" y1="100" x2="145" y2="100" marker-end="url(#ah)"/>
+    <rect class="f-green" x="148" y="65" width="100" height="70" rx="8"/>
+    <text x="198" y="97" text-anchor="middle">HMR</text>
+    <text x="198" y="117" text-anchor="middle" class="t-sm">pose q̄</text>
+    <line class="ln" x1="248" y1="100" x2="278" y2="100" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="281" y="25" width="150" height="150" rx="8"/>
+    <text x="356" y="50" text-anchor="middle">skill library</text>
+    <text x="356" y="74" text-anchor="middle" class="t-sm">backflip: q¹₀ ... q¹ₜ</text>
+    <text x="356" y="96" text-anchor="middle" class="t-sm">cartwheel: q²₀ ... q²ₜ</text>
+    <text x="356" y="118" text-anchor="middle" class="t-sm">roll: q³₀ ... q³ₜ</text>
+    <text x="356" y="150" text-anchor="middle" class="t-sm t-muted">argmin of ‖q̄ ⊖ qⁱₜ‖</text>
+    <line class="ln" x1="431" y1="100" x2="461" y2="100" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="464" y="55" width="200" height="90" rx="8"/>
+    <text x="564" y="85" text-anchor="middle">simulate with πⁱ*</text>
+    <text x="564" y="107" text-anchor="middle" class="t-sm">start: pose q̄,</text>
+    <text x="564" y="127" text-anchor="middle" class="t-sm">velocity of matched frame</text>
+  </svg>
+  <figcaption>Physics-based motion completion. Retrieval picks the skill and the moment within it; the robust policy, run from the observed pose, produces a physically plausible future.</figcaption>
+</figure>
+
+<p>This works because the policies are robust: they recover even when \(\bar q\) "differs significantly from the reference motions used to train the policies". It fails when the pose is very different from anything in the library, and it can only predict skills the library contains (Sec. 10). The idea is a neat use of a controller library as a dynamics-aware motion prior, related in spirit to how a robot might pick a skill primitive from a library based on the current scene.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: why optimize HMR's latent codes instead of the joint rotations directly?</dt>
+  <dd>The decoder maps latent codes onto realistic human poses (it was trained with an adversarial pose prior), so latent-space edits stay on the manifold of plausible poses. Editing rotations directly could produce bent-backwards knees that happen to reproject well.</dd>
+  <dt>A frame where HMR and OpenPose strongly disagree: what happens to it in stage 2?</dt>
+  <dd>Its reprojection error \(\delta_t\) is large, so \(w_t = e^{-\delta_t}\) is near zero and the 3D term barely constrains that frame. The 2D term and the smoothness term from neighboring frames decide its pose.</dd>
+  <dt>Why does RSI struggle with video-derived references?</dt>
+  <dd>It starts episodes in exact reference states, including ones corrupted by jitter (huge velocities) or impossible poses, so the agent wastes episodes recovering from states that were never real.</dd>
+  <dt>Can ASI learn to start every episode in the easiest phase?</dt>
+  <dd>No. The phase distribution is fixed and uniform; ASI only learns a Gaussian over the remaining state features within each phase.</dd>
+  <dt>What does the phase input do for the policy?</dt>
+  <dd>It tells the policy where in the reference motion it currently is, so the same state can call for different actions at different points of the skill.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math-rec">Deriving the Reconstruction Objective</h2>
+
+<p>Part 2 told the story; Part 3 writes out every equation and checks it. We start with stage 2. Here is the notation, following the paper's Table 4:</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(\class{m-blue}{\hat x_{t,j}} \in \mathbb{R}^2\), \(\class{m-blue}{c_{t,j}}\)</td><td>OpenPose 2D location and confidence of joint \(j\) at frame \(t\)</td></tr>
+    <tr><td>\(\class{m-blue}{\hat q_t}\)</td><td>HMR's original 3D pose prediction at frame \(t\)</td></tr>
+    <tr><td>\(z_t\), \(Z = \{z_t\}\)</td><td>HMR latent code of frame \(t\) (2048-D); the optimization variable</td></tr>
+    <tr><td>\(q(z_t)\)</td><td>pose decoded from \(z_t\)</td></tr>
+    <tr><td>\(F_j(\cdot)\), \(\Pi(\cdot)\)</td><td>forward kinematics of joint \(j\); weak-perspective projection</td></tr>
+    <tr><td>\(\class{m-green}{q^*_t} = q(z^*_t)\)</td><td>final reference pose after reconstruction</td></tr>
+  </tbody>
+</table></div>
+
+<p>The three terms of Eq. (1), exactly as in Sec. 6:</p>
+<div class="keyeq">
+  <span class="label">2D consistency</span>
+  $$ l_{2D} = \sum_t \sum_j \class{m-blue}{c_{t,j}} \,\Big\lVert \class{m-blue}{\hat x_{t,j}} - \Pi\big[F_j(q(z_t))\big] \Big\rVert_1 \tag{4} $$
+</div>
+<div class="keyeq">
+  <span class="label">3D consistency, with a per-frame trust weight</span>
+  $$ \begin{aligned} l_{3D} &= \sum_t w_t \operatorname{dist}\big(\class{m-blue}{\hat q_t}, q(z_t)\big), \qquad w_t = \exp(-\delta_t), \\ \delta_t &= \sum_j \class{m-blue}{c_{t,j}} \big\lVert \class{m-blue}{\hat x_{t,j}} - \Pi F_j(\class{m-blue}{\hat q_t}) \big\rVert_2 \end{aligned} \tag{5} $$
+</div>
+<div class="keyeq">
+  <span class="label">Smoothness</span>
+  $$ l_{sm} = \sum_t \sum_j \big\lVert F_j(q(z_t)) - F_j(q(z_{t+1})) \big\rVert_2^2 \tag{6} $$
+</div>
+
+<p>Now let's derive how each term pushes on a single latent code \(z_t\). Write \(X_{t,j} = F_j(q(z_t)) \in \mathbb{R}^3\) for the 3D position of joint \(j\), and \(J_{t,j} = \partial X_{t,j} / \partial z_t\) for its Jacobian (a \(3 \times 2048\) matrix, computed by backpropagating through FK and the decoder).</p>
+<ol class="deriv">
+  <li>$$ \frac{\partial \Pi(X)}{\partial X} = s \begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \end{pmatrix} $$<p class="why">Weak perspective is linear: \(\Pi(X) = s\,(X_1, X_2) + t\). Its derivative keeps the two image-plane coordinates, scaled by \(s\), and ignores depth. Depth gets no signal from the 2D term at all, which is why the 3D term is needed.</p></li>
+  <li>$$ \frac{\partial l_{2D}}{\partial z_t} = -\sum_j \class{m-blue}{c_{t,j}}\, \operatorname{sign}(e_{t,j})^\top\, s \begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \end{pmatrix} J_{t,j}, \qquad e_{t,j} = \class{m-blue}{\hat x_{t,j}} - \Pi(X_{t,j}) $$<p class="why">The derivative of \(|e|\) is \(\operatorname{sign}(e)\), the derivative of \(e\) with respect to the projection is \(-1\), and the chain rule passes through \(\Pi\) and \(J_{t,j}\). Only frame \(t\) depends on \(z_t\), so the outer sum over frames disappears.</p></li>
+  <li>$$ \Big\lVert \class{m-blue}{c_{t,j}}\,\operatorname{sign}(e_{t,j}) \Big\rVert_\infty \le \class{m-blue}{c_{t,j}} $$<p class="why">This is the payoff of the L1 norm. Each keypoint's pull on the pose has a magnitude bounded by its confidence, no matter how far off it is. A completely wrong keypoint (a mis-detected wrist) pulls no harder than a slightly wrong one; with a squared L2 norm, its pull would grow with the error and could drag the whole pose.</p></li>
+  <li>$$ \frac{\partial w_t}{\partial z_t} = 0 $$<p class="why">\(\delta_t\) uses HMR's <em>original</em> prediction \(\class{m-blue}{\hat q_t}\), not \(q(z_t)\). So the weights are computed once before optimizing and act as fixed constants. The optimizer cannot lower the loss by making a frame "untrustworthy".</p></li>
+  <li>$$ \operatorname{dist}(\class{m-blue}{\hat q_t}, q(z_t)) = \sum_j 2\arccos\big|\langle \class{m-blue}{\hat q_{t,j}}, q_j(z_t)\rangle\big| $$<p class="why">The paper defines dist as "the angle of the difference rotation" (Sec. 6), which we derived in toolkit concept 5. It does not say how the per-joint angles are combined into one number for the whole pose; summing over joints, as written here, is our assumption.</p></li>
+  <li>$$ \frac{\partial l_{sm}}{\partial X_{t,j}} = 2\big(X_{t,j} - X_{t+1,j}\big) + 2\big(X_{t,j} - X_{t-1,j}\big) = 2\big(2X_{t,j} - X_{t-1,j} - X_{t+1,j}\big) $$<p class="why">\(X_{t,j}\) appears in two squared differences, the pair \((t, t+1)\) and the pair \((t-1, t)\). Differentiating both gives a discrete second derivative (a "Laplacian"): it is zero when frame \(t\) sits exactly halfway between its neighbors and pulls it toward that midpoint otherwise. Multiply by \(J_{t,j}\) to get the gradient for \(z_t\). This is concept 8 again, in 3D.</p></li>
+</ol>
+
+<p><strong>Putting the weights in context.</strong> With \(w_{2D} = 10\), \(w_{3D} = 100\) and \(w_{sm} = 25\), the 3D term has the largest weight, so where HMR's prediction is trusted (\(w_t \approx 1\)) the reconstruction stays close to it. Where \(w_t \approx 0\), the 3D term vanishes for that frame and the 2D and smoothness terms take over. The raw weights are not directly comparable, though: the three terms are in different units (image coordinates, radians, squared meters), and the paper does not state the image-coordinate units.</p>
+
+<p><strong>Tiny example of the trust weight.</strong> If HMR's original pose reprojects with \(\delta_t = 0.5\) (in whatever units the keypoints use), \(w_t = e^{-0.5} = 0.61\). If it is badly off, \(\delta_t = 5\), then \(w_t = e^{-5} = 0.0067\): the 3D term for that frame is effectively switched off, exactly the "ignore the wrong frame" behavior in the pipeline animation.</p>
+
+<h2 id="math-reward">Deriving the Reward and the Quaternion Distance</h2>
+
+<p>Next, the reward of Eq. (2). The pose term needs \(\lVert \class{m-green}{q^*_{t,j}} \ominus \class{m-pink}{q_{t,j}}\rVert\), "the scalar rotation of a quaternion about its axis" of the difference rotation (Sec. 7.2). Toolkit concept 5 already gave us the formula; here are three more facts about it that explain how the reward behaves.</p>
+<ol class="deriv">
+  <li>$$ \lVert q^* \ominus q \rVert = 2\arccos\big|\langle q^*, q\rangle\big| $$<p class="why">The angle of the difference rotation, as derived in concept 5. It is between 0 and \(\pi\), and it ignores the quaternion sign ambiguity.</p></li>
+  <li>$$ \text{revolute joint, same axis: } \langle q^*, q \rangle = \cos\tfrac{\theta^*}{2}\cos\tfrac{\theta}{2} + \sin\tfrac{\theta^*}{2}\sin\tfrac{\theta}{2} = \cos\tfrac{\theta^* - \theta}{2} \;\Rightarrow\; \lVert q^* \ominus q\rVert = |\theta^* - \theta| $$<p class="why">For a knee or elbow, both quaternions rotate about the same hinge axis, so the vector parts are parallel and the dot product collapses by the cosine difference identity. The distance is just the absolute angle error (for differences up to \(\pi\)).</p></li>
+  <li>$$ \langle q^*, q\rangle = 1 - \tfrac12 \lVert q^* - q\rVert_2^2 \quad\text{and}\quad \cos\tfrac{\theta}{2} \approx 1 - \tfrac{\theta^2}{8} \;\Rightarrow\; \theta^2 \approx 4\,\lVert q^* - q\rVert_2^2 $$<p class="why">For unit vectors, \(\lVert a - b\rVert^2 = 2 - 2\langle a, b\rangle\). For small angles, a second-order Taylor expansion of the cosine gives the second relation. So for small errors (with signs aligned), the pose reward is approximately \(\exp(-8\sum_j \lVert q^*_j - q_j\rVert_2^2)\) in plain quaternion coordinates.</p></li>
+</ol>
+
+<p><strong>Bounds.</strong> Each kernel \(\exp(-k\,e^2)\) with \(k \gt 0\) lies in \((0, 1]\). The weights are positive and \(0.65 + 0.1 + 0.15 + 0.1 = 1\), so \(\class{m-purple}{r_t}\) is a convex combination of numbers in \((0, 1]\) and lies in \((0, 1]\) too. Every surviving step earns a positive reward, and a fall (early termination) forfeits all future reward. That is what makes "stay up and stay close" the dominant strategy, and why the paper can report a normalized return between 0 and 1.</p>
+
+<p><strong>Where each kernel is most sensitive.</strong> The slope of \(\exp(-k e^2)\) with respect to the error is \(-2ke\,\exp(-k e^2)\). Setting its derivative to zero gives the error with the steepest slope, \(e = 1/\sqrt{2k}\): 0.5 rad for pose, 2.24 rad/s for velocity, 0.11 m for end-effectors and 0.22 m for the center of mass. Below that error the reward is nearly saturated; far above it the reward is nearly flat at zero. The reward "discriminates" best between candidate behaviors whose errors are around those values. (RL never differentiates the reward itself, but this sensitivity determines how much the return varies between nearby behaviors, which is what the policy gradient feels.)</p>
+
+<p><strong>Tiny example, all four terms.</strong> Suppose all 12 joints are off by 0.1 rad (summed squared error 0.12), the summed squared velocity error is 4 (rad/s)², each of the 4 end-effectors is 5 cm off (summed squared error \(4 \times 0.0025 = 0.01\) m²) and the center of mass is 10 cm off:</p>
+$$ \begin{aligned} \class{m-purple}{r_t} &= 0.65\, e^{-2(0.12)} + 0.1\, e^{-0.1(4)} + 0.15\, e^{-40(0.01)} + 0.1\, e^{-10(0.01)} \\ &= 0.65(0.787) + 0.1(0.670) + 0.15(0.670) + 0.1(0.905) \\ &= 0.511 + 0.067 + 0.101 + 0.090 = 0.769 . \end{aligned} $$
+
+<h2 id="math-asi">Deriving the ASI Gradient</h2>
+
+<p>Now the heart of the paper. With a learned start distribution, the trajectory distribution depends on two sets of parameters, the policy's \(\theta\) and the start distribution's \(\omega\):</p>
+<div class="keyeq">
+  <span class="label">The cooperative two-agent objective (Sec. 7.1, Appendix A)</span>
+  $$ \begin{aligned} J(\theta, \omega) &= \mathbb{E}_{\tau \sim p_{\theta,\omega}(\tau)}\Big[\sum_{t=0}^{T} \gamma^t \class{m-purple}{r_t}\Big] \\ &= \int_\tau \Big(\class{m-orange}{\rho_\omega(s_0)} \prod_{t=0}^{T-1} p(s_{t+1}|s_t,a_t)\, \pi_\theta(a_t|s_t)\Big)\Big(\sum_{t=0}^{T}\gamma^t \class{m-purple}{r_t}\Big)\, d\tau \end{aligned} \tag{7} $$
+</div>
+<p>Let's write \(G(\tau) = \sum_{t=0}^{T}\gamma^t r_t\) for the discounted return. Following the supplementary derivation step by step:</p>
+<ol class="deriv">
+  <li>$$ \nabla_\omega J = \int_\tau \nabla_\omega \class{m-orange}{\rho_\omega(s_0)} \Big(\prod_{t=0}^{T-1} p(s_{t+1}|s_t,a_t)\,\pi_\theta(a_t|s_t)\Big)\, G(\tau)\, d\tau $$<p class="why">Only the first factor depends on \(\omega\). The dynamics, the policy and the rewards do not (the rewards depend on the states visited, but those enter only through the trajectory being integrated over, not as a function of \(\omega\)).</p></li>
+  <li>$$ = \int_\tau \class{m-orange}{\rho_\omega(s_0)}\, \frac{\nabla_\omega \class{m-orange}{\rho_\omega(s_0)}}{\class{m-orange}{\rho_\omega(s_0)}} \Big(\prod_{t} p\, \pi_\theta\Big)\, G(\tau)\, d\tau $$<p class="why">Multiply and divide by \(\rho_\omega(s_0)\) (fine wherever \(\rho \gt 0\), which holds for Gaussians).</p></li>
+  <li>$$ = \int_\tau \nabla_\omega \log \class{m-orange}{\rho_\omega(s_0)}\; p_{\theta,\omega}(\tau)\, G(\tau)\, d\tau $$<p class="why">Use \(\nabla \rho / \rho = \nabla \log \rho\), and notice that \(\rho_\omega(s_0)\prod_t p\,\pi_\theta\) is exactly the trajectory density \(p_{\theta,\omega}(\tau)\).</p></li>
+  <li>$$ \nabla_\omega J(\theta,\omega) = \mathbb{E}_{\tau \sim p_{\theta,\omega}}\Big[\nabla_\omega \log \class{m-orange}{\rho_\omega(s_0)}\; \sum_{t=0}^{T} \gamma^t \class{m-purple}{r_t}\Big] $$<p class="why">An integral against a probability density is an expectation. This is Eq. (3). It is the log-derivative trick of toolkit concept 11, with the "parameterized part" of the trajectory distribution being the first state instead of the actions.</p></li>
+</ol>
+<p>A small typo in passing: in Sec. 7.1 the displayed formula for this gradient begins with "=" and omits its left-hand side \(\nabla_\omega J(\theta,\omega)\); the supplementary version above is complete.</p>
+
+<h3>A baseline does not change the expectation</h3>
+<p>Just as for the policy, any constant \(b\) can be subtracted from the return without biasing the gradient, because</p>
+$$ \mathbb{E}_{s_0 \sim \rho_\omega}\big[\nabla_\omega \log \rho_\omega(s_0)\big] = \int \nabla_\omega \rho_\omega(s_0)\, ds_0 = \nabla_\omega \int \rho_\omega(s_0)\, ds_0 = \nabla_\omega 1 = 0 . $$
+<p>The paper's Algorithm 1 uses the return \(\class{m-purple}{R_0}\) directly, with no baseline. Since all rewards are positive, every sampled start state gets its probability pushed up, by an amount proportional to its return; only the <em>differences</em> between returns move the distribution on average, and the rest is variance. The paper's large batch (2000 episodes per update) keeps that variance in check. Subtracting a baseline such as \(V(s_0)\), turning \(R_0\) into the advantage \(A_0\), would be the usual variance-reduction move; that is our remark, not something the paper does.</p>
+
+<h3>The update for SFV's Gaussians</h3>
+<p>Plug in SFV's parameterization. A start state is a phase index \(i\) (drawn uniformly) and features \(\hat s\) drawn from \(\mathcal{N}(\class{m-orange}{\mu_i}, \operatorname{diag}(\class{m-orange}{\sigma_i^2}))\). Then</p>
+$$ \log \class{m-orange}{\rho_\omega(s_0)} = \underbrace{\log \tfrac{1}{k}}_{\text{no }\omega} + \sum_d \Big(-\tfrac12\log 2\pi - \log \sigma_{i,d} - \frac{(\hat s_d - \mu_{i,d})^2}{2\sigma_{i,d}^2}\Big), $$
+<p>so only the component whose phase was sampled receives a gradient, and by toolkit concept 2, per feature \(d\):</p>
+<div class="keyeq">
+  <span class="label">ASI update for component i (our expansion of Algorithm 1, line 16)</span>
+  $$ \begin{aligned} \class{m-orange}{\mu_{i,d}} &\leftarrow \mu_{i,d} + \alpha_\rho\, \frac{1}{N}\sum_{n:\, i_n = i} \class{m-purple}{R^{(n)}_0}\, \frac{\hat s^{(n)}_d - \mu_{i,d}}{\sigma_{i,d}^2} \\ \class{m-orange}{\sigma_{i,d}} &\leftarrow \sigma_{i,d} + \alpha_\rho\, \frac{1}{N}\sum_{n:\, i_n = i} \class{m-purple}{R^{(n)}_0} \Big(\frac{(\hat s^{(n)}_d - \mu_{i,d})^2}{\sigma_{i,d}^3} - \frac{1}{\sigma_{i,d}}\Big) \end{aligned} \tag{8} $$
+</div>
+<p>Here \(n\) runs over the \(N = 2000\) episodes in a batch, \(i_n\) is the phase that episode started in, and \(\alpha_\rho = 0.001\) (Appendix A). Averaging over the batch is our reading of "updated using batches of 2000 episodes" with one gradient step per batch; the paper also does not say whether it parameterizes \(\sigma\) directly or through \(\log\sigma\), a common choice to keep it positive.</p>
+
+<p>What do these updates do on average? Take expectations within one component, using \(\mathbb{E}[\hat s - \mu] = 0\) and \(\mathbb{E}[(\hat s - \mu)^2] = \sigma^2\):</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}\Big[R_0\, \frac{\hat s - \mu}{\sigma^2}\Big] = \frac{1}{\sigma^2}\Big(\mathbb{E}[R_0(\hat s - \mu)] - \mathbb{E}[R_0]\,\mathbb{E}[\hat s - \mu]\Big) = \frac{\operatorname{Cov}(R_0, \hat s)}{\sigma^2} $$<p class="why">Subtracting zero changes nothing, and what remains is the definition of covariance. The mean slides toward start-state values that are correlated with higher returns.</p></li>
+  <li>$$ \mathbb{E}\Big[R_0\Big(\frac{(\hat s-\mu)^2}{\sigma^3} - \frac{1}{\sigma}\Big)\Big] = \frac{1}{\sigma^3}\Big(\mathbb{E}[R_0 (\hat s-\mu)^2] - \mathbb{E}[R_0]\,\sigma^2\Big) = \frac{\operatorname{Cov}\big(R_0, (\hat s-\mu)^2\big)}{\sigma^3} $$<p class="why">Factor out \(1/\sigma^3\) and replace \(\sigma^2\) by \(\mathbb{E}[(\hat s - \mu)^2]\). The spread grows if starts far from the mean do better than average, and shrinks if they do worse.</p></li>
+</ol>
+<p>That is ASI in two sentences: each phase's Gaussian moves toward the start states that worked, and narrows around them if precision pays off. It also shows why a Gaussian initialized on a jitter artifact will drift off it: starts on the artifact fall early and get low \(R_0\), so the covariance between "being near the artifact" and return is negative.</p>
+
+<p><strong>Tiny example.</strong> One feature, \(\mu = 0\), \(\sigma = 1\). Three episodes start at \(\hat s = 1, -1, 0\) with returns \(2, 1, 2.5\). Mean gradient: \((2 \cdot 1 + 1 \cdot (-1) + 2.5 \cdot 0)/3 = 0.33\), so the mean moves toward \(+1\). Spread gradient: \((2(1 - 1) + 1(1 - 1) + 2.5(0 - 1))/3 = -0.83\), so the spread shrinks: the center did best. With \(\alpha_\rho = 0.001\) each step is tiny, which is why ASI needs many batches over the course of training.</p>
+
+<h2 id="math-ppo">PPO and GAE, as SFV Uses Them</h2>
+
+<p>Finally, the policy and value updates. Algorithm 1 in the supplement writes them as plain gradient steps; the text adds that "PPO with a clipping threshold of 0.2 is used for policy updates" (Appendix A). Let's write the losses and check the signs.</p>
+<ol class="deriv">
+  <li>$$ L_V(\psi) = \frac{1}{2T}\sum_t \big(\class{m-purple}{R_t} - V_\psi(s_t)\big)^2, \qquad \class{m-purple}{R_t} = \text{TD}(\lambda)\text{ return} $$<p class="why">The value network regresses onto the TD(λ) returns of toolkit concept 12, with \(\gamma = \lambda = 0.95\).</p></li>
+  <li>$$ \begin{aligned} \nabla_\psi L_V &= -\frac{1}{T}\sum_t \nabla_\psi V_\psi(s_t)\big(\class{m-purple}{R_t} - V_\psi(s_t)\big) \\ \Rightarrow\; \psi &\leftarrow \psi + \alpha_V \frac{1}{T}\sum_t \nabla_\psi V_\psi(s_t)\big(\class{m-purple}{R_t} - V(s_t)\big) \end{aligned} $$<p class="why">Differentiate the square (the inner derivative of \(R_t - V\) is \(-\nabla V\)), then take a descent step \(\psi \leftarrow \psi - \alpha_V \nabla L_V\). The two minus signs cancel. Algorithm 1, line 12 prints "\(\psi \leftarrow \psi - \alpha_V(\dots)\)" with the same \((R_t - V(s_t))\) factor, which would move \(V\) away from its targets; it is a sign typo, and the corrected step is the one shown here.</p></li>
+  <li>$$ \nabla_\theta \log \pi_\theta(a|s) = \Big(\frac{\partial \mu_\theta(s)}{\partial \theta}\Big)^{\!\top} \Sigma^{-1}\big(a - \mu_\theta(s)\big) $$<p class="why">With a Gaussian policy whose covariance \(\Sigma\) is fixed, \(\log\pi = -\tfrac12 (a-\mu)^\top \Sigma^{-1}(a-\mu) + \text{const}\); only the mean depends on \(\theta\). The gradient pushes the mean toward sampled actions with positive advantage and away from those with negative advantage.</p></li>
+  <li>$$ \theta \leftarrow \theta + \alpha_\pi \nabla_\theta\, \frac{1}{|B|}\sum_{t \in B} \min\Big(u_t \class{m-purple}{A_t},\; \operatorname{clip}(u_t, 0.8, 1.2)\,\class{m-purple}{A_t}\Big) $$<p class="why">PPO's clipped surrogate (concept 13) with \(\epsilon = 0.2\), ascended on minibatches \(B\) of 256 samples drawn from each 4096-sample batch, with GAE(λ) advantages. At the first step of each update the ratio is 1 and this gradient equals line 14 of Algorithm 1; the clipping only matters as the policy moves.</p></li>
+</ol>
+
+<dl class="qa">
+  <dt>Check your understanding: why does the 2D term alone not determine the pose?</dt>
+  <dd>Its gradient passes through \(\partial\Pi/\partial X\), which zeroes out the depth coordinate. Depth must come from the 3D term (and the decoder's pose prior).</dd>
+  <dt>In the ASI gradient, why does only \(\log\rho_\omega(s_0)\) appear and not the policy or dynamics?</dt>
+  <dd>Taking the log of the trajectory density turns the product into a sum; only the first term depends on \(\omega\), so the gradient of all the other terms is zero.</dd>
+  <dt>What happens to a Gaussian component whose starts on average all get the same return, regardless of where they start?</dt>
+  <dd>On average nothing: both covariances in the expected update are zero. Only correlation between start state and return moves the distribution; the rest is noise.</dd>
+  <dt>For a knee, what is \(\lVert q^*\ominus q\rVert\) if the reference angle is 1.2 rad and the character's is 0.9 rad?</dt>
+  <dd>0.3 rad, the absolute difference, since both rotations share the hinge axis.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training and Inference</h2>
+
+<p>Here is the whole procedure for one clip, with every number the paper gives. Stages 1 and 2 run once; stage 3 is the long part.</p>
+
+<pre class="algo"><code>Algorithm A  Building the reference motion (stages 1-2, once per clip)
+   (both pose estimators trained with rotation augmentation)
+1: for each frame t of the clip do
+2:     x̂_t, c_t ← OpenPose(I_t)          # 2D keypoints + confidences
+3:     z_t ← f(I_t);  q̂_t ← q(z_t)      # HMR: 2048-D code, 3D pose, Π
+4:     δ_t ← Σ_j c_tj ‖x̂_tj − Π F_j(q̂_t)‖₂
+5:     w_t ← exp(−δ_t)                   # trust in HMR for frame t
+6: end for
+7: Z ← {z_t}
+8: minimize 10·l_2D + 100·l_3D + 25·l_sm over Z     # Eqs. (4)-(6)
+9: return reference motion q*_t = q(z*_t)
+</code></pre>
+
+<pre class="algo"><code>Algorithm B  Motion imitation with ASI (stage 3; after supplement Alg. 1)
+1:  θ, ψ ← init policy and value nets (1024-512 ReLU MLPs)
+2:  for i = 0..9:
+3:      μ_i ← reference state at phase φ_i
+4:      Σ_i ← sample covariance of all reference states
+5:  while not done do             # ≈150M samples, ≈1 day, 16 cores
+6:      collect 4096 samples:
+7:          i ~ Uniform{0..9};  ŝ ~ N(μ_i, Σ_i);  s_0 ← [ŝ, φ_i]
+8:          roll out a ~ N(μ_θ(s), Σ) at 30 Hz (Bullet at 1.2 kHz)
+9:          r_t ← 0.65 r^p + 0.1 r^v + 0.15 r^e + 0.1 r^c   # Eq. (2)
+10:         stop at the horizon, or early on a torso-ground
+            contact (all later rewards 0)
+11:     R_t ← TD(λ) returns;  A_t ← GAE(λ)       # γ = λ = 0.95
+12:     for minibatches of 256 samples:
+13:         ψ ← ψ + α_V ∇ψ V(s_t)(R_t − V(s_t))  # α_V = 0.01
+                                    # (sign corrected, see Part 3)
+14:         θ ← PPO clipped step, ε = 0.2
+                         # SGD, α_π = 2.5e-6, momentum 0.9
+15:     every 2000 episodes, one step:
+16:         ω ← ω + α_ρ · mean[∇ω log ρ_ω(s_0) R_0]   # α_ρ = 0.001
+17: end while
+</code></pre>
+
+<pre class="algo"><code>Algorithm C  Inference: running a skill (and motion completion)
+1: s ← start state: a reference state, or (motion completion)
+       the pose q̄ from one image + the velocity of the nearest
+       library frame, argmin ‖q̄ ⊖ qⁱ_t‖
+2: every 1/30 s:
+3:     read the 197-D state (incl. phase φ)
+4:     a ← policy output (36-D PD targets)
+5:     PD controllers make torques; Bullet advances 40 steps
+</code></pre>
+<p>Algorithm C is our summary; the paper does not say whether the Gaussian's mean or a sample is used at test time.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Hyperparameter</th><th>Value</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td>Reconstruction weights \(w_{2D}, w_{3D}, w_{sm}\)</td><td>10, 100, 25</td><td>Sec. 6</td></tr>
+    <tr><td>Reward weights \(w^p, w^v, w^e, w^c\)</td><td>0.65, 0.1, 0.15, 0.1</td><td>Sec. 7.2</td></tr>
+    <tr><td>Reward scales (pose, vel, end-eff., COM)</td><td>2, 0.1, 40, 10</td><td>Sec. 7.2</td></tr>
+    <tr><td>Physics / policy rate</td><td>1.2 kHz / 30 Hz</td><td>Sec. 9</td></tr>
+    <tr><td>Max episode horizon</td><td>20 s (acyclic skills: clip length)</td><td>Sec. 9, Table 1</td></tr>
+    <tr><td>Policy / value network</td><td>FC 1024, 512, ReLU; Gaussian, fixed diagonal \(\Sigma\)</td><td>Sec. 9</td></tr>
+    <tr><td>State / action dimension</td><td>197 / 36</td><td>Sec. 9</td></tr>
+    <tr><td>Samples per policy update / minibatch</td><td>4096 / 256</td><td>App. A</td></tr>
+    <tr><td>Policy optimizer</td><td>SGD, step \(2.5 \times 10^{-6}\), momentum 0.9; PPO clip 0.2</td><td>App. A</td></tr>
+    <tr><td>Value step size \(\alpha_V\)</td><td>0.01</td><td>App. A</td></tr>
+    <tr><td>\(\gamma\), \(\lambda\) (TD(λ) and GAE(λ))</td><td>0.95, 0.95</td><td>App. A</td></tr>
+    <tr><td>ASI: components \(k\), step \(\alpha_\rho\), batch</td><td>10, 0.001, 2000 episodes (1 step)</td><td>Sec. 10, App. A</td></tr>
+    <tr><td>Samples per skill / wall clock</td><td>≈150M / ≈1 day on 16 cores</td><td>Sec. 9</td></tr>
+    <tr><td>Humanoid / Atlas</td><td>12 joints, 45 kg, 1.62 m / 169.5 kg, 1.82 m</td><td>Sec. 9</td></tr>
+  </tbody>
+</table></div>
+
+<p>A useful sanity number: 150 million samples in batches of 4096 is about 36,600 policy updates per skill, each followed by 16 minibatch steps of size 256. The policy step size of \(2.5 \times 10^{-6}\) looks tiny by modern Adam standards; it is plain SGD with momentum, applied over tens of thousands of updates.</p>
+
+<h2 id="results">Results: What the Numbers Say</h2>
+
+<p>All clips come from YouTube, with a mostly stationary camera and one actor, each trimmed to a single demonstration (Sec. 10). Performance is the average normalized return of the final policy, measured against the <em>reconstructed reference motion</em>. Because that reference may not be physically achievable, an NR of 1 may be impossible, and the paper is careful to say so.</p>
+
+<h3>Over 20 skills from single clips (Table 1)</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Skill</th><th class="num">\(T_{cycle}\) (s)</th><th class="num">Samples (M)</th><th class="num">NR humanoid</th><th class="num">NR Atlas</th></tr></thead>
+  <tbody>
+    <tr><td>Backflip A</td><td class="num">2.13</td><td class="num">146</td><td class="num">0.741</td><td class="num">0.318</td></tr>
+    <tr><td>Backflip B</td><td class="num">1.87</td><td class="num">198</td><td class="num">0.653</td><td class="num"></td></tr>
+    <tr><td>Cartwheel A</td><td class="num">2.97</td><td class="num">136</td><td class="num">0.824</td><td class="num">0.456</td></tr>
+    <tr><td>Cartwheel B</td><td class="num">2.63</td><td class="num">147</td><td class="num">0.732</td><td class="num"></td></tr>
+    <tr><td>Dance</td><td class="num">2.20</td><td class="num">257</td><td class="num">0.631</td><td class="num">0.324</td></tr>
+    <tr><td>Frontflip</td><td class="num">1.57</td><td class="num">126</td><td class="num">0.708</td><td class="num"></td></tr>
+    <tr><td>Gangnam Style</td><td class="num">1.03</td><td class="num">97</td><td class="num">0.657</td><td class="num"></td></tr>
+    <tr><td>Handspring A</td><td class="num">1.83</td><td class="num">155</td><td class="num">0.696</td><td class="num">0.360</td></tr>
+    <tr><td>Handspring B</td><td class="num">1.47</td><td class="num">311</td><td class="num">0.578</td><td class="num"></td></tr>
+    <tr><td>Jump</td><td class="num">2.40</td><td class="num">167</td><td class="num">0.653</td><td class="num">0.508</td></tr>
+    <tr><td>Jumping Jack</td><td class="num">0.97</td><td class="num">122</td><td class="num">0.893</td><td class="num"></td></tr>
+    <tr><td>Kick</td><td class="num">1.27</td><td class="num">158</td><td class="num">0.761</td><td class="num"></td></tr>
+    <tr><td>Kip-Up</td><td class="num">1.87</td><td class="num">123</td><td class="num">0.788</td><td class="num"></td></tr>
+    <tr><td>Punch</td><td class="num">1.17</td><td class="num">115</td><td class="num">0.831</td><td class="num"></td></tr>
+    <tr><td>Push</td><td class="num">1.10</td><td class="num">225</td><td class="num">0.487</td><td class="num"></td></tr>
+    <tr><td>Roll</td><td class="num">2.07</td><td class="num">122</td><td class="num">0.603</td><td class="num"></td></tr>
+    <tr><td>Run</td><td class="num">0.73</td><td class="num">126</td><td class="num">0.878</td><td class="num">0.881</td></tr>
+    <tr><td>Spin</td><td class="num">1.07</td><td class="num">146</td><td class="num">0.779</td><td class="num"></td></tr>
+    <tr><td>Spinkick</td><td class="num">1.87</td><td class="num">196</td><td class="num">0.747</td><td class="num"></td></tr>
+    <tr><td>Vault</td><td class="num">1.43</td><td class="num">107</td><td class="num">0.730</td><td class="num">0.752</td></tr>
+    <tr><td>Walk</td><td class="num">0.87</td><td class="num">122</td><td class="num">0.932</td><td class="num">0.926</td></tr>
+  </tbody>
+</table></div>
+<p>The sample counts are the humanoid's; the Atlas policies used 112M to 177M samples (Table 1). Empty Atlas cells were not trained. Three things stand out:</p>
+<ul>
+<li><strong>Breadth.</strong> 21 humanoid skills, from contact-rich (Roll, Kip-Up) to long flight phases (flips, Spin), plus skills that interact with the environment (Vault, Push). The mean humanoid NR is 0.73.</li>
+<li><strong>Difficulty ranks sensibly.</strong> The easiest are periodic, upright skills (Walk 0.932, Jumping Jack 0.893, Run 0.878). The hardest are Push (0.487, interaction with an object) and Handspring B (0.578, which also needed the most samples, 311M).</li>
+<li><strong>Morphology costs most on acrobatics.</strong> On Run, Vault and Walk, Atlas matches the humanoid (within 0.03). On Backflip A, Dance, Handspring A and Cartwheel A it scores 0.31 to 0.42 lower. A 169.5 kg robot with non-human proportions can still do these skills, but it cannot track a human's flip as closely.</li>
+</ul>
+<p>A caution about reading NR: the Kip-Up scores a high 0.788 even though the paper says its reconstruction "did not accurately capture the motion of the actor's arms" (Sec. 11). The policy tracks the <em>reference</em> well; the reference itself is wrong about the arms. NR measures stage 3, not the whole pipeline.</p>
+
+<h3>Adaptive state initialization wins on every skill tested (Table 2)</h3>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 300" role="img" aria-label="Grouped bar chart of normalized return for FSI, RSI and ASI on four skills">
+    <line class="ln" x1="60" y1="240" x2="660" y2="240"/>
+    <line class="ln" x1="60" y1="30" x2="60" y2="240"/>
+    <line class="ln-muted" x1="60" y1="135" x2="660" y2="135"/>
+    <line class="ln-muted" x1="60" y1="30" x2="660" y2="30"/>
+    <text class="t-sm" x="52" y="244" text-anchor="end">0</text>
+    <text class="t-sm" x="52" y="139" text-anchor="end">0.5</text>
+    <text class="t-sm" x="52" y="34" text-anchor="end">1.0</text>
+    <rect class="f-gray" x="85" y="221.9" width="36" height="18.1"/>
+    <rect class="f-blue" x="123" y="113.6" width="36" height="126.4"/>
+    <rect class="f-orange" x="161" y="84.4" width="36" height="155.6"/>
+    <text class="t-sm" x="103" y="215" text-anchor="middle">.09</text>
+    <text class="t-sm" x="141" y="107" text-anchor="middle">.60</text>
+    <text class="t-sm" x="179" y="78" text-anchor="middle">.74</text>
+    <text x="141" y="262" text-anchor="middle" class="t-sm">Backflip A</text>
+    <rect class="f-gray" x="235" y="164.0" width="36" height="76.0"/>
+    <rect class="f-blue" x="273" y="85.0" width="36" height="155.0"/>
+    <rect class="f-orange" x="311" y="66.96" width="36" height="173.04"/>
+    <text class="t-sm" x="253" y="157" text-anchor="middle">.36</text>
+    <text class="t-sm" x="291" y="78" text-anchor="middle">.74</text>
+    <text class="t-sm" x="329" y="60" text-anchor="middle">.82</text>
+    <text x="291" y="262" text-anchor="middle" class="t-sm">Cartwheel A</text>
+    <rect class="f-gray" x="385" y="148.65" width="36" height="91.35"/>
+    <rect class="f-blue" x="423" y="101.8" width="36" height="138.2"/>
+    <rect class="f-orange" x="461" y="91.3" width="36" height="148.7"/>
+    <text class="t-sm" x="403" y="142" text-anchor="middle">.44</text>
+    <text class="t-sm" x="441" y="95" text-anchor="middle">.66</text>
+    <text class="t-sm" x="479" y="85" text-anchor="middle">.71</text>
+    <text x="441" y="262" text-anchor="middle" class="t-sm">Frontflip</text>
+    <rect class="f-gray" x="535" y="164.8" width="36" height="75.2"/>
+    <rect class="f-blue" x="573" y="142.6" width="36" height="97.4"/>
+    <rect class="f-orange" x="611" y="93.8" width="36" height="146.2"/>
+    <text class="t-sm" x="553" y="158" text-anchor="middle">.36</text>
+    <text class="t-sm" x="591" y="136" text-anchor="middle">.46</text>
+    <text class="t-sm" x="629" y="87" text-anchor="middle">.70</text>
+    <text x="591" y="262" text-anchor="middle" class="t-sm">Handspring A</text>
+    <rect class="f-gray" x="200" y="278" width="14" height="12"/><text x="220" y="289" class="t-sm">FSI</text>
+    <rect class="f-blue" x="270" y="278" width="14" height="12"/><text x="290" y="289" class="t-sm">RSI</text>
+    <rect class="f-orange" x="340" y="278" width="14" height="12"/><text x="360" y="289" class="t-sm">ASI</text>
+  </svg>
+  <figcaption>Final normalized return with fixed (FSI), reference (RSI) and adaptive (ASI) state initialization, averaged over 3 seeds (Table 2). FSI fails on Backflip A (0.086); ASI is best on all four skills, with the biggest gain over RSI on Handspring A (0.464 → 0.696).</figcaption>
+</figure>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Skill</th><th class="num">FSI</th><th class="num">RSI</th><th class="num">ASI</th></tr></thead>
+  <tbody>
+    <tr><td>Backflip A</td><td class="num">0.086</td><td class="num">0.602</td><td class="num">0.741</td></tr>
+    <tr><td>Cartwheel A</td><td class="num">0.362</td><td class="num">0.738</td><td class="num">0.824</td></tr>
+    <tr><td>Frontflip</td><td class="num">0.435</td><td class="num">0.658</td><td class="num">0.708</td></tr>
+    <tr><td>Handspring A</td><td class="num">0.358</td><td class="num">0.464</td><td class="num">0.696</td></tr>
+  </tbody>
+</table></div>
+<p>The lessons: starting only at the beginning (FSI) "struggles to reproduce any of the skills"; RSI fixes most of that; ASI adds a consistent improvement on top, and for the flips it also learns faster (Fig. 9, Sec. 10). The number of Gaussian components barely matters: \(k = 5, 10, 20\) give similar learning curves and similar-looking motions (Fig. 12), so ASI is not a delicate knob.</p>
+
+<h3>Motion reconstruction helps both RSI and ASI (Table 3)</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Skill</th><th class="num">RSI</th><th class="num">RSI + MR</th><th class="num">ASI</th><th class="num">ASI + MR</th></tr></thead>
+  <tbody>
+    <tr><td>Frontflip</td><td class="num">0.404</td><td class="num">0.658</td><td class="num">0.403</td><td class="num">0.708</td></tr>
+    <tr><td>Handspring A</td><td class="num">0.391</td><td class="num">0.464</td><td class="num">0.631</td><td class="num">0.696</td></tr>
+  </tbody>
+</table></div>
+<p>Without motion reconstruction (MR), the raw HMR poses are used directly as the reference. With MR, every entry improves: Frontflip from about 0.40 to 0.66 (RSI) and 0.71 (ASI); Handspring A from 0.39 to 0.46 (RSI) and from 0.63 to 0.70 (ASI). Notice also the Handspring A row: on the raw, artifact-heavy reference, ASI beats RSI by a wide margin (0.631 vs 0.391), which is the situation ASI was designed for.</p>
+<p>The paper adds that the improvement from MR "appears more pronounced when policies are trained with RSI". The final numbers in Table 3 do not obviously show that (the Frontflip gain is +0.254 for RSI and +0.305 for ASI; the Handspring A gains are +0.073 and +0.065), so the remark probably refers to the learning curves in Fig. 13, which we cannot read off numerically. And as the paper itself points out, a higher return here means the reconstructed reference is <em>easier to imitate</em>, not necessarily that the result looks more like the video.</p>
+
+<p><strong>Rotation augmentation</strong> has no table, but the qualitative result (Fig. 10) is stark: without it, both estimators "consistently fail to predict upside-down poses", which would break every flip and handspring before RL even starts.</p>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<ul>
+<li><strong>Garbage in, garbage out at the pose stage.</strong> When pose estimation misses something, the policy faithfully learns the mistake: the Kip-Up's arms and the Spinkick's leg extension were not captured (Sec. 11). Physics can repair jitter and small inconsistencies, but not a limb motion the reference never contained.</li>
+<li><strong>Style artifacts.</strong> Characters "still sometimes exhibit artifacts such as peculiar postures and stiff movements", and fast dance steps (Gangnam Style) remain hard to reproduce closely (Sec. 11).</li>
+<li><strong>Camera motion.</strong> Estimating the root's global translation from monocular video is hard, so results are limited to clips with minimal camera motion (Sec. 11).</li>
+<li><strong>One clip, one policy, one day.</strong> Each skill is a separate policy trained on about 150M samples. There is no generalization across skills; motion completion only works within the library.</li>
+<li><strong>Evaluation against the reference, not the video.</strong> NR does not measure fidelity to the actor. The paper states openly that quantifying the difference between video and simulation is hard; there is no user study or video-space metric.</li>
+<li><strong>No real robot.</strong> The Atlas is simulated, and the PD gains, torque limits and other dynamics details are hand-specified. Transferring tracking policies to hardware needs the robustness tools from the sim-to-real posts in this series.</li>
+<li><strong>Open questions</strong> the authors raise: more end-to-end learning from visual demonstrations that relies less on pose estimators (they point to Sermanet et al. 2017 and Yu et al. 2018), large outdoor activities, and animals that are nearly impossible to mocap (Sec. 11).</li>
+</ul>
+
+<h2 id="connects">How It Connects</h2>
+<p><strong>Learning from observations without actions.</strong> Compared with Diffusion Policy, ACT / ALOHA or π0, which clone teleoperated demonstrations that come with action labels, SFV's demonstrations are videos: they contain states (poses) but no actions (torques or PD targets). RL fills in the actions. An Invitation to Imitation frames this distinction between behavior cloning and imitation through interaction; SFV is a clean example of the second.</p>
+<p><strong>Hand-designed versus learned imitation rewards.</strong> SFV's reward is an explicit tracking reward against one reference. GAIL learns a discriminator reward instead, which needs no time alignment; the same first author later followed that path for characters (AMP), trading exact tracking for style.</p>
+<p><strong>Start-state curricula and exploration.</strong> ASI attacks exploration by choosing where episodes start, a different lever from the intrinsic rewards of Curiosity (ICM) or the relabeled goals of Hindsight Experience Replay. All three are ways to get learning signal into a sparse or hard-to-reach part of the task.</p>
+<p><strong>Real-to-sim and sim-to-real.</strong> RialTo builds a simulation from real-world scans and trains RL in it; SFV builds a reference motion from real-world video and trains RL in simulation. Dynamics Randomization (also first-authored by Peng, the same year) uses the same PD-controlled, physics-based RL machinery to cross the sim-to-real gap; RMA and the Wagenmaker et al. sim-to-real exploration paper continue that thread. HIL-SERL and DPPO show RL fine-tuning on robots, where noisy demonstrations, like SFV's noisy references, are a starting point that RL improves.</p>
+<p><strong>Model-free vs model-based.</strong> SFV is firmly model-free (PPO). The model-based posts (PETS, World Models, DreamerV3, TD-MPC, AlphaZero and MuZero) learn dynamics models; SFV instead leans on a physics simulator as its perfect "model", which is exactly why it can afford 150M samples per skill.</p>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+<li>SFV learns a physics-based skill from a single monocular video in three stages: per-frame pose estimation (OpenPose 2D + HMR 3D, both trained with rotation augmentation), motion reconstruction, and RL motion imitation.</li>
+<li>Motion reconstruction optimizes HMR's latent codes for all frames jointly: \(10\,l_{2D} + 100\,l_{3D} + 25\,l_{sm}\), with the 3D term trusted only where HMR agrees with OpenPose (\(w_t = e^{-\delta_t}\)).</li>
+<li>The reward is DeepMimic-style: \(0.65 r^p + 0.1 r^v + 0.15 r^e + 0.1 r^c\), each an exponentiated squared tracking error, so \(r_t \in (0, 1]\).</li>
+<li>Adaptive state initialization learns per-phase Gaussians over start states with the policy gradient \(\mathbb{E}[\nabla_\omega \log\rho_\omega(s_0)\sum_t\gamma^t r_t]\); phase weights stay uniform. It beats RSI and FSI on every skill tested.</li>
+<li>Physics plus RL turns imperfect references into robust controllers that retarget to Atlas, to slopes and gaps, and to motion completion from a single image.</li>
+</ul></div>
+<p>Where to go next:</p>
+<ul>
+<li><strong>DeepMimic</strong> (Peng et al. 2018): the motion-imitation framework SFV extends (reward, RSI, early termination, phase input).</li>
+<li><strong>Learning Agile Robotic Locomotion Skills by Imitating Animals</strong> (Peng et al. 2020): the same tracking recipe taken to a real quadruped, with sim-to-real adaptation.</li>
+<li><strong>AMP: Adversarial Motion Priors</strong> (Peng et al. 2021): replaces the frame-by-frame tracking reward with a learned, GAIL-style style reward.</li>
+<li>Later humanoid work that retargets human video or motion capture to real humanoid robots and trains tracking policies in simulation builds on the same "estimate, retarget, track with RL" structure.</li>
+</ul>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>X. B. Peng, A. Kanazawa, J. Malik, P. Abbeel, S. Levine. SFV: Reinforcement Learning of Physical Skills from Videos. ACM Transactions on Graphics 37(6), SIGGRAPH Asia 2018. <a href="https://arxiv.org/abs/1810.03599">arXiv:1810.03599</a> · <a href="https://xbpeng.github.io/projects/SFV/index.html">project page</a></li>
+  <li>X. B. Peng, P. Abbeel, S. Levine, M. van de Panne. DeepMimic: Example-Guided Deep Reinforcement Learning of Physics-Based Character Skills. SIGGRAPH 2018. <a href="https://arxiv.org/abs/1804.02717">arXiv:1804.02717</a></li>
+  <li>A. Kanazawa, M. J. Black, D. W. Jacobs, J. Malik. End-to-end Recovery of Human Shape and Pose (HMR). CVPR 2018. <a href="https://arxiv.org/abs/1712.06584">arXiv:1712.06584</a></li>
+  <li>Z. Cao, T. Simon, S.-E. Wei, Y. Sheikh. Realtime Multi-Person 2D Pose Estimation using Part Affinity Fields (OpenPose). CVPR 2017. <a href="https://arxiv.org/abs/1611.08050">arXiv:1611.08050</a></li>
+  <li>S.-E. Wei, V. Ramakrishna, T. Kanade, Y. Sheikh. Convolutional Pose Machines. CVPR 2016. <a href="https://arxiv.org/abs/1602.00134">arXiv:1602.00134</a></li>
+  <li>M. Loper, N. Mahmood, J. Romero, G. Pons-Moll, M. J. Black. SMPL: A Skinned Multi-Person Linear Model. ACM TOG (SIGGRAPH Asia) 2015.</li>
+  <li>J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. Proximal Policy Optimization Algorithms. 2017. <a href="https://arxiv.org/abs/1707.06347">arXiv:1707.06347</a></li>
+  <li>J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. 2015. <a href="https://arxiv.org/abs/1506.02438">arXiv:1506.02438</a></li>
+  <li>M. Vondrak, L. Sigal, J. Hodgins, O. Jenkins. Video-based 3D Motion Capture Through Biped Control. ACM TOG 31(4), 2012. <a href="https://doi.org/10.1145/2185520.2185523">doi</a></li>
+  <li>P. Sermanet, C. Lynch, J. Hsu, S. Levine. Time-Contrastive Networks: Self-Supervised Learning from Multi-View Observation. 2017. <a href="https://arxiv.org/abs/1704.06888">arXiv:1704.06888</a></li>
+  <li>T. Yu, C. Finn, A. Xie, S. Dasari, T. Zhang, P. Abbeel, S. Levine. One-Shot Imitation from Observing Humans via Domain-Adaptive Meta-Learning. 2018. <a href="https://arxiv.org/abs/1802.01557">arXiv:1802.01557</a></li>
+  <li>X. B. Peng, E. Coumans, T. Zhang, T.-W. Lee, J. Tan, S. Levine. Learning Agile Robotic Locomotion Skills by Imitating Animals. RSS 2020. <a href="https://arxiv.org/abs/2004.00784">arXiv:2004.00784</a></li>
+  <li>X. B. Peng, Z. Ma, P. Abbeel, S. Levine, A. Kanazawa. AMP: Adversarial Motion Priors for Stylized Physics-Based Character Control. SIGGRAPH 2021. <a href="https://arxiv.org/abs/2104.02180">arXiv:2104.02180</a></li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

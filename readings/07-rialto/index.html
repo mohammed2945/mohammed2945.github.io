@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated RialTo</title>
+<meta name="description" content="How RialTo turns a phone scan and 15 real demonstrations into a robust point-cloud manipulation policy: a digital twin, inverse distillation, PPO with a behavior-cloning anchor, and DAgger distillation co-trained on real data.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure mjx-container svg { display: inline; margin: 0; max-width: none; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+
+<h1>The Illustrated RialTo</h1>
+<p class="post-date">Paper: Marcel Torne, Anthony Simeonov, Zechu Li, April Chan, Tao Chen, Abhishek Gupta, Pulkit Agrawal, "Reconciling Reality through Simulation: A Real-to-Sim-to-Real Approach for Robust Manipulation" (RSS 2024) · <a href="https://arxiv.org/abs/2403.03949">arXiv</a></p>
+
+<p>Picture a Franka arm in a real kitchen whose job is to put a plate into a dish rack. Fifteen keyboard-teleoperated demonstrations and a behavior-cloning policy get you a robot that works when the plate sits where it sat during the demos. Then someone moves the rack ten centimeters, a cereal box lands next to the plate, or the plate slips in the gripper, and the policy falls apart. Behavior cloning copies what it saw. It never practiced recovering from what it did not see.</p>
+
+<p>Reinforcement learning is the textbook answer to "practice until robust", but running RL on the real robot means thousands of unsafe, slow, reset-hungry trials. Running RL in a generic simulator means hand-building a kitchen that looks and moves like this kitchen. RialTo's answer is to <strong>build the simulator from the real scene in about 15 minutes of human work</strong>: scan the room with a phone, mark the drawer as a sliding joint in a small GUI, and you have a <strong>digital twin</strong>. Then let RL harden the few real demonstrations inside that twin, and bring the result back as a policy that reads a depth camera's point cloud.</p>
+
+<p>The one-sentence idea: <em>real demos give the policy a good starting point and keep it honest about real physics; a phone-scanned digital twin gives RL a safe place to practice under randomized poses, clutter and shoves; teacher-student distillation with a dash of real data carries the result back to the real camera.</em> Across six tabletop tasks, the paper reports average real-world success of 91% / 77% / 75% (pose randomization / distractors / disturbances) against 25% / 11% / 5% for behavior cloning from the same 15 demos (Fig. 5).</p>
+
+<p>We will build all of it from scratch. Part 0 teaches the math: MDPs, behavior cloning and its compounding errors, DAgger, policy gradients and PPO, teacher-student distillation, point clouds, rigid transforms, articulated objects, 3D reconstruction and domain randomization. Parts 1 and 2 open the system one stage at a time with the paper's real sizes. Part 3 derives both of the paper's objectives step by step (and fixes a sign slip in one). Part 4 covers training, results, ablations and limitations.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results.</p>
+  <p>If you already know PPO and DAgger, skim Part 0 and start at <a href="#high-level">A High-Level Look</a>.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">A high-level look</a></li>
+    <li><a href="#stages">Opening the box: four stages</a></li>
+    <li><a href="#twin">Bringing the kitchen into the computer</a></li>
+    <li><a href="#demos">Fifteen demos and a point-cloud network</a></li>
+    <li><a href="#inverse">Inverse distillation</a></li>
+    <li><a href="#finetune">Robustness by practice: PPO with a demo anchor</a></li>
+    <li><a href="#distill">The teacher becomes a coach</a></li>
+    <li><a href="#deploy">Back to reality</a></li>
+    <li><a href="#math-notation">Part 3 · Notation</a></li>
+    <li><a href="#math-eq1">Deriving Eq. (1): PPO with a BC anchor</a></li>
+    <li><a href="#math-explore">Why sparse rewards need demos</a></li>
+    <li><a href="#math-inverse">Inverse distillation as rejection sampling</a></li>
+    <li><a href="#math-eq2">Deriving Eq. (2): DAgger with real co-training</a></li>
+    <li><a href="#math-gap">What the student can and cannot learn</a></li>
+    <li><a href="#math-time">The cost of building a twin</a></li>
+    <li><a href="#training">Part 4 · Training and inference</a></li>
+    <li><a href="#results">The results</a></li>
+    <li><a href="#ablations">What the ablations teach</a></li>
+    <li><a href="#limitations">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+
+<p>RialTo is a <em>system</em> paper: it glues together imitation learning, reinforcement learning, distillation, 3D vision and simulation. Each piece is standard, but you need all of them at once. This primer walks through thirteen ideas in order, from probability basics to building meshes from phone video. Every concept gets an analogy, the definition with every symbol named, a tiny example you can check by hand, and a pointer to where RialTo uses it.</p>
+
+<h3 id="primer-expect">1. Expectation and conditional probability</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You run a grasping policy 100 times and log whether each grasp works. The success rate you report is an <strong>expectation</strong>: the average of a 0/1 outcome over many tries. If you split those 100 tries by "mug upright" versus "mug on its side" and report the rate within each group, you are computing <strong>conditional</strong> expectations.</p></div>
+<p>A random variable \(X\) takes values \(x\) with probabilities \(p(x)\). Its expectation is the probability-weighted average</p>
+$$ \mathbb{E}_{x \sim p}[f(x)] = \sum_x p(x)\, f(x), $$
+<p>where \(f\) is any function of the outcome (for continuous variables the sum becomes an integral). The subscript \(x \sim p\) says which distribution the average is over; RL papers are full of expectations whose subscripts matter (over states visited by <em>which</em> policy?). The conditional probability of \(a\) given \(b\) is \(p(a \mid b) = p(a, b) / p(b)\), and <strong>Bayes' rule</strong> flips it: \(p(b \mid a) = p(a \mid b)\, p(b) / p(a)\).</p>
+<p><strong>Tiny example.</strong> A policy succeeds with probability 0.9 when the mug is upright and 0.3 when it is on its side; the mug is upright 70% of the time. Overall success: \(0.7 \cdot 0.9 + 0.3 \cdot 0.3 = 0.63 + 0.09 = 0.72\). Given a success, the probability the mug was upright is \(0.63 / 0.72 = 0.875\) (Bayes).</p>
+<p><strong>Where it shows up here.</strong> Every objective in the paper is an expectation (a sum over sampled data). "Keep only the successful rollouts" in inverse distillation is conditioning on success, which we analyze with Bayes' rule in Part 3.</p>
+
+<h3 id="primer-softmax">2. Categorical policies, softmax, log-likelihood and cross-entropy</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A jog-pendant with 14 buttons: move ±x, ±y, ±z, rotate ± about each axis, open, close. A categorical policy is a probability for each button. Training it from demos is like counting which button the expert pressed in each situation and making the policy's favorite button match.</p></div>
+<p>A network outputs one real number per action, the <strong>logits</strong> \(z_1, \dots, z_K\). The <strong>softmax</strong> turns them into probabilities:</p>
+$$ \pi_\theta(a_k \mid s) = \frac{\exp(z_k)}{\sum_{c=1}^{K} \exp(z_c)}, \qquad \sum_{k=1}^K \pi_\theta(a_k \mid s) = 1. $$
+<p>Here \(\theta\) are the network weights, \(s\) the input, \(K\) the number of actions, and the index \(c\) just runs over all actions in the denominator. Given expert pairs \((s_i, a_i)\), the <strong>log-likelihood</strong> is \(\sum_i \log \pi_\theta(a_i \mid s_i)\). Maximizing it is the same as minimizing the <strong>cross-entropy</strong> between the expert's one-hot label and the policy's distribution, \(-\sum_k \mathbb{1}[a_i = a_k] \log \pi_\theta(a_k \mid s_i) = -\log \pi_\theta(a_i \mid s_i)\). Its gradient with respect to the logits is beautifully simple: \(\partial(-\log \pi_\theta(a_i\mid s))/\partial z_k = \pi_\theta(a_k\mid s) - \mathbb{1}[k = i]\), "predicted minus target".</p>
+<p><strong>Tiny example.</strong> Three actions, logits \(z = (2, 1, 0)\). Exponentials: \(7.389, 2.718, 1.000\), sum \(11.107\). Softmax: \((0.665, 0.245, 0.090)\). If the expert chose action 1, the cross-entropy is \(-\log 0.665 = 0.408\) and the logit gradient is \((0.665 - 1, 0.245, 0.090) = (-0.335, 0.245, 0.090)\): push action 1 up, the others down.</p>
+<p><strong>Where it shows up here.</strong> Both RialTo policies output a categorical distribution over 14 end-effector actions (Appendix IX-A). The behavior-cloning terms in Eq. (1) and Eq. (2) are written as normalized probabilities \(\pi_\theta(a_i\mid s_i)/\sum_c \pi_\theta(a_c \mid s_i)\), which is exactly the softmax form above.</p>
+
+<h3 id="primer-mdp">3. Markov decision processes and returns</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A board game against physics. Each turn you see the board (state), make a move (action), physics updates the board, and occasionally you score a point (reward). The game ends after a fixed number of turns.</p></div>
+<p>A finite-horizon <strong>Markov decision process</strong> (MDP) is a tuple \((\mathcal{S}, \mathcal{A}, P, r, \rho_0, T)\): states \(s \in \mathcal{S}\), actions \(a \in \mathcal{A}\), transition probabilities \(P(s_{t+1} \mid s_t, a_t)\), reward \(r(s_t, a_t)\), initial-state distribution \(\rho_0\), and horizon \(T\). A <strong>policy</strong> \(\pi(a \mid s)\) picks actions. A rollout produces a trajectory \(\tau = (s_0, a_0, r_0, s_1, \dots)\), and the <strong>discounted return</strong> from step \(t\) is</p>
+$$ G_t = \sum_{k=0}^{T-t-1} \gamma^k r_{t+k}, \qquad 0 \lt \gamma \le 1. $$
+<p>The objective is the expected return \(J(\pi) = \mathbb{E}_{\tau \sim \pi}[G_0]\). Two helper functions: the <strong>value</strong> \(V^\pi(s) = \mathbb{E}[G_t \mid s_t = s]\) (how good is this state if I keep following \(\pi\)) and the <strong>Q-function</strong> \(Q^\pi(s, a) = \mathbb{E}[G_t \mid s_t = s, a_t = a]\). Their difference is the <strong>advantage</strong> \(A^\pi(s, a) = Q^\pi(s, a) - V^\pi(s)\): how much better action \(a\) is than the policy's average action in \(s\).</p>
+<p>A <strong>sparse reward</strong> is 1 when a success test passes and 0 otherwise. RialTo uses only sparse rewards, for example "drawer joint above 0.1 and gripper open".</p>
+<p><strong>Tiny example.</strong> \(\gamma = 0.99\), and the drawer opens on step 40 of an 80-step episode, reward 1 there and 0 elsewhere. Then \(G_0 = 0.99^{40} = 0.669\). Opening it on step 20 gives \(0.99^{20} = 0.818\). Discounting makes "succeed sooner" strictly better even with a 0/1 reward.</p>
+<p><strong>Where it shows up here.</strong> RL fine-tuning in the twin is an MDP whose state is the privileged simulator state, whose 14 actions are end-effector jogs, and whose reward is the task's success test (Appendix VIII).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="The agent-environment loop of an MDP with a robot policy and a simulated scene">
+    <rect class="f-green" x="40" y="80" width="170" height="70" rx="10"/>
+    <text x="125" y="111" text-anchor="middle">Policy</text>
+    <text x="125" y="133" text-anchor="middle" class="t-sm">π(a | s)</text>
+    <rect class="f-gray" x="490" y="80" width="170" height="70" rx="10"/>
+    <text x="575" y="111" text-anchor="middle">Environment</text>
+    <text x="575" y="133" text-anchor="middle" class="t-sm">P(s′ | s, a)</text>
+    <path class="ln" d="M210,100 C300,40 400,40 488,100" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="300" y="30" width="100" height="34" rx="6"/>
+    <text x="350" y="52" text-anchor="middle" class="t-sm">action aₜ</text>
+    <path class="ln" d="M490,135 C400,195 300,195 212,135" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="262" y="170" width="86" height="34" rx="6"/>
+    <text x="305" y="192" text-anchor="middle" class="t-sm">state sₜ₊₁</text>
+    <rect class="f-purple" x="356" y="170" width="92" height="34" rx="6"/>
+    <text x="402" y="192" text-anchor="middle" class="t-sm">reward rₜ</text>
+    <text x="350" y="120" text-anchor="middle" class="t-sm t-muted">repeat for T steps</text>
+  </svg>
+  <figcaption>The MDP loop. In RialTo's RL stage, the environment is the digital twin in Isaac Sim, the state is the privileged list of object and joint poses, and the reward is 1 only when the task's success test passes.</figcaption>
+</figure>
+
+<h3 id="primer-bc">4. Behavior cloning and compounding errors</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A student driver who only ever watched an expert drive down the center of the lane. The first time the student drifts half a meter right, they are in a situation the expert never showed them, so their next correction is a guess, which drifts them further, which makes the next guess worse. Small mistakes snowball.</p></div>
+<p><strong>Behavior cloning</strong> (BC) treats imitation as supervised learning: given demonstrations \(\mathcal{D} = \{(s_i, a_i)\}\) from an expert \(\pi^*\), maximize \(\sum_i \log \pi_\theta(a_i \mid s_i)\). The catch is <strong>distribution shift</strong>: the policy is trained on states the <em>expert</em> visits, \(d^{\pi^*}\), but tested on states <em>it</em> visits, \(d^{\pi_\theta}\). Once these differ, training error says little about test behavior.</p>
+<p>Let's derive how bad it can get (Ross and Bagnell, 2010), informally. Assume a per-step cost in \([0, 1]\) (say, 1 whenever the robot is in a "failed" state), horizon \(T\), and let \(\epsilon\) be the probability that the cloned policy picks a different action than the expert, measured on the expert's own state distribution.</p>
+<ol class="deriv">
+  <li>$$ \Pr(\text{first mistake at step } t) \le \epsilon $$<p class="why">As long as the learner has not deviated yet, it is in exactly the states the expert would be in, so its chance of erring at step \(t\) is the training-distribution error rate \(\epsilon\) (on average over steps).</p></li>
+  <li>$$ \text{extra cost} \mid \text{first mistake at } t \;\le\; T - t + 1 $$<p class="why">After the first mistake the learner is off the expert's distribution, where we know nothing about its behavior. In the worst case it pays the maximum cost 1 on every remaining step.</p></li>
+  <li>$$ J(\pi_\theta) - J(\pi^*) \le \sum_{t=1}^{T} \epsilon\, (T - t + 1) = \epsilon \frac{T(T+1)}{2} $$<p class="why">Sum the worst-case cost over all possible first-mistake times (a union bound). The arithmetic series \(T + (T-1) + \dots + 1\) equals \(T(T+1)/2\).</p></li>
+  <li>$$ J(\pi_\theta) - J(\pi^*) = O(T^2 \epsilon) $$<p class="why">The cost gap grows with the <em>square</em> of the horizon, even though the per-step error is only \(\epsilon\). A supervised learner with i.i.d. test data would pay \(O(T\epsilon)\).</p></li>
+</ol>
+<p><strong>Tiny example.</strong> RialTo's drawer task runs \(T = 80\) steps. With \(\epsilon = 0.005\) (one wrong button in 200), the bound is \(0.005 \cdot 80 \cdot 81 / 2 = 16.2\) cost-steps out of a possible 80. An i.i.d. learner would pay about \(0.005 \cdot 80 = 0.4\). The bound is a worst case, but it explains why 15 demos are not enough once the scene moves.</p>
+<p><strong>Where it shows up here.</strong> The imitation-learning baseline and RialTo's first policy \(\pi_{\text{real}}(a\mid o)\) are BC policies. The paper's Fig. 5 shows exactly this fragility: 25% average success under pose randomization, 5% under disturbances.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Expert trajectory with a narrow tube of demonstrated states and a cloned trajectory drifting away after a small error">
+    <path class="f-blue" style="opacity:0.55" d="M40,150 C160,140 260,95 380,95 C500,95 580,70 660,60 L660,100 C580,110 500,135 380,135 C260,135 160,180 40,190 Z"/>
+    <path class="s-blue" d="M40,170 C160,160 260,115 380,115 C500,115 580,90 660,80"/>
+    <text x="560" y="58" class="t-sm">demonstrated states</text>
+    <path class="s-pink" stroke-dasharray="6 4" d="M40,170 C120,165 170,150 210,140 C260,150 300,175 350,195 C410,215 470,228 560,232"/>
+    <circle class="d-pink" cx="210" cy="140" r="5"/>
+    <text x="150" y="122" class="t-sm">one small error</text>
+    <text x="440" y="200" class="t-sm">unseen states: errors snowball</text>
+    <circle class="d-green" cx="660" cy="80" r="6"/>
+    <text x="606" y="140" class="t-sm">goal</text>
+    <line class="ln-muted" x1="640" y1="132" x2="657" y2="90"/>
+    <text x="40" y="232" class="t-sm t-muted">blue: expert path · pink dashed: cloned policy</text>
+  </svg>
+  <figcaption>Why BC compounds: demonstrations cover a thin tube of states. One mistake leaves the tube, and the policy has no data for where it now is. The cost bound grows like T²ε.</figcaption>
+</figure>
+
+<h3 id="primer-dagger">5. DAgger: let the expert label the learner's mistakes</h3>
+<div class="analogy"><span class="label">Analogy</span><p>The student drives, and the instructor in the passenger seat says what they <em>would</em> do at every moment, especially in the weird spots the student wandered into. Next lesson, the student studies those corrections. Over a few lessons, the training data covers the states the student actually reaches.</p></div>
+<p><strong>DAgger</strong> (Dataset Aggregation, Ross, Gordon and Bagnell, 2011) fixes distribution shift by collecting data on the learner's own state distribution. With an expert \(\pi^*\) that can be queried at any state:</p>
+<ol>
+  <li>Train \(\hat\pi_1\) by BC on expert data \(\mathcal{D}\).</li>
+  <li>For \(n = 1, 2, \dots\): roll out (a mix of) \(\hat\pi_n\), record the visited states \(s\), label each with the expert's action \(\pi^*(s)\), add these pairs to \(\mathcal{D}\), retrain \(\hat\pi_{n+1}\) on all of \(\mathcal{D}\).</li>
+</ol>
+<p>Why it helps, informally. The <strong>performance difference lemma</strong> says the cost gap between two policies equals the learner's per-step "regret" against the expert, measured on the <em>learner's</em> states:</p>
+$$ J(\hat\pi) - J(\pi^*) = \sum_{t=1}^{T} \mathbb{E}_{s \sim d_t^{\hat\pi}}\Big[ Q^{*}_{t}(s, \hat\pi(s)) - V^{*}_{t}(s) \Big], $$
+<p>where \(Q^*_t, V^*_t\) are the expert's cost-to-go functions with \(T - t + 1\) steps left (cost, so lower is better). If one wrong action costs at most \(u\) extra in the long run, each term is at most \(u \cdot \Pr_{s \sim d_t^{\hat\pi}}(\hat\pi(s) \ne \pi^*(s))\). DAgger trains on exactly \(d^{\hat\pi}\), so that mismatch probability is the learner's training error \(\epsilon\), and the gap becomes \(O(u\,T\,\epsilon)\): linear in the horizon instead of quadratic.</p>
+<p><strong>Tiny example.</strong> Same drawer numbers: \(T = 80\), \(\epsilon = 0.005\), and say \(u = 2\) (a wrong jog costs at most two extra steps to undo). DAgger's bound: \(2 \cdot 80 \cdot 0.005 = 0.8\) cost-steps, versus 16.2 for BC.</p>
+<p><strong>Where it shows up here.</strong> RialTo's final distillation runs one DAgger round in simulation, where the "expert" is the RL-trained state-based teacher. The first term of Eq. (2) is literally a DAgger loss.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="DAgger loop: student acts, states recorded, teacher relabels, dataset aggregated, student retrained">
+    <rect class="f-green" x="30" y="80" width="140" height="60" rx="10"/>
+    <text x="100" y="106" text-anchor="middle">Student</text>
+    <text x="100" y="126" text-anchor="middle" class="t-sm">π̂ₙ acts</text>
+    <rect class="f-blue" x="210" y="80" width="140" height="60" rx="10"/>
+    <text x="280" y="106" text-anchor="middle">Visited</text>
+    <text x="280" y="126" text-anchor="middle" class="t-sm">states s</text>
+    <rect class="f-purple" x="390" y="80" width="140" height="60" rx="10"/>
+    <text x="460" y="106" text-anchor="middle">Expert</text>
+    <text x="460" y="126" text-anchor="middle" class="t-sm">labels π*(s)</text>
+    <rect class="f-yellow" x="560" y="80" width="120" height="60" rx="10"/>
+    <text x="620" y="106" text-anchor="middle">Aggregate</text>
+    <text x="620" y="126" text-anchor="middle" class="t-sm">𝒟 ← 𝒟 ∪ new</text>
+    <line class="ln" x1="170" y1="110" x2="207" y2="110" marker-end="url(#ah)"/>
+    <line class="ln" x1="350" y1="110" x2="387" y2="110" marker-end="url(#ah)"/>
+    <line class="ln" x1="530" y1="110" x2="557" y2="110" marker-end="url(#ah)"/>
+    <path class="ln" d="M620,140 C620,200 100,200 100,143" marker-end="url(#ah)"/>
+    <text x="360" y="192" text-anchor="middle" class="t-sm">retrain π̂ₙ₊₁ on all of 𝒟</text>
+    <text x="360" y="50" text-anchor="middle" class="t-sm t-muted">the student chooses where to go; the expert only says what it would do there</text>
+  </svg>
+  <figcaption>DAgger. The key detail: actions executed during collection come from the student (so the states match the student's distribution), but the stored labels come from the expert.</figcaption>
+</figure>
+
+<h3 id="primer-pg">6. Policy gradients</h3>
+<div class="analogy"><span class="label">Analogy</span><p>After each practice run, replay the tape. For every jog button you pressed, ask "did things go better or worse than usual after this?" Press the better-than-usual buttons more often next time, the worse ones less. That is all a policy gradient does.</p></div>
+<p>We want \(\nabla_\theta J(\theta)\) where \(J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[G_0]\). The trick is the <strong>log-derivative identity</strong> \(\nabla_\theta p_\theta(\tau) = p_\theta(\tau)\, \nabla_\theta \log p_\theta(\tau)\), which turns the gradient of an expectation into an expectation we can sample:</p>
+<ol class="deriv">
+  <li>$$ \nabla_\theta J = \nabla_\theta \sum_\tau p_\theta(\tau) G_0(\tau) = \sum_\tau p_\theta(\tau)\, \nabla_\theta \log p_\theta(\tau)\, G_0(\tau) $$<p class="why">Move the gradient inside the sum; only the trajectory probability depends on \(\theta\). Then apply the log-derivative identity.</p></li>
+  <li>$$ \log p_\theta(\tau) = \log \rho_0(s_0) + \sum_t \big[\log \pi_\theta(a_t \mid s_t) + \log P(s_{t+1} \mid s_t, a_t)\big] $$<p class="why">A trajectory's probability is the product of start, policy and dynamics terms; the log turns the product into a sum.</p></li>
+  <li>$$ \nabla_\theta \log p_\theta(\tau) = \sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) $$<p class="why">The start distribution and the physics do not depend on \(\theta\), so their gradients vanish. We never need a model of the dynamics.</p></li>
+  <li>$$ \nabla_\theta J = \mathbb{E}_{\tau \sim \pi_\theta}\Big[\sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t)\, A^{\pi_\theta}(s_t, a_t)\Big] $$<p class="why">Two standard variance reductions: an action cannot affect rewards that came before it (replace \(G_0\) by \(G_t\)), and subtracting the baseline \(V(s_t)\) does not change the expectation (because \(\mathbb{E}_{a}[\nabla \log \pi] = 0\)). \(G_t - V(s_t)\) estimates the advantage.</p></li>
+</ol>
+<p><strong>Tiny example.</strong> Two actions with softmax logits \((0, 0)\), so \(\pi = (0.5, 0.5)\). You took action 1 and its advantage was \(+2\). By the softmax gradient from concept 2, \(\nabla_z \log \pi(a_1) = (1 - 0.5, 0 - 0.5) = (0.5, -0.5)\). Times the advantage: \((1, -1)\). A step of size 0.1 moves the logits to \((0.1, -0.1)\) and \(\pi(a_1)\) to \(0.55\).</p>
+<p><strong>Where it shows up here.</strong> The first term of Eq. (1) is a PPO surrogate, whose gradient at the start of each update is exactly this policy gradient.</p>
+
+<h3 id="primer-ppo">7. PPO and the clipped objective</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A coach reviewing yesterday's practice tape can suggest changes, but if the suggestions drift too far from what the player actually did yesterday, the tape stops being evidence. PPO lets you learn several gradient steps from one batch of data, but stops pushing once the new policy has moved more than about 20% away from the old one on any action.</p></div>
+<p>Plain policy gradients take one step per batch of rollouts, which wastes simulation. To reuse a batch collected by \(\pi_{\theta_{\text{old}}}\) we use <strong>importance sampling</strong>: for any function \(f\),</p>
+$$ \mathbb{E}_{a \sim \pi_\theta}[f(a)] = \sum_a \pi_{\theta_{\text{old}}}(a) \frac{\pi_\theta(a)}{\pi_{\theta_{\text{old}}}(a)} f(a) = \mathbb{E}_{a \sim \pi_{\theta_{\text{old}}}}\big[r(\theta) f(a)\big], \quad r(\theta) = \frac{\pi_\theta(a \mid s)}{\pi_{\theta_{\text{old}}}(a \mid s)}. $$
+<p>This gives the <strong>surrogate</strong> \(L(\theta) = \mathbb{E}_t[r_t(\theta)\, \hat A_t]\), with \(\hat A_t\) the estimated advantage. At \(\theta = \theta_{\text{old}}\), \(\nabla_\theta r_t = r_t \nabla_\theta \log \pi_\theta = \nabla_\theta \log \pi_\theta\) (since \(r_t = 1\)), so the surrogate's gradient is the policy gradient. But the surrogate ignores that the states were visited by the old policy, so it is only trustworthy near \(r \approx 1\). Maximizing it freely lets \(r\) explode. <strong>PPO</strong> (Schulman et al., 2017) clips it:</p>
+$$ L^{\text{CLIP}}(\theta) = \mathbb{E}_t\Big[\min\big(r_t(\theta) \hat A_t,\; \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\, \hat A_t\big)\Big]. $$
+<p>Read it case by case. If \(\hat A_t \gt 0\) (a good action), the objective is \(\hat A_t \min(r_t, 1+\epsilon)\) once \(r_t \ge 1-\epsilon\): it rewards raising the action's probability, but only until the ratio reaches \(1+\epsilon\), after which it is flat and the gradient is zero. If \(\hat A_t \lt 0\), it equals \(\hat A_t \max(r_t, 1-\epsilon)\) once \(r_t \le 1+\epsilon\): lowering a bad action's probability helps until the ratio hits \(1-\epsilon\). In the "wrong" direction (a good action whose probability dropped, or a bad one that rose) the unclipped term wins the min and the gradient still flows, so mistakes are always correctable. The min makes the objective a pessimistic lower bound on the unclipped surrogate.</p>
+<p><strong>Tiny example.</strong> \(\epsilon = 0.2\). Good action, \(\hat A = 2\), ratio \(r = 1.5\): \(\min(1.5 \cdot 2, 1.2 \cdot 2) = 2.4\), flat in \(r\), no further push. Bad action, \(\hat A = -2\), \(r = 1.5\): \(\min(-3, -2.4) = -3\), gradient \(-2\) pushes \(r\) back down.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="PPO clipped objective as a function of the probability ratio, for positive and negative advantage">
+    <g transform="translate(40,20)">
+      <line class="ln" x1="20" y1="180" x2="290" y2="180" marker-end="url(#ah)"/>
+      <line class="ln" x1="40" y1="200" x2="40" y2="10" marker-end="url(#ah)"/>
+      <text x="285" y="200" class="t-sm">r</text>
+      <line class="ln-muted" x1="140" y1="20" x2="140" y2="185"/>
+      <line class="ln-muted" x1="190" y1="20" x2="190" y2="185"/>
+      <line class="ln-muted" x1="90" y1="20" x2="90" y2="185"/>
+      <text x="90" y="215" text-anchor="middle" class="t-sm">1−ε</text>
+      <text x="140" y="215" text-anchor="middle" class="t-sm">1</text>
+      <text x="190" y="215" text-anchor="middle" class="t-sm">1+ε</text>
+      <path class="s-purple" style="stroke-width:3.5" d="M40,180 L190,80 L280,80"/>
+      <path class="s-purple" stroke-dasharray="5 4" d="M190,80 L270,27"/>
+      <circle class="d-purple" cx="190" cy="80" r="4.5"/>
+      <text x="150" y="16" text-anchor="middle" class="t-lg">Â &gt; 0</text>
+      <text x="200" y="104" class="t-sm">flat: stop pushing up</text>
+      <text x="274" y="36" class="t-sm t-muted">unclipped</text>
+    </g>
+    <g transform="translate(370,20)">
+      <line class="ln" x1="20" y1="30" x2="290" y2="30" marker-end="url(#ah)"/>
+      <line class="ln" x1="40" y1="200" x2="40" y2="10" marker-end="url(#ah)"/>
+      <text x="285" y="22" class="t-sm">r</text>
+      <line class="ln-muted" x1="90" y1="25" x2="90" y2="200"/>
+      <line class="ln-muted" x1="140" y1="25" x2="140" y2="200"/>
+      <line class="ln-muted" x1="190" y1="25" x2="190" y2="200"/>
+      <text x="90" y="220" text-anchor="middle" class="t-sm">1−ε</text>
+      <text x="140" y="220" text-anchor="middle" class="t-sm">1</text>
+      <text x="190" y="220" text-anchor="middle" class="t-sm">1+ε</text>
+      <path class="s-pink" style="stroke-width:3.5" d="M40,90 L90,90 L280,185"/>
+      <path class="s-pink" stroke-dasharray="5 4" d="M90,90 L45,67"/>
+      <circle class="d-pink" cx="90" cy="90" r="4.5"/>
+      <text x="150" y="16" text-anchor="middle" class="t-lg">Â &lt; 0</text>
+      <text x="100" y="60" class="t-sm">flat: stop pushing down</text>
+    </g>
+  </svg>
+  <figcaption>The clipped surrogate (one term) versus the ratio r. With a positive advantage the objective stops rewarding increases past 1+ε; with a negative advantage it stops rewarding decreases past 1−ε. Dashed: the unclipped line the min throws away.</figcaption>
+</figure>
+<p>Full PPO also learns a <strong>value network</strong> \(V_\phi\) by regression, \((V_\phi(s_t) - V_t^{\text{targ}})^2\), which is minimized, and estimates advantages with <strong>generalized advantage estimation</strong> (GAE): \(\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)\) and \(\hat A_t = \sum_{l \ge 0} (\gamma\lambda)^l \delta_{t+l}\).</p>
+<p><strong>Where it shows up here.</strong> RialTo's RL stage is PPO (Stable-Baselines3) plus a behavior-cloning term; that is Eq. (1), derived in Part 3.</p>
+
+<h3 id="primer-priv">8. Privileged information and teacher-student distillation</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A rally driver learns a course with the co-driver reading exact pace notes (privileged information). Later a rookie learns to drive the same course by watching only the windshield, while sitting next to the expert and copying the expert's steering. The expert learned fast because it was told everything; the rookie learns to act from what it can actually see.</p></div>
+<p>In simulation we can read the exact <span class="w-green">privileged state</span> \(\class{m-green}{s}\): every object's 6-DoF pose, every joint angle. A real robot only has sensor <span class="w-blue">observations</span> \(\class{m-blue}{o}\), here a point cloud. RL is far easier from a compact \(\class{m-green}{s}\) than from thousands of 3D points. So we train a <strong>teacher</strong> \(\pi_{\text{teacher}}(a \mid \class{m-green}{s})\) with RL, then a <strong>student</strong> \(\pi_\theta(a \mid \class{m-blue}{o})\) by imitating the teacher in simulation, where we have both \(\class{m-green}{s}\) and \(\class{m-blue}{o}\) for every frame. Because the teacher can be queried at any simulated state, the student can be trained with DAgger rather than plain BC. This recipe is sometimes called asymmetric or privileged learning ("learning by cheating", Chen et al., 2020).</p>
+<p>The catch: if two states look identical in \(\class{m-blue}{o}\) but need different actions (an occluded handle), no student can match the teacher. Part 3 derives what the student converges to in that case.</p>
+<p><strong>Tiny example.</strong> RialTo's drawer state includes the drawer joint position, a scalar like 0.04 m. The student must infer it from where the drawer-front points sit in a 6000-point cloud. One number versus 18,000 coordinates.</p>
+<p><strong>Where it shows up here.</strong> Twice. RialTo's RL policy is a privileged teacher; its final point-cloud policy is the student. And "inverse distillation" runs the idea backwards, as we will see.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Teacher acting from privileged state and student acting from point cloud, both inside the simulator, with the student trained to match the teacher">
+    <rect class="f-gray" x="20" y="20" width="660" height="185" rx="12" style="opacity:0.6"/>
+    <text x="40" y="44" class="t-sm t-muted">inside the simulator: both s and o available</text>
+    <rect class="f-green" x="40" y="62" width="170" height="44" rx="8"/>
+    <text x="125" y="89" text-anchor="middle" class="t-sm">privileged state s</text>
+    <rect class="f-blue" x="40" y="140" width="170" height="44" rx="8"/>
+    <text x="125" y="167" text-anchor="middle" class="t-sm">point cloud o</text>
+    <rect class="f-purple" x="270" y="62" width="160" height="44" rx="8"/>
+    <text x="350" y="89" text-anchor="middle" class="t-sm">teacher π(a | s)</text>
+    <rect class="f-green" x="270" y="140" width="160" height="44" rx="8"/>
+    <text x="350" y="167" text-anchor="middle" class="t-sm">student π_θ(a | o)</text>
+    <line class="ln" x1="210" y1="84" x2="267" y2="84" marker-end="url(#ah)"/>
+    <line class="ln" x1="210" y1="162" x2="267" y2="162" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="490" y="62" width="170" height="44" rx="8"/>
+    <text x="575" y="89" text-anchor="middle" class="t-sm">label a* = teacher(s)</text>
+    <rect class="f-pink" x="490" y="140" width="170" height="44" rx="8"/>
+    <text x="575" y="167" text-anchor="middle" class="t-sm">predicted action</text>
+    <line class="ln" x1="430" y1="84" x2="487" y2="84" marker-end="url(#ah)"/>
+    <line class="ln" x1="430" y1="162" x2="487" y2="162" marker-end="url(#ah)"/>
+    <line class="ln" x1="575" y1="106" x2="575" y2="137" marker-end="url(#ah)" stroke-dasharray="5 3"/>
+    <text x="588" y="127" class="t-sm">cross-entropy</text>
+  </svg>
+  <figcaption>Teacher-student distillation. The teacher sees the simulator's ground truth; the student sees only what a depth camera would. Training minimizes the cross-entropy between the teacher's action and the student's distribution.</figcaption>
+</figure>
+
+<h3 id="primer-se3">9. Rigid transforms and quaternions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>"The mug is 40 cm in front of the camera" is useless to the arm until you know where the camera sits relative to the robot base. A rigid transform is the conversion between those two descriptions: rotate, then shift.</p></div>
+<p>A rigid transform maps a point \(\mathbf{p}\) to \(\mathbf{p}' = R\mathbf{p} + \mathbf{t}\), with a rotation matrix \(R\) (orthonormal, \(\det R = 1\)) and translation \(\mathbf{t}\). In 4x4 <strong>homogeneous</strong> form, \(T = \begin{bmatrix} R & \mathbf{t} \\ 0 & 1 \end{bmatrix}\) acts on \((\mathbf{p}, 1)\), and chaining frames is matrix multiplication: \(T_{\text{base} \leftarrow \text{obj}} = T_{\text{base} \leftarrow \text{cam}}\, T_{\text{cam} \leftarrow \text{obj}}\). A rotation by angle \(\theta\) about unit axis \(\mathbf{u}\) can be stored as a unit <strong>quaternion</strong> \(q = (\cos\tfrac{\theta}{2}, \mathbf{u}\sin\tfrac{\theta}{2})\), four numbers with \(\lVert q \rVert = 1\).</p>
+<p><strong>Tiny example.</strong> Rotate \((1, 0, 0)\) by 90° about \(z\), then shift by \((0.5, 0, 0)\): \(R\mathbf{p} = (0, 1, 0)\), so \(\mathbf{p}' = (0.5, 1, 0)\). The quaternion is \((\cos 45°, 0, 0, \sin 45°) = (0.707, 0, 0, 0.707)\). Check RialTo's camera quaternion for the tabletop tasks (Table V), \((0.78, 0.36, 0.21, 0.46)\): its squared norm is \(0.608 + 0.130 + 0.044 + 0.212 = 0.994 \approx 1\), as it should be.</p>
+<p><strong>Where it shows up here.</strong> Object poses in the privileged state, the delta end-effector actions (±0.03 m, ±0.2 rad), the calibrated camera pose that puts point clouds in the robot frame, and pose randomization (Table IV) are all rigid transforms.</p>
+
+<h3 id="primer-pcd">10. From a depth image to a point cloud</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Each depth pixel is a laser pointer shot from the camera through that pixel; the depth value tells you how far along the beam it hit something. Walk that far along each beam, drop a dot, and the dots form the scene's surface.</p></div>
+<p>A pinhole camera with focal lengths \(f_x, f_y\) (in pixels) and principal point \((c_x, c_y)\) maps a 3D point \((X, Y, Z)\) in the camera frame to pixel \(u = f_x X/Z + c_x\), \(v = f_y Y/Z + c_y\). A depth camera measures \(Z\) at each pixel, so we can invert the projection (<strong>back-projection</strong>):</p>
+$$ X = \frac{(u - c_x)\, Z}{f_x}, \qquad Y = \frac{(v - c_y)\, Z}{f_y}, \qquad \mathbf{p}_{\text{base}} = T_{\text{base} \leftarrow \text{cam}} \begin{bmatrix} X & Y & Z & 1\end{bmatrix}^{\top}. $$
+<p>A 640x480 depth image gives up to 307,200 points; pipelines then <strong>crop</strong> to a workspace box and <strong>subsample</strong> to a fixed count so a network gets a fixed-size input.</p>
+<p><strong>Tiny example.</strong> With illustrative intrinsics \(f_x = f_y = 600\), \(c = (320, 240)\) (typical for a 640x480 RealSense stream; the paper does not list intrinsics), the pixel \((470, 240)\) at depth \(Z = 0.8\) m back-projects to \(X = 150 \cdot 0.8 / 600 = 0.2\) m, \(Y = 0\): 20 cm right of the optical axis, 80 cm out.</p>
+<p><strong>Where it shows up here.</strong> All of RialTo's perception is point clouds from one calibrated RealSense camera (D455 or D435). In simulation the same camera pose renders a matching depth image. Point clouds are cropped (e.g. to \([-0.3, 0.9] \times [-0.6, 0.6] \times [0.02, 1]\) m for the tabletop tasks, Table V) and subsampled to 6000 points (Table VII).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Pinhole back-projection: a ray from the camera through a pixel, scaled by depth, gives a 3D point">
+    <rect class="f-gray" x="30" y="85" width="70" height="50" rx="6"/>
+    <text x="65" y="115" text-anchor="middle" class="t-sm">camera</text>
+    <line class="ln" x1="170" y1="40" x2="170" y2="180"/>
+    <text x="170" y="200" text-anchor="middle" class="t-sm t-muted">image plane (f from center)</text>
+    <circle class="d-blue" cx="170" cy="78" r="5"/>
+    <text x="180" y="72" class="t-sm">pixel (u, v)</text>
+    <line class="ln-muted" x1="100" y1="110" x2="640" y2="110"/>
+    <text x="620" y="128" class="t-sm t-muted">optical axis</text>
+    <line class="ln" x1="100" y1="110" x2="560" y2="30" marker-end="url(#ah)"/>
+    <circle class="d-pink" cx="470" cy="46" r="7"/>
+    <text x="482" y="60" class="t-sm">3D point at depth Z</text>
+    <line class="ln-muted" x1="470" y1="46" x2="470" y2="110"/>
+    <text x="300" y="150" class="t-sm">X = (u − c<tspan baseline-shift="sub" font-size="10">x</tspan>) · Z / f<tspan baseline-shift="sub" font-size="10">x</tspan></text>
+    <text x="300" y="174" class="t-sm">Y = (v − c<tspan baseline-shift="sub" font-size="10">y</tspan>) · Z / f<tspan baseline-shift="sub" font-size="10">y</tspan></text>
+  </svg>
+  <figcaption>Back-projection: depth tells you how far to walk along each pixel's ray. Repeat for every pixel, transform into the robot base frame with the calibrated camera pose, crop and subsample: that is the point cloud RialTo's student reads.</figcaption>
+</figure>
+
+<h3 id="primer-artic">11. Articulated objects, URDF and USD</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A cabinet is not one rigid lump: it is a body plus a door on a hinge plus a drawer on rails. To simulate it you list the parts and say how each one is allowed to move relative to its parent.</p></div>
+<p>An articulated object is a tree of rigid <strong>links</strong> connected by <strong>joints</strong>. A <strong>revolute</strong> joint rotates about an axis (a door, a toaster lid), a <strong>prismatic</strong> joint slides along an axis (a drawer), a <strong>fixed</strong> joint welds two links. Each joint has a scalar configuration \(q\) (angle in radians or distance in meters), limits, and possibly friction. The pose of a link follows from <strong>forward kinematics</strong>: for a drawer, \(\mathbf{p}_{\text{handle}}(q) = \mathbf{p}_{\text{handle}}(0) + q\,\mathbf{u}\), where \(\mathbf{u}\) is the slide axis; for a door with hinge at \(\mathbf{h}\), rotate the handle about \(\mathbf{h}\) by angle \(q\). <strong>URDF</strong> (ROS's XML format) and <strong>USD</strong> (Universal Scene Description, the format Isaac Sim loads) both store links (meshes, mass, friction) and joints (type, axis, limits).</p>
+<p><strong>Tiny example.</strong> RialTo's drawer success test is "drawer joint \(\gt 0.1\)" (Appendix VIII). With the slide axis \(\mathbf{u} = (-1, 0, 0)\) and handle at \((0.6, 0, 0.2)\) when closed, success means the handle has reached \(x \lt 0.5\): ten centimeters out.</p>
+<p><strong>Where it shows up here.</strong> RialTo's GUI turns a single scanned mesh into separate links with joints (drawer, cabinet, toaster) and exports a USD. The joints' values enter the privileged state and the success tests.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="A cabinet as a tree of links: body, drawer on a prismatic joint, door on a revolute joint">
+    <rect class="f-gray" x="40" y="40" width="200" height="160" rx="6"/>
+    <rect class="f-yellow" x="55" y="55" width="170" height="55" rx="4"/>
+    <rect class="f-blue" x="55" y="125" width="80" height="62" rx="4"/>
+    <line class="ln-thick" x1="115" y1="82" x2="165" y2="82"/>
+    <line class="s-pink" x1="140" y1="68" x2="140" y2="30" marker-end="url(#ah)"/>
+    <text x="150" y="34" class="t-sm">slide</text>
+    <circle class="d-pink" cx="135" cy="156" r="5"/>
+    <path class="s-pink" d="M135,135 A30,30 0 0 1 160,170" marker-end="url(#ah)"/>
+    <text x="170" y="160" class="t-sm">hinge</text>
+    <rect class="f-gray" x="400" y="25" width="150" height="40" rx="8"/>
+    <text x="475" y="50" text-anchor="middle" class="t-sm">link: body (fixed)</text>
+    <rect class="f-yellow" x="300" y="150" width="150" height="40" rx="8"/>
+    <text x="375" y="175" text-anchor="middle" class="t-sm">link: drawer</text>
+    <rect class="f-blue" x="500" y="150" width="150" height="40" rx="8"/>
+    <text x="575" y="175" text-anchor="middle" class="t-sm">link: door</text>
+    <line class="ln" x1="450" y1="65" x2="390" y2="147" marker-end="url(#ah)"/>
+    <line class="ln" x1="500" y1="65" x2="560" y2="147" marker-end="url(#ah)"/>
+    <text x="410" y="112" class="t-sm" text-anchor="end">prismatic, q in m</text>
+    <text x="540" y="112" class="t-sm">revolute, q in rad</text>
+  </svg>
+  <figcaption>An articulated object is a tree of links joined by typed joints. RialTo's GUI lets a non-expert cut a drawer or door out of a scanned mesh and attach it with the right joint; the export is a USD file for Isaac Sim.</figcaption>
+</figure>
+
+<h3 id="primer-recon">12. From phone video to a simulatable mesh</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Walk around a statue taking photos. Any spot on the statue appears in several photos from different angles; if you know where each photo was taken, you can triangulate that spot in 3D. Do it for millions of spots and you have the statue's surface.</p></div>
+<p>Three families of methods turn images into geometry. <strong>Photogrammetry</strong> first estimates camera poses and a sparse set of 3D points by matching features across images (structure from motion), then densifies with multi-view stereo, then fits a surface. Phone apps like Polycam also use the phone's LiDAR depth, which helps on flat, textureless surfaces such as counters. <strong>NeRF</strong> (neural radiance fields) learns a function that gives density \(\sigma\) and color \(\mathbf{c}\) at every 3D point and renders a pixel by integrating along its ray. With samples \(i = 1, \dots, N\) spaced \(\delta_i\) apart,</p>
+$$ \hat C = \sum_{i=1}^N T_i \big(1 - e^{-\sigma_i \delta_i}\big)\, \mathbf{c}_i, \qquad T_i = \exp\Big(-\sum_{j \lt i} \sigma_j \delta_j\Big), $$
+<p>where \(T_i\) is the probability the ray survives to sample \(i\). Training matches \(\hat C\) to the photos. <strong>Gaussian splatting</strong> represents the scene with millions of small 3D Gaussians that are rasterized instead of ray-marched (faster to render; RialTo does not use it, but it is a common alternative today). Physics engines need explicit surfaces, so the last step extracts a <strong>mesh</strong>, for example by sampling an oriented point cloud and running <strong>Poisson surface reconstruction</strong>, which finds a smooth inside/outside function \(\chi\) whose gradient matches the point normals (solving \(\Delta \chi = \nabla \cdot \mathbf{V}\)) and takes its level set. Finally, collision checking wants convex pieces, so meshes are split by <strong>convex decomposition</strong>.</p>
+<p><strong>Tiny example.</strong> A ray with two samples, \(\sigma_1\delta_1 = 0.5\) (red, \(\mathbf{c}_1 = (1,0,0)\)) then \(\sigma_2\delta_2 = 3\) (blue). Weights: \(w_1 = 1 - e^{-0.5} = 0.393\); \(T_2 = e^{-0.5} = 0.607\), \(w_2 = 0.607(1 - e^{-3}) = 0.577\). Pixel color \(\approx (0.39, 0, 0.58)\): mostly the dense blue surface behind a thin red haze.</p>
+<p><strong>Where it shows up here.</strong> RialTo uses Polycam for large scenes (kitchens), AR Code for single objects scanned all around (cabinet, mug, drawer), and NeRFStudio's "nerfacto" (about 10 minutes on one desktop GPU) plus Poisson reconstruction for thin structures like the dish rack's wires (Appendix XII). Collision meshes use convex decomposition with 32 hulls of at most 64 vertices, except the dish rack, which needs an SDF collision mesh at resolution 256 (Appendix VIII-A).</p>
+
+<h3 id="primer-dr">13. Domain randomization</h3>
+<div class="analogy"><span class="label">Analogy</span><p>If you practice catching with balls of slightly different weights, in different light, thrown from different spots, a real throw is just one more variation. Randomizing the simulator is practicing under every variation you can cheaply produce.</p></div>
+<p>Let \(\xi\) be simulator parameters (object poses, distractor objects, sensor noise, masses). <strong>Domain randomization</strong> trains on a distribution \(p(\xi)\) instead of a single setting:</p>
+$$ \max_\theta \; \mathbb{E}_{\xi \sim p(\xi)} \big[ J(\pi_\theta; \xi) \big]. $$
+<p>The hope is that the real world looks like one more sample from \(p(\xi)\). Wider ranges buy robustness and can cost peak performance.</p>
+<p><strong>Tiny example.</strong> RialTo randomizes yaw up to \(\pm 0.52\) rad for several objects (Table IV); \(0.52 \cdot 180/\pi = 29.8°\), so about ±30°.</p>
+<p><strong>Where it shows up here.</strong> RialTo randomizes initial robot, object and goal poses during RL, adds distractor objects and point-cloud noise (dropout, jitter) during distillation. Notably it does <em>not</em> randomize physics: every object gets mass 0.41 kg, friction 0.5, joint friction 0.1. The real demos, not randomization, are what keep the policy physically plausible.</p>
+
+<div class="recap"><span class="label">Recap of the toolkit</span><ul>
+  <li>BC is supervised learning on expert states; its error can grow like \(T^2\epsilon\). DAgger trains on the learner's own states and gets \(O(T\epsilon)\).</li>
+  <li>Policy gradients raise the log-probability of actions with positive advantage; PPO reuses data safely by clipping the probability ratio to \([1-\epsilon, 1+\epsilon]\).</li>
+  <li>A privileged teacher learns from the simulator's exact state; a student learns to imitate it from sensor data.</li>
+  <li>Depth pixels back-project to point clouds; rigid transforms put them in the robot frame; scanned meshes become articulated USD scenes; randomization widens what the policy has practiced.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+
+<p>Let's start with RialTo as a black box. What goes in, what comes out?</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>A flight school for one specific airport. Instead of training pilots on every airport in the world, you photograph the one airport they will fly into, build a simulator of it, have an instructor fly the approach a few times, and then let the trainee practice thousands of approaches in the simulator with random crosswinds and runway incursions. Before graduation, the trainee also reviews the instructor's real flights, so the simulator's small inaccuracies do not become habits. The analogy breaks in one place: RialTo's "trainee" in the simulator is not the final pilot. A privileged RL policy practices; a separate camera-based policy then learns from it.</p></div>
+
+<p><strong>Inputs</strong> (all from the real deployment scene):</p>
+<ul>
+  <li>A <strong>phone scan</strong> of the scene (a short video or photo sweep), turned into a mesh by an off-the-shelf app.</li>
+  <li>About <strong>15 real demonstrations</strong>, collected with a keyboard teleoperation interface in roughly 30 minutes (Sec. IV-A). Each step stores a <span class="w-blue">point cloud</span> \(\class{m-blue}{o}\) and a delta end-effector <span class="w-pink">action</span> \(\class{m-pink}{a}\).</li>
+  <li>A <strong>success test</strong> per task, a one-line rule on simulator state like "book within 0.12 m of the shelf site and gripper open" (Appendix VIII).</li>
+  <li>About <strong>15 minutes of active human time</strong> in a GUI to cut movable parts out of the mesh and add joints (Sec. VI).</li>
+</ul>
+
+<p><strong>Output</strong>: a closed-loop policy \(\pi_\theta(\class{m-pink}{a} \mid \class{m-blue}{o})\) that reads a 6000-point cloud from one calibrated depth camera plus a 9-number robot state, and picks one of 14 discrete end-effector jogs (move ±3 cm along x, y or z; rotate ±0.2 rad about x, y or z; open; close). It runs on a Franka Panda with its standard parallel-jaw gripper, under Cartesian end-effector position control.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 240" role="img" aria-label="RialTo as a black box: phone scan, 15 real demos and success tests go in; a point-cloud policy comes out">
+    <rect class="f-gray" x="20" y="30" width="170" height="40" rx="8"/>
+    <text x="105" y="55" text-anchor="middle" class="t-sm">phone scan of the scene</text>
+    <rect class="f-blue" x="20" y="90" width="170" height="40" rx="8"/>
+    <text x="105" y="115" text-anchor="middle" class="t-sm">~15 real demos (o, a)</text>
+    <rect class="f-purple" x="20" y="150" width="170" height="40" rx="8"/>
+    <text x="105" y="175" text-anchor="middle" class="t-sm">sparse success test</text>
+    <line class="ln" x1="190" y1="50" x2="262" y2="105" marker-end="url(#ah)"/>
+    <line class="ln" x1="190" y1="110" x2="262" y2="112" marker-end="url(#ah)"/>
+    <line class="ln" x1="190" y1="170" x2="262" y2="120" marker-end="url(#ah)"/>
+    <rect class="f-green" x="265" y="70" width="170" height="90" rx="12"/>
+    <text x="350" y="110" text-anchor="middle" class="t-lg">RialTo</text>
+    <text x="350" y="134" text-anchor="middle" class="t-sm">about 2 days of GPU</text>
+    <line class="ln" x1="435" y1="115" x2="487" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="490" y="80" width="190" height="70" rx="10"/>
+    <text x="585" y="108" text-anchor="middle" class="t-sm">policy π(a | o)</text>
+    <text x="585" y="130" text-anchor="middle" class="t-sm">6000 pts → 14 actions</text>
+    <text x="350" y="215" text-anchor="middle" class="t-sm t-muted">human time: ~15 min scene building + ~30 min demos</text>
+  </svg>
+  <figcaption>RialTo from the outside. Everything that enters is cheap to collect in the target scene. The heavy lifting (RL, distillation) happens on one GPU: 7 h + 20 h + 24 h on an RTX 2080 or 3090, about 2 days and 3 hours in total per task (Appendix XIV).</figcaption>
+</figure>
+
+<p>Why not just behavior-clone the 15 demos? Because BC never sees what happens after a disturbance (concept 4). Why not run RL on the real robot? Because sparse-reward RL needs huge numbers of trials, resets and safety supervision. Why not run RL in a generic simulator with procedurally generated drawers? The paper tests this directly: a policy trained on four Objaverse drawers reaches 10% success on the real target drawer, versus 90% when trained on the scanned twin of that drawer (Fig. 7). RialTo's bet is narrow but deep: <em>specialize to the one scene you will deploy in, and make that scene cheap to build</em>.</p>
+
+<h2 id="stages">Opening the Box: Four Stages</h2>
+
+<p>Inside the box there are four stages (Fig. 1 of the paper), each producing the ingredient the next one needs.</p>
+
+<ol>
+  <li><strong>Real-to-sim transfer of the scene.</strong> Scan, then use the GUI to separate objects and add joints. Output: an articulated USD scene \(S = \{\{G_i\}_{i=1}^M, K, P\}\) of meshes \(G_i\), kinematic relations \(K\) and physics parameters \(P\).</li>
+  <li><strong>Real-to-sim transfer of the policy ("inverse distillation").</strong> Train a point-cloud BC policy \(\pi_{\text{real}}(\class{m-pink}{a}\mid\class{m-blue}{o})\) on the real demos, run it inside the twin on simulated point clouds, and keep the successful rollouts. Because they happened in simulation, each step now also carries the <span class="w-green">privileged state</span> \(\class{m-green}{s}\). Output: \(\mathcal{D}_{\text{sim}}\), about 15 privileged demos.</li>
+  <li><strong>RL fine-tuning in simulation.</strong> Train a state-based policy \(\pi^*_{\text{sim}}(\class{m-pink}{a}\mid\class{m-green}{s})\) with PPO on the sparse success reward, plus a BC term on \(\mathcal{D}_{\text{sim}}\), while randomizing initial robot, object and goal poses. Output: a robust privileged teacher.</li>
+  <li><strong>Sim-to-real transfer by teacher-student distillation.</strong> Distill the teacher into a point-cloud student with BC and one round of DAgger in simulation, mixing in the 15 real demos ("co-training"). Output: the deployable policy.</li>
+</ol>
+
+<figure class="anim">
+  <video src="media/pipeline_flow.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The real-to-sim-to-real loop. Data flows from the real scene into the twin, through RL on privileged state, into a point-cloud student, and back to the robot. The same 15 real demos re-enter at distillation time.</figcaption>
+</figure>
+
+<p>Notice the shape: <em>real → sim → real</em>, with real data entering twice. The demos seed RL (via inverse distillation) and also anchor the final student (via co-training). The paper also tests a variant that skips stage 2 and collects the 15 starting demos directly in simulation; it works about equally well (Table III, Fig. 6), as long as the real demos are still used for co-training. In fact, the headline Fig. 5 results start RL from 15 sim demos and co-train with 15 real demos.</p>
+
+<p>The tasks are everyday manipulation in real rooms (Fig. 4 and Fig. 8): <strong>open a kitchen toaster</strong> (the paper sometimes calls it a microwave), <strong>put a book on a shelf</strong>, <strong>put a plate on a dish rack</strong>, <strong>put a mug on a shelf</strong>, <strong>open a drawer</strong>, <strong>open a cabinet</strong>, plus two less controlled scenes: <strong>put a cup in the trash</strong> and <strong>move a plate from the sink to the dish rack</strong>. That is eight tasks, three of which involve articulated objects. Each is evaluated at three levels: randomized object poses, added visual distractors, and physical disturbances during the rollout (closing the drawer again, moving the target, moving the robot base).</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Quantity</th><th>Value</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td>Real demos per task</td><td>15 (keyboard teleop, ~30 min)</td><td>Sec. III-A, IV-A</td></tr>
+    <tr><td>Observation</td><td>6000-point cloud (3000 from the arm mesh) + 9-d robot state</td><td>App. IX-A, Table VII</td></tr>
+    <tr><td>Camera</td><td>one RealSense D455 or D435, 640x480</td><td>App. X, Table V</td></tr>
+    <tr><td>Action</td><td>categorical over 14: ±0.03 m per axis, ±0.2 rad per axis, open, close</td><td>App. VIII</td></tr>
+    <tr><td>Episode length</td><td>80 (drawer) to 150 (plate, mug) steps</td><td>Table IV</td></tr>
+    <tr><td>Simulator</td><td>Isaac Sim, code inspired by Orbit</td><td>App. VIII-A</td></tr>
+    <tr><td>Compute per task</td><td>7 h + 20 h + 24 h ≈ 2 days 3 h on one RTX 2080/3090</td><td>App. XIV</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="check-1">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why does RialTo build a twin of one specific scene instead of training on many random scenes?</dt>
+  <dd>Because generalizing across many scenes is a much harder learning problem that needs far more assets and compute. For a known deployment scene, specializing wins: 90% versus 10% on the real target drawer in the paper's Objaverse comparison (Fig. 7).</dd>
+  <dt>Where does real-world data enter the pipeline?</dt>
+  <dd>Twice: the 15 real demos train \(\pi_{\text{real}}\), which is replayed in sim to create privileged demos (stage 2), and the same demos are mixed into the final distillation as co-training data (stage 4).</dd>
+  <dt>What does the final policy actually output?</dt>
+  <dd>A probability over 14 discrete end-effector jogs; the robot executes one jog per control step under Cartesian position control.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="twin">Bringing the Kitchen Into the Computer</h2>
+
+<p>The first stage has to produce a scene that is geometrically, visually and kinematically faithful, fast, and without simulation expertise. RialTo splits it into two jobs.</p>
+
+<p><strong>Geometry from images.</strong> The pipeline is agnostic to the reconstruction method: any tool that turns multi-view images into a textured mesh will do (Sec. III-B). Appendix XII gives practical advice from the authors' experience: Polycam (which leans on the iPhone's LiDAR) for big scenes with flat surfaces, AR Code for single objects you can walk around, and NeRFStudio plus Poisson reconstruction for thin parts like a dish rack's wires, which the phone apps miss. The raw output is one globally unified mesh \(G\): the shelf, the wall and the book are a single surface. You cannot pick up the book.</p>
+
+<p><strong>Structure from a human.</strong> RialTo's web GUI lets a person upload meshes, drag and reorient them, <strong>cut</strong> a mesh into pieces, and <strong>add joints</strong> between pieces (Fig. 2). The result is \(\{G_i\}_{i=1}^M\) (separate bodies), \(K\) (which body hangs on which, with which joint type and axis), and \(P\) (physics parameters), exported as a USD that Isaac Sim loads directly. The authors deliberately take this simple human-centric route instead of automatic segmentation and articulation inference (such as Ditto), and note that automatic tools are compatible with the pipeline and could reduce the human effort further.</p>
+
+<p><strong>Physics, deliberately simple.</strong> RialTo does not identify masses or frictions. It sets one default for everything: static and dynamic friction 0.5, joint friction 0.1, mass 0.41 kg, and fixes objects that should not move (shelves, kitchen walls) with fixed joints (Appendix VIII-A). The paper is explicit that the sim-to-real dynamics gap is compensated not by system identification but by keeping the learned policy close to real demonstrations (Sec. III-B). This works because the tasks are fairly quasi-static: jogging 3 cm at a time, slow enough that exact physics rarely decides the outcome.</p>
+
+<div class="note"><span class="label">How long does a scene take?</span><p>In a user study with six people (five had never used a simulator), building a scene that required scanning a large scene, cutting out one object, scanning and adding a second object, and adding one joint took on average <strong>14 minutes 40 seconds of active time</strong> and 25 minutes 12 seconds total including the apps' processing (Sec. VI, Fig. 9). The expert user needed 10:54 of active time; the slowest needed 19:46. Part 3 turns the per-step averages into a small cost model.</p></div>
+
+<h2 id="demos">Fifteen Demos and a Point-Cloud Network</h2>
+
+<p>Next, a human collects about 15 demonstrations in the real scene with a keyboard interface: \(\mathcal{D}_{\text{real}} = \{(\class{m-blue}{o}^i_1, \class{m-pink}{a}^i_1), \dots, (\class{m-blue}{o}^i_H, \class{m-pink}{a}^i_H)\}_{i=1}^N\), with \(N\) trajectories of length \(H\), observations \(\class{m-blue}{o}\) as 3D point clouds and actions \(\class{m-pink}{a}\) as delta end-effector poses (Sec. III-C1). A keyboard maps naturally onto the 14 discrete jogs.</p>
+
+<p>Both point-cloud policies in RialTo (the BC policy \(\pi_{\text{real}}\) used for inverse distillation and the final student) share one architecture (Appendix IX-A2). Let's trace the shapes for a batch of \(B\) observations.</p>
+
+<ol>
+  <li><strong>Point cloud in</strong>: \((B, 6000, 3)\). Real clouds are cropped to the workspace and completed with 3000 points sampled from the arm's mesh at its current joint angles (so the arm is always fully visible, real and sim alike); the rest come from the camera. Coordinates are shifted and scaled (Table VII) before voxelization into a \(32 \times 32 \times 32\) grid.</li>
+  <li><strong>Encoder</strong>: the volumetric encoder from Convolutional Occupancy Networks: a local PointNet that writes per-point features into the voxel grid, then a 3D U-Net that outputs a dense grid of features.</li>
+  <li><strong>Pooling</strong>: max-pool and average-pool over the grid, concatenate the two vectors: a 128-d embedding \((B, 128)\).</li>
+  <li><strong>Robot state</strong>: concatenate the 9-d robot state (end-effector pose and gripper state): \((B, 137)\).</li>
+  <li><strong>MLP head</strong>: two hidden layers of 256, then 14 logits and a softmax: \((B, 14)\).</li>
+</ol>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 210" role="img" aria-label="Point cloud policy architecture with tensor shapes">
+    <rect class="f-blue" x="10" y="60" width="110" height="64" rx="8"/>
+    <text x="65" y="88" text-anchor="middle" class="t-sm">point cloud</text>
+    <text x="65" y="108" text-anchor="middle" class="t-sm t-mono">(B,6000,3)</text>
+    <line class="ln" x1="120" y1="92" x2="143" y2="92" marker-end="url(#ah)"/>
+    <rect class="f-green" x="146" y="52" width="130" height="80" rx="8"/>
+    <text x="211" y="78" text-anchor="middle" class="t-sm">PointNet →</text>
+    <text x="211" y="96" text-anchor="middle" class="t-sm">3D U-Net</text>
+    <text x="211" y="116" text-anchor="middle" class="t-sm t-mono">32³ voxels</text>
+    <line class="ln" x1="276" y1="92" x2="299" y2="92" marker-end="url(#ah)"/>
+    <rect class="f-green" x="302" y="60" width="100" height="64" rx="8"/>
+    <text x="352" y="86" text-anchor="middle" class="t-sm">max + avg</text>
+    <text x="352" y="106" text-anchor="middle" class="t-sm">pool</text>
+    <line class="ln" x1="402" y1="92" x2="425" y2="92" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="428" y="60" width="80" height="64" rx="8"/>
+    <text x="468" y="86" text-anchor="middle" class="t-sm">concat</text>
+    <text x="468" y="106" text-anchor="middle" class="t-sm t-mono">128+9</text>
+    <rect class="f-blue" x="428" y="150" width="80" height="40" rx="8"/>
+    <text x="468" y="175" text-anchor="middle" class="t-sm">robot (9)</text>
+    <line class="ln" x1="468" y1="150" x2="468" y2="127" marker-end="url(#ah)"/>
+    <line class="ln" x1="508" y1="92" x2="531" y2="92" marker-end="url(#ah)"/>
+    <rect class="f-green" x="534" y="60" width="80" height="64" rx="8"/>
+    <text x="574" y="86" text-anchor="middle" class="t-sm">MLP</text>
+    <text x="574" y="106" text-anchor="middle" class="t-sm t-mono">256,256</text>
+    <line class="ln" x1="614" y1="92" x2="637" y2="92" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="640" y="60" width="72" height="64" rx="8"/>
+    <text x="676" y="86" text-anchor="middle" class="t-sm">softmax</text>
+    <text x="676" y="106" text-anchor="middle" class="t-sm t-mono">(B,14)</text>
+    <text x="211" y="30" text-anchor="middle" class="t-sm t-muted">encoder → 128-d embedding</text>
+  </svg>
+  </div>
+  <figcaption>The point-cloud policy (Appendix IX-A2). A voxel-grid encoder turns 6000 points into a 128-d vector; the robot's 9-d state joins it; an MLP of 256-256 outputs probabilities over the 14 jog actions.</figcaption>
+</figure>
+
+<p><strong>Augmentation.</strong> Real and simulated clouds differ in noise and holes, so training randomizes: drop a random 10-30% of points, jitter 30% of points with Gaussian noise of standard deviation 0.01, and translate the cloud (Table VII, Appendix IX-D). The BC baseline uses exactly the same preprocessing, so comparisons are fair.</p>
+
+<h2 id="inverse">Inverse Distillation: Real Demos Reborn in Sim</h2>
+
+<p>Here is the puzzle. RL in simulation is far more efficient from the compact <span class="w-green">privileged state</span> \(\class{m-green}{s}\) than from point clouds (we will see the numbers: 96% after 12 hours versus 1% after 35 hours on the drawer). RL from scratch with a sparse reward barely works (we will see that too). So we want privileged-state demos to bootstrap RL. But the real demos have no \(\class{m-green}{s}\): nobody measured the book's exact 6-DoF pose at every frame.</p>
+
+<p>The fix is neat. Train \(\pi_{\text{real}}(\class{m-pink}{a}\mid\class{m-blue}{o})\) on the real demos with BC. Then <em>run it inside the twin</em>, feeding it simulated point clouds rendered from the same camera pose. In simulation, every rendered \(\class{m-blue}{o}\) comes paired with the exact \(\class{m-green}{s}\) that produced it. Keep only the rollouts that pass the task's success test. What remains is</p>
+$$ \mathcal{D}_{\text{sim}} = \big\{(\class{m-blue}{o}^i_1, \class{m-pink}{a}^i_1, \class{m-green}{s}^i_1), \dots, (\class{m-blue}{o}^i_H, \class{m-pink}{a}^i_H, \class{m-green}{s}^i_H)\big\}_{i=1}^{M}, $$
+<p>a set of \(M\) successful trajectories with privileged state attached (Sec. III-C1). In the paper's implementation \(M = 15\) (Fig. 3 caption, Appendix XI-C).</p>
+
+<p>Why "inverse"? Ordinary teacher-student distillation goes from a privileged teacher to a perceptual student. Here information flows the other way: a perceptual policy, trained on real data, generates the data from which a privileged policy will learn. The real world's knowledge is laundered into the simulator's coordinates.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Inverse distillation: train a point-cloud BC policy on real demos, roll it out in simulation, keep successes with privileged state">
+    <rect class="f-gray" x="20" y="40" width="150" height="56" rx="8"/>
+    <text x="95" y="64" text-anchor="middle" class="t-sm">real demos</text>
+    <text x="95" y="84" text-anchor="middle" class="t-sm">(o, a) × 15</text>
+    <line class="ln" x1="170" y1="68" x2="207" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-green" x="210" y="40" width="150" height="56" rx="8"/>
+    <text x="285" y="64" text-anchor="middle" class="t-sm">BC: π_real(a | o)</text>
+    <text x="285" y="84" text-anchor="middle" class="t-sm t-muted">point-cloud policy</text>
+    <line class="ln" x1="360" y1="68" x2="397" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="400" y="40" width="160" height="56" rx="8"/>
+    <text x="480" y="64" text-anchor="middle" class="t-sm">roll out in the twin</text>
+    <text x="480" y="84" text-anchor="middle" class="t-sm t-muted">sim point clouds</text>
+    <line class="ln" x1="480" y1="96" x2="480" y2="137" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="400" y="140" width="160" height="50" rx="8"/>
+    <text x="480" y="170" text-anchor="middle" class="t-sm">success test passes?</text>
+    <line class="ln" x1="400" y1="165" x2="343" y2="165" marker-end="url(#ah)"/>
+    <text x="372" y="156" text-anchor="middle" class="t-sm">yes</text>
+    <rect class="f-yellow" x="140" y="140" width="200" height="50" rx="8"/>
+    <text x="240" y="162" text-anchor="middle" class="t-sm">𝒟_sim: (o, a, s) per step</text>
+    <text x="240" y="180" text-anchor="middle" class="t-sm t-muted">privileged state attached</text>
+    <line class="ln" x1="560" y1="165" x2="617" y2="165" marker-end="url(#ah)"/>
+    <text x="588" y="156" text-anchor="middle" class="t-sm">no</text>
+    <text x="650" y="170" text-anchor="middle" class="t-sm t-muted">discard</text>
+    <text x="350" y="228" text-anchor="middle" class="t-sm t-muted">repeat until 15 successes; then RL starts from these</text>
+  </svg>
+  <figcaption>Inverse distillation (paper Fig. 3, stages 1-2). The real-data policy acts in simulation; the simulator records the exact object and joint states behind every rendered point cloud; a success filter keeps only good trajectories.</figcaption>
+</figure>
+
+<p>This step can fail. If \(\pi_{\text{real}}\) never succeeds in simulation, there is nothing to keep. Appendix XI-C shows exactly that cliff: on the book task, with 0, 5 or 10 real demos the BC policy does not transfer to the twin, no sim demos are collected, and the subsequent RL scores 0%; with 15 demos it reaches 90%. The easier drawer task crosses the cliff earlier (89% with 5 demos). Part 3 explains the cliff as rejection sampling with a near-zero acceptance rate.</p>
+
+<h2 id="finetune">Robustness by Practice: PPO With a Demo Anchor</h2>
+
+<p>Now we have a twin and about 15 privileged demos. Stage 3 trains a state-based policy \(\pi^*_{\text{sim}}(\class{m-pink}{a}\mid\class{m-green}{s})\) with RL. The state is a concatenation of all object poses in the scene, the joint states of articulated objects, and the robot's state (Appendix VIII). The policy is an MLP with two layers of 256 that outputs 14 logits; the value network shares its first layer (Appendix IX-A1). The reward is the sparse success test, e.g. for the mug: \(\lVert \text{mug site} - \text{shelf site}\rVert_2 \lt 0.12\), mug z-axis · shelf z-axis \(\gt 0.95\), and gripper open.</p>
+
+<p>Two problems remain, and one extra loss term solves both (Sec. III-C2):</p>
+<ul>
+  <li><strong>Exploration.</strong> With a 0/1 reward and 14 jog buttons, random exploration almost never reaches a goal 100 steps away. Demos show the way.</li>
+  <li><strong>Transferability.</strong> RL is a ruthless optimizer of whatever the simulator rewards, including its bugs. Without demos, PPO learned to open the toaster by pushing on its bottom, exploiting a slightly misplaced joint in the scan (Sec. V-B, Fig. 15). A BC term keeps behavior close to what a human did in the real world.</li>
+</ul>
+
+<p>So the objective is PPO plus a behavior-cloning term on \(\mathcal{D}_{\text{sim}}\), weighted 0.1 (Table VI). We write it out and derive it in Part 3 as Eq. (1). During training, the initial poses of the robot, the manipulated objects and the goals are randomized over task-specific ranges (Table IV): for example, the drawer's position over a box of about 42 × 34 × 5 cm and yaw over ±0.5 rad; the book's and the shelf's poses separately, with yaw up to ±0.52 rad. The result is a privileged policy that succeeds from a wide spread of start configurations, not just the 15 the human showed.</p>
+
+<figure class="anim">
+  <video src="media/robustify_r_l.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>An illustration of what stage 3 buys (made for this post, not paper data). Each dot is a randomized start pose seen from above; green means a rollout from there succeeds. BC from 15 demos only covers the neighborhood of the demos. PPO with a BC anchor, trained on randomized starts, widens the green region and learns recoveries.</figcaption>
+</figure>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Task</th><th class="num">Episode length</th><th>Success test (all also need gripper open)</th></tr></thead>
+  <tbody>
+    <tr><td>Kitchen toaster</td><td class="num">130</td><td>toaster joint &gt; 0.65</td></tr>
+    <tr><td>Open drawer</td><td class="num">80</td><td>drawer joint &gt; 0.1</td></tr>
+    <tr><td>Open cabinet</td><td class="num">90</td><td>cabinet joint &gt; 0.1</td></tr>
+    <tr><td>Plate on rack</td><td class="num">150</td><td>‖plate − rack‖ &lt; 0.2 and rack y · plate z &gt; 0.9</td></tr>
+    <tr><td>Book on shelf</td><td class="num">130</td><td>‖book − shelf‖ &lt; 0.12</td></tr>
+    <tr><td>Mug on shelf</td><td class="num">150</td><td>‖mug − shelf‖ &lt; 0.12 and mug z · shelf z &gt; 0.95</td></tr>
+    <tr><td>Cup in trash</td><td class="num">90</td><td>‖cup − trash‖ &lt; 0.07</td></tr>
+    <tr><td>Plate on rack (kitchen)</td><td class="num">110</td><td>same as plate on rack</td></tr>
+  </tbody>
+</table></div>
+<p>The success tests and episode lengths for all eight tasks (Appendix VIII, Table IV). Distances are between named "sites" on the meshes, in meters. These one-liners are the only reward engineering RialTo needs.</p>
+
+<h2 id="distill">The Teacher Becomes a Coach: Distilling to Point Clouds</h2>
+
+<p>The robust teacher \(\pi^*_{\text{sim}}(\class{m-pink}{a}\mid\class{m-green}{s})\) is useless on the real robot, which has no access to \(\class{m-green}{s}\). Stage 4 distills it into a student \(\pi_\theta(\class{m-pink}{a}\mid\class{m-blue}{o})\) with the point-cloud architecture above (Sec. III-D, Appendix IX-B). It happens in two steps, and the data mixture is where the craft lies.</p>
+
+<p><strong>Step 1: BC on a curriculum of teacher rollouts.</strong> The authors stress that the dataset must form an "implicit curriculum" for the student to learn at all. They mix four splits and sample each with probability 1/4:</p>
+<ul>
+  <li>15,000 teacher trajectories with <em>full</em> point clouds sampled directly from the meshes, so every face of every object is visible (an easy, occlusion-free view, following Chen et al.'s Visual Dexterity);</li>
+  <li>5,000 trajectories rendered from a simulated camera at roughly the real camera's pose (realistic occlusions);</li>
+  <li>trajectories from that same camera with distractor objects added (2,000 in the text, 1,000 in Table VIII; the paper is inconsistent);</li>
+  <li>the 15 real-world demonstrations.</li>
+</ul>
+
+<p><strong>Step 2: one round of DAgger.</strong> Roll out the student \(\pi_\theta(\class{m-pink}{a}\mid\class{m-blue}{o})\) in simulation, relabel every visited state with the teacher's action \(\pi^*_{\text{sim}}(\class{m-green}{s})\), and train on a mix of three splits sampled with probability 1/3 each: the DAgger data, the simulated distractor trajectories, and the 15 real trajectories. The objective is Eq. (2), derived in Part 3. Training uses AdamW at learning rate 0.0003 with batch size 32-64 (Table VIII).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 260" role="img" aria-label="Distillation data mixtures: step one samples four splits with probability one quarter each, step two samples three splits with probability one third each">
+    <text x="20" y="28" class="t-lg">Step 1: BC</text>
+    <rect class="f-yellow" x="20" y="44" width="150" height="54" rx="8"/>
+    <text x="95" y="66" text-anchor="middle" class="t-sm">full point clouds</text>
+    <text x="95" y="86" text-anchor="middle" class="t-sm t-mono">15,000 traj</text>
+    <rect class="f-blue" x="190" y="44" width="150" height="54" rx="8"/>
+    <text x="265" y="66" text-anchor="middle" class="t-sm">camera view</text>
+    <text x="265" y="86" text-anchor="middle" class="t-sm t-mono">5,000 traj</text>
+    <rect class="f-orange" x="360" y="44" width="150" height="54" rx="8"/>
+    <text x="435" y="66" text-anchor="middle" class="t-sm">camera + distractors</text>
+    <text x="435" y="86" text-anchor="middle" class="t-sm t-mono">1,000-2,000 traj</text>
+    <rect class="f-pink" x="530" y="44" width="150" height="54" rx="8"/>
+    <text x="605" y="66" text-anchor="middle" class="t-sm">real demos</text>
+    <text x="605" y="86" text-anchor="middle" class="t-sm t-mono">15 traj</text>
+    <text x="350" y="122" text-anchor="middle" class="t-sm">each split sampled with probability 1/4</text>
+    <text x="20" y="160" class="t-lg">Step 2: one DAgger round</text>
+    <rect class="f-purple" x="100" y="176" width="150" height="54" rx="8"/>
+    <text x="175" y="198" text-anchor="middle" class="t-sm">student rollouts,</text>
+    <text x="175" y="218" text-anchor="middle" class="t-sm">teacher labels</text>
+    <rect class="f-orange" x="275" y="176" width="150" height="54" rx="8"/>
+    <text x="350" y="198" text-anchor="middle" class="t-sm">camera + distractors</text>
+    <text x="350" y="218" text-anchor="middle" class="t-sm t-muted">(teacher rollouts)</text>
+    <rect class="f-pink" x="450" y="176" width="150" height="54" rx="8"/>
+    <text x="525" y="198" text-anchor="middle" class="t-sm">real demos</text>
+    <text x="525" y="218" text-anchor="middle" class="t-sm t-mono">15 traj</text>
+    <text x="350" y="252" text-anchor="middle" class="t-sm">each split sampled with probability 1/3</text>
+  </svg>
+  </div>
+  <figcaption>The two distillation mixtures (Appendix IX-B). Sampling splits equally means the 15 real trajectories get the same share of every batch as 15,000 simulated ones, so each real sample is weighted about a thousand times more heavily (Part 3 makes this precise).</figcaption>
+</figure>
+
+<figure class="anim">
+  <video src="media/dagger_loop.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>DAgger in the distillation stage. The point-cloud student executes its own actions, so it visits the states its mistakes lead to; the privileged teacher labels each of those states with the action it would take; the labels join the aggregated dataset along with the 15 real demos. The paper runs a single DAgger round; three rounds are drawn here to show the student's path converging.</figcaption>
+</figure>
+
+<p>Why mix in real data at all? Because the student will see real point clouds at test time, with sensor noise and reflections the renderer does not reproduce, and real physics. Fig. 6 shows co-training with real demos beats co-training with sim demos on the harder tasks: under disturbances, book on shelf reaches 60-70% with real co-training versus 30% with sim co-training, and plate on rack 50-60% versus 30%. The authors also observe a behavioral difference: the student without real co-training tends to bring the hand very close to the plate or book and sometimes knocks it over; with real co-training it leaves more room before grasping, like the human did.</p>
+
+<h2 id="deploy">Back to Reality</h2>
+
+<p>Deployment is the simplest part. At each control step the real RealSense camera produces a depth image; it is back-projected, transformed into the robot base frame with the calibrated camera pose, cropped, completed with 3000 points sampled from the arm mesh at the measured joint angles, subsampled to 6000 points, and normalized. The student outputs 14 probabilities; the chosen jog is sent to the Franka through Polymetis as a Cartesian end-effector target. There is no state estimator, no object pose tracker, no planner: the policy reacts to whatever the camera sees, which is why it can recover when someone closes the drawer again mid-task, pushes the mug back down, or knocks the book's pose after it has been picked (Fig. 10).</p>
+
+<p>How large is the remaining sim-to-real gap? Table XIII compares the final student in simulation and in reality: toaster 90% vs 90%, book 84% vs 90%, plate 80% vs 90%, mug 72% vs 100%, drawer 95% vs 90%, cabinet 92% vs 85%. Real performance is often <em>higher</em>, because the authors make simulation deliberately harder than reality (wider randomization, distractors) so that whatever survives sim also survives the real scene.</p>
+
+<h3 id="check-2">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why can't RialTo just run RL directly from the real demos' point clouds?</dt>
+  <dd>It could in principle, but RL from point clouds with a sparse reward is prohibitively slow: on the drawer, 1% success after 35 hours versus 96% after 12 hours from privileged state (Appendix Fig. 14). Rendering point clouds is about 10x slower and the batch size 100x smaller on the same GPU.</dd>
+  <dt>What does inverse distillation produce, and what could make it fail?</dt>
+  <dd>About 15 successful simulated trajectories with privileged state attached. It fails if the real-trained BC policy never succeeds in the twin; then no demos are collected and RL starts from scratch (the book task with fewer than 15 real demos, Table X).</dd>
+  <dt>Why is the BC term in the RL objective there, besides helping exploration?</dt>
+  <dd>It keeps the policy close to human-like, physically plausible behavior, which protects against exploiting simulator errors (like pushing a toaster open from below through a misplaced joint).</dd>
+  <dt>In distillation step 2, which policy chooses the actions that are executed, and which provides the labels?</dt>
+  <dd>The student executes (so the visited states follow its own distribution); the privileged teacher provides the labels at those states. That is DAgger.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math-notation">The Math, Fully Derived: Notation</h2>
+
+<p>The paper has three equations: the RL objective (Eq. 1), the distillation objective (Eq. 2) and a time model for building scenes (Eq. 3, Appendix XIII-A). We derive each, plus the results they rely on. First, a notation table, because two symbols do double duty.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(\class{m-green}{s}\)</td><td>privileged simulator state: object poses, joint states, robot state</td></tr>
+    <tr><td>\(\class{m-blue}{o}\)</td><td>observation: point cloud (6000 points) plus robot state</td></tr>
+    <tr><td>\(\class{m-pink}{a}\), \(a_c\)</td><td>action (one of 14 jogs); \(a_c\) indexes all actions in a softmax denominator</td></tr>
+    <tr><td>\(\pi_\theta\), \(\pi_{\theta_{\text{old}}}\)</td><td>policy being trained; the policy that collected the current PPO batch</td></tr>
+    <tr><td>\(\pi_{\text{real}}(a\mid o)\)</td><td>BC policy trained on real demos (used for inverse distillation)</td></tr>
+    <tr><td>\(\pi^*_{\text{sim}}(a\mid s) = \pi_{\text{teacher}}\)</td><td>RL-fine-tuned privileged policy</td></tr>
+    <tr><td>\(\mathcal{D}_{\text{real}}, \mathcal{D}_{\text{sim}}\)</td><td>15 real demos \((o, a)\); ~15 inverse-distilled sim demos \((o, a, s)\)</td></tr>
+    <tr><td>\(\tau_{\pi}\)</td><td>trajectories (rollouts) collected by policy \(\pi\)</td></tr>
+    <tr><td>\(\class{m-purple}{\hat A_t}\), \(V_\phi\), \(V^{\text{targ}}_t\)</td><td>advantage estimate, value network, value regression target</td></tr>
+    <tr><td>\(\class{m-orange}{\epsilon}\)</td><td>PPO clip range (not the imitation error rate of Part 0)</td></tr>
+    <tr><td>\(\alpha, \beta, \gamma\)</td><td>weights of the terms in Eq. (1) and Eq. (2). <strong>Here \(\gamma\) is the BC weight, not the discount.</strong> We write the discount as \(\gamma_{\mathrm{d}}\).</td></tr>
+  </tbody>
+</table></div>
+
+<p>A small inconsistency to know about: Sec. III-D calls the final point-cloud student \(\pi^*_{\text{real}}(a\mid o)\), while Appendix IX-B calls it \(\pi^*_{\text{sim}}(a\mid o)\). They are the same network. We call it \(\pi_\theta(a\mid o)\), "the student".</p>
+
+<h2 id="math-eq1">Deriving Eq. (1): PPO With a BC Anchor</h2>
+
+<p>Here is Eq. (1) exactly as printed in Sec. III-C2:</p>
+<div class="keyeq"><span class="label">Eq. (1) as printed: RL fine-tuning objective</span>
+$$ \begin{aligned} \max_{\theta,\phi}\;\; & \alpha \!\!\sum_{(s_t,a_t,r_t) \in \tau_{\pi_{\theta_{\text{old}}}}}\!\! \min\Big(\frac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\text{old}}}(a_t\mid s_t)} \class{m-purple}{\hat A_t},\; \\ & \qquad\qquad \operatorname{clip}\Big(\frac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\text{old}}}(a_t\mid s_t)}, 1-\class{m-orange}{\epsilon}, 1+\class{m-orange}{\epsilon}\Big)\class{m-purple}{\hat A_t}\Big) \\ & + \beta \!\!\sum_{(s_t, V^{\text{targ}}_t) \in \tau_{\pi_{\theta_{\text{old}}}}}\!\! \big(V_\phi(s_t) - V^{\text{targ}}_t\big)^2 \\ & + \gamma \!\!\sum_{(s_i,a_i)\in\mathcal{D}_{\text{sim}}}\!\! \frac{\pi_\theta(a_i\mid s_i)}{\sum_{a_c}\pi_\theta(a_c\mid s_i)} \end{aligned} \tag{1} $$
+</div>
+
+<p>Three terms: the PPO clipped surrogate on fresh rollouts, a value-function regression, and a behavior-cloning term on the inverse-distilled demos. Let's derive each piece and check it.</p>
+
+<h3 id="eq1-clip">The clipped surrogate</h3>
+<ol class="deriv">
+  <li>$$ \nabla_\theta J(\theta) = \mathbb{E}_{t}\big[\nabla_\theta \log \pi_\theta(a_t\mid s_t)\, \class{m-purple}{\hat A_t}\big] $$<p class="why">The policy gradient theorem from concept 6, with the advantage estimated by GAE.</p></li>
+  <li>$$ L^{\text{IS}}(\theta) = \mathbb{E}_{(s_t,a_t)\sim \pi_{\theta_{\text{old}}}}\big[r_t(\theta)\,\class{m-purple}{\hat A_t}\big], \quad r_t(\theta) = \frac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\text{old}}}(a_t\mid s_t)} $$<p class="why">Importance-weight the actions so a batch collected by \(\pi_{\theta_{\text{old}}}\) can score a different \(\pi_\theta\).</p></li>
+  <li>$$ \nabla_\theta L^{\text{IS}}\big|_{\theta=\theta_{\text{old}}} = \mathbb{E}\big[r_t \nabla_\theta \log \pi_\theta(a_t\mid s_t)\, \class{m-purple}{\hat A_t}\big]_{r_t=1} = \nabla_\theta J(\theta_{\text{old}}) $$<p class="why">Using \(\nabla r = r \nabla \log \pi_\theta\). At the start of each update the surrogate's gradient is exactly the policy gradient, so maximizing it improves \(J\) for small steps.</p></li>
+  <li>$$ L^{\text{CLIP}}(\theta) = \mathbb{E}_t\Big[\min\big(r_t \class{m-purple}{\hat A_t}, \operatorname{clip}(r_t, 1-\class{m-orange}{\epsilon}, 1+\class{m-orange}{\epsilon})\class{m-purple}{\hat A_t}\big)\Big] $$<p class="why">The surrogate ignores that the <em>state</em> distribution also changes with \(\theta\), so it is only accurate while \(r_t \approx 1\). Clipping removes any incentive to move \(r_t\) outside \([1-\epsilon, 1+\epsilon]\) in the direction the advantage favors; the min keeps the pessimistic value, so the clipped objective lower-bounds the unclipped one (case analysis in concept 7).</p></li>
+  <li>$$ \textstyle\sum_{(s_t,a_t,r_t)\in\tau_{\pi_{\theta_{\text{old}}}}} \;\approx\; |\text{batch}| \cdot \mathbb{E}_t $$<p class="why">The paper writes sums over the collected rollouts; in practice SB3 averages over minibatches (Table VI: PPO batch size 31,257). Sums and means differ only by a constant factor that the weights absorb.</p></li>
+</ol>
+
+<h3 id="eq1-value">The value term, and a sign slip</h3>
+<p>The second term regresses \(V_\phi\) onto targets. In SB3, \(V^{\text{targ}}_t = \class{m-purple}{\hat A_t} + V_{\phi_{\text{old}}}(s_t)\), the GAE return, with \(\class{m-purple}{\hat A_t} = \sum_{l\ge 0}(\gamma_{\mathrm{d}}\lambda)^l \delta_{t+l}\) and \(\delta_t = r_t + \gamma_{\mathrm{d}} V(s_{t+1}) - V(s_t)\). A squared error must be <em>minimized</em>. Eq. (1) is a <em>max</em> with \(+\beta(V_\phi - V^{\text{targ}})^2\), which, taken literally, would push the value network away from its targets without bound. That is a sign slip; PPO's original combined objective is \(L^{\text{CLIP}} - c_1 L^{\text{VF}}\). The intended objective is:</p>
+
+<div class="keyeq"><span class="label">Eq. (1a): Eq. (1) with the value sign fixed and the BC term as a log-likelihood</span>
+$$ \begin{aligned} \max_{\theta,\phi}\;\; & \alpha\, L^{\text{CLIP}}(\theta) \\ & - \beta\, \mathbb{E}_t\big[(V_\phi(s_t) - V^{\text{targ}}_t)^2\big] \\ & + \gamma\, \mathbb{E}_{(s_i,a_i)\sim\mathcal{D}_{\text{sim}}}\big[\log \pi_\theta(a_i\mid s_i)\big] \end{aligned} \tag{1a} $$
+</div>
+
+<h3 id="eq1-bc">The BC term: probability or log-probability?</h3>
+<p>The printed BC term is \(\pi_\theta(a_i\mid s_i)/\sum_{a_c}\pi_\theta(a_c\mid s_i)\). Since a categorical policy already sums to one, the denominator equals 1, and if the \(\pi_\theta\) inside are read as unnormalized scores \(\exp(z)\), the fraction is exactly the softmax. Either way the printed term is the <em>probability</em> of the demo action, not its log. The two choices behave differently:</p>
+<ol class="deriv">
+  <li>$$ \nabla_\theta\, \pi_\theta(a_i\mid s_i) = \pi_\theta(a_i\mid s_i)\, \nabla_\theta \log \pi_\theta(a_i\mid s_i) $$<p class="why">The log-derivative identity again. The probability version is the log version reweighted by the current probability of the demo action.</p></li>
+  <li>$$ \pi_\theta(a_i\mid s_i) \approx 0.01 \;\Rightarrow\; \text{gradient scaled by } 0.01 $$<p class="why">So with the probability form, demo actions the policy has drifted away from (exactly the ones the anchor should rescue) get almost no pull. The log form gives them the largest pull, through the "predicted minus target" logit gradient of concept 2.</p></li>
+</ol>
+<p>The paper calls the term a BC loss and an "imitation learning loss", and BC is conventionally the log-likelihood (cross-entropy), so we read it as Eq. (1a). The paper does not state which form the code uses, so treat this as our interpretation.</p>
+
+<p><strong>The weights.</strong> Table VI gives a "PPO BC weight" of 0.1, which we read as \(\gamma = 0.1\), and a BC batch size of 32 (each update draws 32 demo pairs). Everything else is "the default as described in Stable Baselines 3". If the SB3 PPO defaults carry over, \(\alpha = 1\), \(\beta = 0.5\) (vf_coef), \(\class{m-orange}{\epsilon} = 0.2\), \(\gamma_{\mathrm{d}} = 0.99\), \(\lambda = 0.95\), 10 epochs per batch and learning rate 0.0003, but the paper does not list these, so they are SB3's documented defaults rather than confirmed RialTo values. Table VI also sets gradient-norm clipping to 5 (SB3's default is 0.5) and the rollout length per environment ("n steps") to one episode.</p>
+
+<h3 id="eq1-kl">What the BC term really does: a KL anchor</h3>
+<p>Write \(\pi_{\mathcal{D}}(a\mid s)\) for the empirical action distribution of the demos at state \(s\). Then the BC term (log form) is, up to a constant, a KL penalty toward the demonstrator:</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}_{(s,a)\sim\mathcal{D}}\big[\log \pi_\theta(a\mid s)\big] = \mathbb{E}_{s\sim\mathcal{D}}\Big[\sum_a \pi_{\mathcal{D}}(a\mid s)\log\pi_\theta(a\mid s)\Big] $$<p class="why">Group the demo pairs by state; the inner sum averages over which actions the demos took there.</p></li>
+  <li>$$ \sum_a \pi_{\mathcal{D}}\log\pi_\theta = \sum_a \pi_{\mathcal{D}}\log\pi_{\mathcal{D}} - \sum_a \pi_{\mathcal{D}}\log\frac{\pi_{\mathcal{D}}}{\pi_\theta} = -H(\pi_{\mathcal{D}}) - D_{\mathrm{KL}}(\pi_{\mathcal{D}} \,\Vert\, \pi_\theta) $$<p class="why">Add and subtract \(\sum_a \pi_{\mathcal{D}}\log\pi_{\mathcal{D}}\). The first piece is minus the entropy of the demos, the second is the KL divergence.</p></li>
+  <li>$$ \gamma\,\mathbb{E}_{\mathcal{D}}[\log\pi_\theta(a\mid s)] = -\gamma\, \mathbb{E}_{s\sim\mathcal{D}}\big[D_{\mathrm{KL}}(\pi_{\mathcal{D}}(\cdot\mid s)\,\Vert\,\pi_\theta(\cdot\mid s))\big] + \text{const} $$<p class="why">The entropy does not depend on \(\theta\). Maximizing Eq. (1a) is therefore "maximize PPO's surrogate, while staying close (in KL) to the demonstrator at the states the demonstrator visited".</p></li>
+</ol>
+<p>This is why the BC term both helps exploration and blocks simulator exploits. At the demo states, any policy that wanders far from the demonstrated actions pays a KL price weighted by \(\gamma = 0.1\). RL is free to change behavior <em>elsewhere</em> (in the randomized poses and disturbance states the demos never covered), which is where robustness comes from. The anchor is soft: if the RL advantage of a different action is large enough, the policy can still move.</p>
+
+<h2 id="math-explore">Why Sparse Rewards Need Demos</h2>
+
+<p>Table III reports PPO from scratch (0 demos) in simulation: 0% on book on shelf, mug on shelf and open drawer, 2% on plate on rack, and 62% on the toaster, where the "solution" exploits a misplaced joint. Here is a back-of-envelope reason (our illustration, not from the paper).</p>
+<ol class="deriv">
+  <li>$$ \Pr(\Delta x = +3\text{ cm}) = \Pr(\Delta x = -3\text{ cm}) = \tfrac{1}{14} $$<p class="why">A uniformly random policy over the 14 jogs moves along a given axis only when it picks one of that axis's two translation actions.</p></li>
+  <li>$$ \operatorname{Var}(\text{one step}) = \tfrac{2}{14}\,(3\text{ cm})^2 $$<p class="why">The step along \(x\) is \(\pm 3\) cm with probability \(1/14\) each and 0 otherwise, so its mean is 0 and its variance is \(2/14 \cdot 9\ \text{cm}^2\).</p></li>
+  <li>$$ \operatorname{std}(x_{80}) = 3\text{ cm}\cdot\sqrt{80 \cdot 2/14} = 3 \cdot 3.38 \approx 10\text{ cm} $$<p class="why">Independent steps add variances. After a whole 80-step drawer episode, the gripper has typically wandered only about ±10 cm per axis.</p></li>
+  <li>$$ \Pr(\text{success}) \approx \Pr(\text{reach handle}) \cdot \Pr(\text{close at the right time}) \cdot \Pr(\text{pull 10 cm back}) \approx 0 $$<p class="why">A handle 30 cm away is a 3-sigma excursion on one axis while the other axes must also line up, followed by a grasp and a coordinated pull. Every factor is small, the product is tiny, and with a 0/1 reward the advantage estimates are all zero: PPO gets no signal.</p></li>
+</ol>
+<p>With demos the picture flips. The BC term (and inverse distillation, which effectively warm-starts RL from successful behavior) puts the policy in a regime where a sizeable fraction of rollouts already succeed, so \(\class{m-purple}{\hat A_t}\) is informative from the first update. Table III: RL fine-tuning from 15 real (inverse-distilled) demos reaches 91% / 90% / 81% / 81% / 96% (toaster, book, plate, mug, drawer) in simulation, and from 15 sim demos 96% / 89% / 82% / 82% / 95%.</p>
+
+<h2 id="math-inverse">Inverse Distillation as Rejection Sampling</h2>
+
+<p>Let \(p_{\text{real}}(\tau)\) be the distribution of simulated trajectories when \(\pi_{\text{real}}(a\mid o)\) acts in the twin, and let \(\text{succ}(\tau) \in \{0, 1\}\) be the task's success test at the end. Inverse distillation keeps a rollout only if it succeeds.</p>
+<ol class="deriv">
+  <li>$$ p(\tau \mid \text{succ}) = \frac{p_{\text{real}}(\tau)\,\text{succ}(\tau)}{\Pr(\text{succ})}, \qquad \Pr(\text{succ}) = \mathbb{E}_{\tau\sim p_{\text{real}}}[\text{succ}(\tau)] $$<p class="why">Bayes' rule with a 0/1 likelihood: \(\mathcal{D}_{\text{sim}}\) is a sample from the policy's own trajectory distribution, truncated to successes and renormalized. That is rejection sampling with acceptance rate \(p = \Pr(\text{succ})\).</p></li>
+  <li>$$ \mathbb{E}[\#\text{rollouts for } M \text{ successes}] = \frac{M}{p} $$<p class="why">Each rollout succeeds independently with probability \(p\), so the number of rollouts until the \(M\)-th success is negative-binomial with mean \(M/p\).</p></li>
+  <li>$$ M = 15:\quad p = 0.3 \Rightarrow 50 \text{ rollouts};\quad p = 0.01 \Rightarrow 1500;\quad p = 0 \Rightarrow \infty $$<p class="why">Sim rollouts are cheap, so even a 1% success rate is fine. Only \(p = 0\) is fatal, and that is the cliff in Table X: on the book task, BC from 0, 5 or 10 real demos never succeeds in the twin, no demos are collected, and the RL that follows scores 0%; with 15 demos RL reaches 90%.</p></li>
+  <li>$$ (o, a, s) \in \mathcal{D}_{\text{sim}}: \quad o = \text{render}(s) $$<p class="why">Why the trick works at all: in simulation the pairing between the rendered point cloud and the true state is exact by construction, so every accepted step carries a correct privileged label for free. No real-world state estimation is ever needed.</p></li>
+</ol>
+<p>Two side effects are worth noticing. First, \(\mathcal{D}_{\text{sim}}\) is biased toward the situations \(\pi_{\text{real}}\) handles well (that is what "conditioned on success" means), which is fine, because its only job is to seed RL. Second, the sim demos inherit the real demonstrator's <em>style</em> (approach angles, grasp clearance), and the BC term in Eq. (1a) then preserves that style during RL. The paper notes this step takes about 7 hours on average including training \(\pi_{\text{real}}\) (Appendix XIV); it does not report how many rollouts were needed.</p>
+
+<h2 id="math-eq2">Deriving Eq. (2): DAgger With Real Co-Training</h2>
+
+<p>Eq. (2) as printed in Sec. III-D:</p>
+<div class="keyeq"><span class="label">Eq. (2) as printed: teacher-student co-training objective</span>
+$$ \begin{aligned} \max_\theta\;\; & \alpha \!\!\sum_{(s_i,o_i,a_i)\sim\tau_{\pi_\theta}}\!\! \frac{\pi_\theta\big(\pi_{\text{teacher}}(\class{m-green}{s_i})\mid \class{m-blue}{o_i}\big)}{\sum_{a_c}\pi_\theta(a_c\mid \class{m-blue}{o_i})} \\ & + \beta \!\!\sum_{(o_i,a_i)\in\mathcal{D}_{\text{real}}}\!\! \frac{\pi_\theta(\class{m-pink}{a_i}\mid \class{m-blue}{o_i})}{\sum_{a_c}\pi_\theta(a_c\mid \class{m-blue}{o_i})} \end{aligned} \tag{2} $$
+</div>
+<p>As with Eq. (1), we read the normalized probabilities as log-likelihoods, which turns Eq. (2) into two cross-entropy losses:</p>
+<div class="keyeq"><span class="label">Eq. (2a): the log-likelihood reading</span>
+$$ \begin{aligned} \max_\theta\;\; & \alpha\, \mathbb{E}_{(\class{m-green}{s},\class{m-blue}{o})\sim d^{\pi_\theta}}\Big[\log \pi_\theta\big(\pi_{\text{teacher}}(\class{m-green}{s})\mid \class{m-blue}{o}\big)\Big] \\ & + \beta\, \mathbb{E}_{(\class{m-blue}{o},\class{m-pink}{a})\sim\mathcal{D}_{\text{real}}}\big[\log\pi_\theta(\class{m-pink}{a}\mid\class{m-blue}{o})\big] \end{aligned} \tag{2a} $$
+</div>
+
+<p>Let's unpack each term.</p>
+<ol class="deriv">
+  <li>$$ (\class{m-green}{s}, \class{m-blue}{o}) \sim d^{\pi_\theta} $$<p class="why">The first sum runs over \(\tau_{\pi_\theta}\): states visited by the <em>student</em>. This is the DAgger choice from concept 5. Training on the student's own state distribution is what turns BC's \(O(T^2\epsilon)\) worst case into \(O(T\epsilon)\).</p></li>
+  <li>$$ \text{label} = \pi_{\text{teacher}}(\class{m-green}{s}) = \arg\max_a \pi^*_{\text{sim}}(a\mid \class{m-green}{s}) $$<p class="why">The label is the teacher's action at the privileged state behind the student's observation. The paper writes \(\pi_{\text{teacher}}(s_i)\) as a single action, so the teacher's most likely (or sampled) action is used as a hard label; matching its full distribution would be the soft-label variant.</p></li>
+  <li>$$ -\log\pi_\theta(a^*\mid o) = \text{cross-entropy}(\text{one-hot}(a^*), \pi_\theta(\cdot\mid o)) $$<p class="why">Both terms are ordinary classification losses over the 14 actions; the only difference is where the (observation, label) pairs come from.</p></li>
+  <li>$$ \mathbb{E}_{(o,a)\sim\mathcal{D}_{\text{real}}}[\log\pi_\theta(a\mid o)] $$<p class="why">The second term is plain BC on the 15 real demos: real point clouds, real human actions. It is the only place the student sees real sensor noise during training.</p></li>
+</ol>
+
+<h3 id="eq2-weights">How the dataset mixture sets α and β</h3>
+<p>The paper never gives numbers for \(\alpha, \beta\) in Eq. (2). Instead, Appendix IX-B samples training batches by first picking a split with fixed probability, then a sample from that split. Let's see what weights that implies.</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}[\hat g] = \sum_k p_k\, \mathbb{E}_{x\sim\text{Unif}(\mathcal{D}_k)}[\nabla\ell(x)] = \sum_k \frac{p_k}{|\mathcal{D}_k|}\sum_{x\in\mathcal{D}_k}\nabla\ell(x) $$<p class="why">Pick split \(k\) with probability \(p_k\), then a uniform element; the expected gradient is a weighted sum over all data, with per-sample weight \(w_k = p_k/|\mathcal{D}_k|\).</p></li>
+  <li>$$ \frac{w_{\text{real}}}{w_{\text{full}}} = \frac{(1/4)/15}{(1/4)/15000} = 1000 $$<p class="why">In distillation step 1 (four splits at 1/4 each, Table VIII sizes in trajectories), each real trajectory counts a thousand times more than each full-point-cloud teacher trajectory, 333 times more than each camera-view one, and 67 times more than each distractor one (using Table VIII's 1,000).</p></li>
+  <li>$$ \frac{\alpha}{\beta} = \frac{p_{\text{DAgger}}/|\mathcal{D}_{\text{DAgger}}|}{p_{\text{real}}/|\mathcal{D}_{\text{real}}|} = \frac{15}{|\mathcal{D}_{\text{DAgger}}|} \quad (p = 1/3 \text{ each}) $$<p class="why">In step 2, the per-sample weights of Eq. (2a) are fixed by the 1/3 sampling. The paper does not report the size of the DAgger split; if it were, say, 5,000 trajectories (our hypothetical), each real sample would weigh about 333 times a DAgger sample.</p></li>
+</ol>
+<p>So the real data is a small dataset with a loud voice. That matches its job: it does not teach the task (the teacher does that across thousands of randomized episodes), it calibrates the student to real point clouds and real-world motion, pulling it toward the human's conservative clearances.</p>
+
+<h2 id="math-gap">What the Student Can and Cannot Learn</h2>
+
+<p>The paper's footnote in Sec. III-D assumes "the optimal actions for the student and teacher coincide, and there are no information gathering specific challenges induced by partial observability". Let's derive what happens when that assumption fails.</p>
+<ol class="deriv">
+  <li>$$ \min_{\pi(\cdot\mid o)} \; \sum_{\class{m-green}{s}} p(\class{m-green}{s}\mid \class{m-blue}{o}) \big[-\log \pi(a^*(\class{m-green}{s})\mid \class{m-blue}{o})\big] \quad \text{s.t.} \sum_a \pi(a\mid \class{m-blue}{o}) = 1 $$<p class="why">For one observation \(o\), the student's expected loss averages over all privileged states \(s\) that could have produced \(o\), each labeled with the teacher's action \(a^*(s)\).</p></li>
+  <li>$$ \sum_{\class{m-green}{s}} p(\class{m-green}{s}\mid \class{m-blue}{o})\big[-\log\pi(a^*(\class{m-green}{s}))\big] = -\sum_a q(a\mid \class{m-blue}{o})\log\pi(a\mid \class{m-blue}{o}), \quad q(a\mid o) = \Pr\big(a^*(\class{m-green}{s}) = a \mid \class{m-blue}{o}\big) $$<p class="why">Group the states by which action the teacher would take. The loss becomes a cross-entropy against \(q\), the posterior distribution of the teacher's action given what the student sees.</p></li>
+  <li>$$ \frac{\partial}{\partial \pi(a)}\Big[-\sum_{a'} q(a')\log\pi(a') + \mu\big(\textstyle\sum_{a'}\pi(a') - 1\big)\Big] = -\frac{q(a)}{\pi(a)} + \mu = 0 $$<p class="why">Add a Lagrange multiplier \(\mu\) for the normalization constraint and set the derivative to zero.</p></li>
+  <li>$$ \pi^\star(a\mid \class{m-blue}{o}) = q(a\mid \class{m-blue}{o}) = \Pr\big(\pi_{\text{teacher}}(\class{m-green}{s}) = a \mid \class{m-blue}{o}\big) $$<p class="why">From step 3, \(\pi(a) = q(a)/\mu\), and normalization forces \(\mu = 1\). The best student reproduces the <em>posterior over teacher actions</em>.</p></li>
+</ol>
+<p>If \(o\) pins down \(s\) (or at least pins down the teacher's action), \(q\) is one-hot and the student can match the teacher exactly. That is the footnote's assumption. If not, for example when a distractor hides which way the mug's handle points and the teacher would rotate left in one case and right in the other with equal probability, the best student puts 50/50 on the two rotations and may dither. No amount of data fixes this; only a better observation (another camera, memory of past frames) or a teacher that acts information-gatheringly would. This is one reason the distractor splits matter: they teach the student which parts of the cloud to ignore, which shrinks the set of states that look alike. Table II shows the effect on the mug task: training with distractors raises real success with distractors from 30% to 70%.</p>
+
+<h2 id="math-time">The Cost of Building a Twin</h2>
+
+<p>Appendix XIII-A fits the user study with a linear model of active human time:</p>
+<div class="keyeq"><span class="label">Eq. (3): active time to build a scene</span>
+$$ \begin{aligned} t_{\text{active}} = {} & t_{\text{scan scene}} + t_{\text{scan object}}\cdot N_{\text{objects}} \\ & + t_{\text{cut object}}\cdot N_{\text{cut objects}} + t_{\text{add joint}}\cdot N_{\text{joints}} \end{aligned} \tag{3} $$
+</div>
+<p>with the study averages \(t_{\text{scan scene}} = 3{:}14\), \(t_{\text{scan object}} = 4{:}50\), \(t_{\text{cut object}} = 3{:}40\), \(t_{\text{add joint}} = 2{:}54\) (minutes:seconds). Let's check it against the study and use it.</p>
+<ol class="deriv">
+  <li>$$ 194 + 290 + 220 + 174 = 878\text{ s} = 14{:}38 $$<p class="why">The study task had one scene scan, one added object, one cut and one joint. The model gives 14:38, within rounding of the reported 14:40 average active time.</p></li>
+  <li>$$ t_{\text{scan object}} = \tfrac{1}{6}(490 + 157 + 206 + 314 + 274 + 299)\text{ s} = 290\text{ s} = 4{:}50 $$<p class="why">A sanity check of one coefficient: it is the mean of the six users' "2nd scan" times in Table XIV (8:10, 2:37, 3:26, 5:14, 4:34, 4:59).</p></li>
+  <li>$$ 194 + 2\cdot 290 + 220 + 2\cdot 174 = 1342\text{ s} \approx 22\text{ min} $$<p class="why">A kitchen with two separately scanned objects, one object cut from the scan and two joints (say a drawer and a cabinet door) would take about 22 minutes of active work. Idle time for the apps' processing comes on top (the study's average total was 25:12).</p></li>
+</ol>
+<p>Compare with demonstrations: 15 demos took 30 minutes, 50 demos took 1 hour 45 minutes (Sec. IV-A). Building a twin costs about the same human time as collecting 15 demos, and it is the cheaper of the two ways to buy robustness, as the results will show.</p>
+
+<h3 id="check-3">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why is the printed value term in Eq. (1) a sign slip?</dt>
+  <dd>The objective is maximized, and \(+\beta(V_\phi - V^{\text{targ}})^2\) is maximized by making the value error large. Value regression must be subtracted (or the whole loss minimized), as in PPO's \(L^{\text{CLIP}} - c_1 L^{\text{VF}}\).</dd>
+  <dt>Up to a constant, what is the log-likelihood BC term equal to?</dt>
+  <dd>Minus the expected KL divergence from the demonstrator's action distribution to the policy, at the demo states: \(-\gamma\,\mathbb{E}_{s\sim\mathcal{D}}[D_{\mathrm{KL}}(\pi_{\mathcal{D}}\Vert\pi_\theta)]\).</dd>
+  <dt>If the twin's BC rollouts succeed 2% of the time, how many rollouts does inverse distillation need for 15 demos on average?</dt>
+  <dd>\(15/0.02 = 750\).</dd>
+  <dt>With splits sampled 1/3 each, why does a real sample count far more than a DAgger sample?</dt>
+  <dd>Per-sample weight is \(p_k/|\mathcal{D}_k|\). The real split has only 15 trajectories, the DAgger split many more, so each real sample is drawn far more often.</dd>
+  <dt>When can a point-cloud student exactly match the privileged teacher?</dt>
+  <dd>When the observation determines the teacher's action, so the posterior \(\Pr(\pi_{\text{teacher}}(s)=a\mid o)\) is one-hot. Otherwise the best student outputs that posterior.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training and Inference, Step by Step</h2>
+
+<p>Here is the whole pipeline for one task as pseudocode, with the paper's settings filled in. Where the paper is silent, the comment says so.</p>
+
+<pre class="algo"><code>Algorithm 1  RialTo training (one task)
+Input: real scene, success test succ(s), ~15 real demos D_real = {(o_t, a_t)}
+
+ # Stage 1: real-to-sim scene (~15 min active human time)
+ 1: scan scene (Polycam / AR Code / NeRFStudio) -&gt; mesh G
+ 2: GUI: cut G into bodies {G_i}, add joints K, defaults P
+    (friction 0.5, joint friction 0.1, mass 0.41 kg) -&gt; USD scene S
+
+ # Stage 2: inverse distillation (~7 h incl. step 3)
+ 3: train pi_real(a|o) by BC on D_real          # point-cloud net, 14-way softmax
+ 4: D_sim &lt;- {}
+ 5: while |D_sim| &lt; 15:
+ 6:     roll out pi_real in S on rendered point clouds
+ 7:     if succ(final state): add trajectory {(o_t, a_t, s_t)} to D_sim
+
+ # Stage 3: RL fine-tuning from privileged state (~20 h)
+ 8: init pi(a|s): MLP 256-256 -&gt; 14 logits; V_phi shares first layer
+ 9: repeat
+10:     reset envs with randomized robot / object / goal poses (Table IV)
+11:     collect one episode per env with pi_old; reward r_t = 1[succ(s_t)]
+12:     compute GAE advantages A_t and value targets V_targ
+13:     for each epoch, minibatch (size 31,257):
+14:         draw 32 demo pairs (s_i, a_i) from D_sim
+15:         loss = -L_clip + beta * value_loss - 0.1 * mean log pi(a_i|s_i)   # Eq. (1a)
+16:         gradient step (grad-norm clip 5)
+17: until converged  -&gt; teacher pi*_sim(a|s)
+
+ # Stage 4: teacher-student distillation (~24 h)
+18: roll out teacher: 15,000 traj (full mesh point clouds),
+                      5,000 traj (simulated camera view),
+                      1,000-2,000 traj (camera view + distractors)
+19: train student pi_theta(a|o) by BC; splits {full, camera, distractor, D_real}
+    sampled with prob 1/4 each; AdamW, lr 3e-4, batch 32-64
+20: DAgger: roll out pi_theta in sim, label visited states with pi*_sim(s)
+21: train on {DAgger data, distractor traj, D_real}, prob 1/3 each   # Eq. (2a)
+22: return pi_theta(a|o)
+</code></pre>
+
+<p>The paper does not say whether the sparse reward is paid once or on every step the success test holds, nor whether episodes terminate on success; line 11 writes the simplest version. Training a policy end to end takes about 2 days and 3 hours on one RTX 2080 or RTX 3090 (Appendix XIV).</p>
+
+<pre class="algo"><code>Algorithm 2  RialTo deployment (every control step)
+1: depth image from the calibrated RealSense (640x480)
+2: back-project, transform to robot base frame, crop to workspace box
+3: add 3000 points sampled from the arm mesh at the measured joint angles
+4: subsample to 6000 points, shift and scale (Table VII)
+5: logits = pi_theta(point cloud, 9-d robot state)        # 14 values
+6: pick a jog (the paper does not say: argmax or sample)
+7: send the delta end-effector target to the Franka via Polymetis
+</code></pre>
+
+<h3 id="hyper">Hyperparameters</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td>State policy</td><td>MLP 256, 256; categorical(14); value net shares first layer</td><td>App. IX-A1</td></tr>
+    <tr><td>PPO implementation</td><td>Stable-Baselines3, other settings default</td><td>Table VI</td></tr>
+    <tr><td>PPO n steps</td><td>episode length (80-150)</td><td>Tables IV, VI</td></tr>
+    <tr><td>PPO batch size</td><td>31,257</td><td>Table VI</td></tr>
+    <tr><td>BC batch size / BC weight \(\gamma\)</td><td>32 / 0.1</td><td>Table VI</td></tr>
+    <tr><td>Gradient clipping</td><td>5</td><td>Table VI</td></tr>
+    <tr><td>Point-cloud encoder</td><td>ConvONet: local PointNet + 3D U-Net, 32³ grid, max+avg pool → 128</td><td>App. IX-A2</td></tr>
+    <tr><td>Student head</td><td>[128 + 9] → MLP 256, 256 → 14</td><td>App. IX-A2</td></tr>
+    <tr><td>Points</td><td>6000 total, 3000 from the arm mesh, 1000 per object mesh (full clouds)</td><td>Table VII</td></tr>
+    <tr><td>Augmentation</td><td>dropout ratio 0.1-0.3; jitter 30% of points with \(\mathcal{N}(0, 0.01)\); translation</td><td>Table VII, App. IX-D</td></tr>
+    <tr><td>Distillation optimizer</td><td>AdamW, lr 0.0003, batch 32-64</td><td>Table VIII</td></tr>
+    <tr><td>Distillation data</td><td>15,000 full + 5,000 camera + 1,000 distractor + 15 real trajectories</td><td>Table VIII</td></tr>
+    <tr><td>Collision meshes</td><td>convex decomposition, 32 hulls × 64 vertices (dish rack: SDF, resolution 256)</td><td>App. VIII-A</td></tr>
+    <tr><td>Hardware</td><td>Franka Panda, parallel-jaw gripper, RealSense D455 / D435, Polymetis</td><td>App. X</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="results">The Results</h2>
+
+<p>All real-world numbers are averages over at least 10 rollouts per setting, with bootstrapped standard deviations, using the best policy per method (Sec. IV). Disturbances include closing the drawer/cabinet/toaster mid-task, moving the object or target, and moving the robot base.</p>
+
+<h3 id="res-main">RialTo versus behavior cloning (Fig. 5)</h3>
+<p>Both methods use 15 real demos. RialTo here starts RL from 15 sim demos and co-trains with 15 real demos during distillation.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Task</th><th class="num">Pose: RialTo</th><th class="num">Pose: BC</th><th class="num">Distractors: RialTo</th><th class="num">Distractors: BC</th><th class="num">Disturb.: RialTo</th><th class="num">Disturb.: BC</th></tr></thead>
+  <tbody>
+    <tr><td>Kitchen toaster</td><td class="num">90</td><td class="num">30</td><td class="num">90</td><td class="num">20</td><td class="num">90</td><td class="num">20</td></tr>
+    <tr><td>Book on shelf</td><td class="num">90</td><td class="num">10</td><td class="num">70</td><td class="num">0</td><td class="num">60</td><td class="num">0</td></tr>
+    <tr><td>Plate on rack</td><td class="num">90</td><td class="num">10</td><td class="num">60</td><td class="num">0</td><td class="num">50</td><td class="num">0</td></tr>
+    <tr><td>Mug on shelf</td><td class="num">100</td><td class="num">10</td><td class="num">70</td><td class="num">0</td><td class="num">80</td><td class="num">0</td></tr>
+    <tr><td>Open drawer</td><td class="num">90</td><td class="num">40</td><td class="num">90</td><td class="num">50</td><td class="num">90</td><td class="num">10</td></tr>
+    <tr><td>Open cabinet</td><td class="num">85</td><td class="num">50</td><td class="num">80</td><td class="num">0</td><td class="num">80</td><td class="num">0</td></tr>
+    <tr><td><strong>Average</strong></td><td class="num"><strong>91</strong></td><td class="num">25</td><td class="num"><strong>77</strong></td><td class="num">11</td><td class="num"><strong>75</strong></td><td class="num">5</td></tr>
+  </tbody>
+</table></div>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 260" role="img" aria-label="Bar chart of average real-world success: RialTo 91, 77, 75 percent versus behavior cloning 25, 11, 5 percent across pose randomization, distractors and disturbances">
+    <line class="ln" x1="80" y1="210" x2="660" y2="210"/>
+    <line class="ln-muted" x1="80" y1="30" x2="660" y2="30"/>
+    <line class="ln-muted" x1="80" y1="120" x2="660" y2="120"/>
+    <text x="70" y="214" text-anchor="end" class="t-sm">0%</text>
+    <text x="70" y="124" text-anchor="end" class="t-sm">50%</text>
+    <text x="70" y="34" text-anchor="end" class="t-sm">100%</text>
+    <rect class="f-green" x="120" y="46" width="60" height="164"/>
+    <text x="150" y="40" text-anchor="middle" class="t-sm">91</text>
+    <rect class="f-gray" x="185" y="165" width="60" height="45"/>
+    <text x="215" y="159" text-anchor="middle" class="t-sm">25</text>
+    <rect class="f-green" x="310" y="71" width="60" height="139"/>
+    <text x="340" y="65" text-anchor="middle" class="t-sm">77</text>
+    <rect class="f-gray" x="375" y="190" width="60" height="20"/>
+    <text x="405" y="184" text-anchor="middle" class="t-sm">11</text>
+    <rect class="f-green" x="500" y="75" width="60" height="135"/>
+    <text x="530" y="69" text-anchor="middle" class="t-sm">75</text>
+    <rect class="f-gray" x="565" y="201" width="60" height="9"/>
+    <text x="595" y="195" text-anchor="middle" class="t-sm">5</text>
+    <text x="182" y="232" text-anchor="middle" class="t-sm">pose randomization</text>
+    <text x="372" y="232" text-anchor="middle" class="t-sm">+ distractors</text>
+    <text x="562" y="232" text-anchor="middle" class="t-sm">+ disturbances</text>
+    <rect class="f-green" x="230" y="243" width="14" height="12"/>
+    <text x="250" y="254" class="t-sm">RialTo</text>
+    <rect class="f-gray" x="330" y="243" width="14" height="12"/>
+    <text x="350" y="254" class="t-sm">BC, same 15 demos</text>
+  </svg>
+  <figcaption>Average real-world success over the six tabletop tasks (paper Fig. 5). BC collapses as the scene gets harder; RialTo degrades gracefully. Drawn for this post from the paper's numbers.</figcaption>
+</figure>
+
+<p><strong>Is it just more data?</strong> Table I answers on the book task: BC with 50 demos (1 hour 45 minutes of collection) reaches 40 ± 15% / 30 ± 16% / 20 ± 13%, versus 10 ± 9% / 0 ± 0% / 0 ± 0% with 15 demos, while RialTo with 15 demos reaches 90 ± 9% / 70 ± 14% / 60 ± 16%. About 2.5 times the success of BC-50 for less than a third of the demos and less than half the human time (30 minutes of demos plus 15 minutes of scene building).</p>
+
+<p><strong>In less controlled scenes</strong> (Fig. 8): open the toaster in a kitchen 90% vs 30% for BC, cup in the trash 90% vs 30%, plate from the sink to the dish rack 50% vs 0%. The average gain is 57 percentage points.</p>
+
+<h3 id="res-cotrain">Real co-training and demo source (Fig. 6)</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Variant</th><th class="num">Plate P / Di / Dt</th><th class="num">Book P / Di / Dt</th><th class="num">Drawer P / Di / Dt</th></tr></thead>
+  <tbody>
+    <tr><td>real demos + real co-training</td><td class="num">80 / 70 / 60</td><td class="num">70 / 70 / 70</td><td class="num">100 / 80 / 80</td></tr>
+    <tr><td>sim demos + real co-training</td><td class="num">90 / 60 / 50</td><td class="num">90 / 70 / 60</td><td class="num">90 / 90 / 90</td></tr>
+    <tr><td>sim demos + sim co-training</td><td class="num">50 / 30 / 30</td><td class="num">50 / 30 / 30</td><td class="num">100 / 90 / 80</td></tr>
+    <tr><td>sim demos only (no co-training)</td><td class="num">50 / 20 / 20</td><td class="num">60 / 50 / 40</td><td class="num">90 / 90 / 90</td></tr>
+  </tbody>
+</table></div>
+<p>P = pose randomization, Di = distractors, Dt = disturbances (real-world success in %, read from Fig. 6). Two lessons. On the hard tasks (plate, book), co-training with <em>real</em> demos is what matters; co-training with sim demos is no better than no co-training. On the drawer, whose sim-to-real gap is small, every variant does well. And starting RL from real versus sim demos makes little difference, as long as real co-training is kept. The text also mentions the mug task in this comparison, but Fig. 6 shows only plate, book and drawer.</p>
+
+<h3 id="res-sim">Inside the simulator (Tables III, X, XIII)</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Simulated success (%)</th><th class="num">Toaster</th><th class="num">Book</th><th class="num">Plate</th><th class="num">Mug</th><th class="num">Drawer</th></tr></thead>
+  <tbody>
+    <tr><td>RL from scratch (0 demos)</td><td class="num">62 ± 2</td><td class="num">0 ± 0</td><td class="num">2 ± 0</td><td class="num">0 ± 0</td><td class="num">0 ± 0</td></tr>
+    <tr><td>RL fine-tuning from 15 real demos</td><td class="num">91 ± 1</td><td class="num">90 ± 1</td><td class="num">81 ± 2</td><td class="num">81 ± 2</td><td class="num">96 ± 1</td></tr>
+    <tr><td>RL fine-tuning from 15 sim demos</td><td class="num">96 ± 1</td><td class="num">89 ± 1</td><td class="num">82 ± 2</td><td class="num">82 ± 2</td><td class="num">95 ± 1</td></tr>
+  </tbody>
+</table></div>
+<p>Table III. And how many real demos are needed to seed RL (Table X)? Book: 0 / 0 / 0 / 90% with 0 / 5 / 10 / 15 real demos; drawer: 0 / 89 / 96 / 96%. The step function is the rejection-sampling cliff from Part 3.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Line chart of wall-clock time versus success: RL from privileged state reaches 96 percent at 12 hours, RL from vision reaches 1 percent at 35 hours">
+    <line class="ln" x1="80" y1="190" x2="660" y2="190"/>
+    <line class="ln" x1="80" y1="190" x2="80" y2="25"/>
+    <text x="70" y="194" text-anchor="end" class="t-sm">0%</text>
+    <text x="70" y="34" text-anchor="end" class="t-sm">100%</text>
+    <line class="ln-muted" x1="80" y1="30" x2="660" y2="30"/>
+    <text x="80" y="210" text-anchor="middle" class="t-sm">0 h</text>
+    <text x="276" y="210" text-anchor="middle" class="t-sm">12 h</text>
+    <text x="649" y="210" text-anchor="middle" class="t-sm">35 h</text>
+    <path class="s-purple" style="stroke-width:3" d="M80,190 C150,188 200,120 276,36.4 L640,36.4"/>
+    <circle class="d-purple" cx="276" cy="36.4" r="5"/>
+    <text x="290" y="58" class="t-sm">RL from privileged state: 96% at 12 h</text>
+    <path class="s-orange" style="stroke-width:3" d="M80,190 L649,188.4"/>
+    <circle class="d-orange" cx="649" cy="188.4" r="5"/>
+    <text x="640" y="176" text-anchor="end" class="t-sm">RL from point clouds: 1% at 35 h</text>
+    <text x="370" y="226" text-anchor="middle" class="t-sm t-muted">wall-clock time, drawer task (endpoints from App. Fig. 14; curve shapes schematic)</text>
+  </svg>
+  <figcaption>Why inverse distillation into a compact state is worth the trouble (Sec. V-C). Point-cloud RL is slower per sample (rendering about 10x slower) and fits a 100x smaller batch on the same GPU.</figcaption>
+</figure>
+
+<h3 id="res-human">Human time</h3>
+<p>User study (Sec. VI, Table XIV): active time per user 19:46, 16:30, 16:07, 12:27, 12:17 and 10:54 (the expert), average 14:40; total with processing averaged 25:12. Excluding the expert, the average is 15.42 minutes, so novices are not much slower. Demos: 15 in 30 minutes, 50 in 1 hour 45 minutes.</p>
+
+<h2 id="ablations">What the Ablations Teach</h2>
+
+<p>Each stage of RialTo exists because removing it breaks something measurable. Here is the list, stage by stage.</p>
+<ul>
+  <li><strong>Without RL (just BC):</strong> 25% / 11% / 5% average success (Fig. 5). Tripling the demos to 50 helps on the book task (40 / 30 / 20%) but stays far below RialTo (90 / 70 / 60%, Table I). <em>Lesson:</em> robustness to disturbances needs actions that are not in the demos; RL in the twin supplies them.</li>
+  <li><strong>Without demos (RL from scratch):</strong> 0-2% on four of five tasks; 62% on the toaster by an exploit that would not transfer (Table III, Fig. 15). <em>Lesson:</em> demos solve exploration and act as a prior against simulator bugs.</li>
+  <li><strong>Without enough real demos for inverse distillation:</strong> book task fails below 15 demos, drawer works from 5 (Table X). <em>Lesson:</em> the BC seed must reach at least occasional success in the twin.</li>
+  <li><strong>Without privileged state (RL from point clouds):</strong> 1% after 35 h versus 96% after 12 h (App. Fig. 14). <em>Lesson:</em> inverse distillation into state space is a big practical speedup.</li>
+  <li><strong>Without real co-training:</strong> on plate and book, success under disturbances roughly halves (Fig. 6). <em>Lesson:</em> a little real data bridges the perception and dynamics gap more effectively than more sim data.</li>
+  <li><strong>Without distractors in distillation:</strong> mug on shelf drops from 70% to 30% with distractors, and from 100% to 60% even without them (Table II). <em>Lesson:</em> distractor training also improves plain sim-to-real transfer.</li>
+  <li><strong>Without the targeted twin (generic Objaverse drawers):</strong> 10% on the real target drawer versus 90% (Fig. 7); the Objaverse-trained policy does reach 81% on Objaverse drawers in sim, while the target-trained one gets 17% there. Adding Objaverse data to RialTo does not help either (90 / 80% versus 90 / 90%, Table XI). <em>Lesson:</em> for a known deployment scene, specialization beats diversity at this data scale.</li>
+  <li><strong>Pasting distractor points into real BC data:</strong> no gain (Table IX: 40 / 50 / 10% plain versus 50 / 20 / 10% with pasted points, drawer). The authors' explanation: pasted points do not cause occlusions, and occlusion is the real difficulty. <em>Lesson:</em> distractors must be rendered, which needs a simulator.</li>
+  <li><strong>Multi-task RialTo</strong> (one student for drawer, mug, cup-in-trash and dish rack, via per-task teachers and task-id conditioning): drawer 90% (same as single-task), mug 80% (versus 100%), both well above BC's 40% and 10% (Table XII).</li>
+</ul>
+
+<h2 id="limitations">Limitations and Open Questions</h2>
+<ul>
+  <li><strong>Depth sensing.</strong> Point clouds make sim-to-real easier than RGB, but depth cameras miss thin, transparent and reflective objects. RGB or RGB-D students are future work (Sec. VII).</li>
+  <li><strong>What can be simulated.</strong> Scenes must become rigid or articulated assets; deformables are out of scope for now. Joint placement comes from a human clicking in a GUI, and errors there can be exploited by RL (the toaster example).</li>
+  <li><strong>Physics is not identified.</strong> One default mass and friction for everything works for these quasi-static tasks with slow controllers; fast or contact-rich tasks would likely need system identification (the authors point to ASID-style active identification).</li>
+  <li><strong>Compute and latency.</strong> About 2 days and 3 hours of training per task on one consumer GPU. Fine for a fixed installation, too slow for a robot that should adapt the same afternoon or learn continually.</li>
+  <li><strong>Partial observability.</strong> The student is a single-frame, single-camera policy, and the derivation in Part 3 shows it can only output the posterior over teacher actions when the view is ambiguous. Information-gathering behavior is explicitly assumed away.</li>
+  <li><strong>Evaluation scale.</strong> Ten or more real trials per setting gives standard deviations around ±9-16 points; differences of 10 points between variants (as in parts of Fig. 6) are within noise.</li>
+  <li><strong>Small inconsistencies.</strong> The value-term sign in Eq. (1), the probability-versus-log form of both BC terms, the distractor-trajectory count (2,000 in the text, 1,000 in Table VIII), the student's name (\(\pi^*_{\text{real}}\) vs \(\pi^*_{\text{sim}}\)), and "toaster" vs "microwave" for the same kitchen task. None changes the method, but a reimplementation should know about them.</li>
+</ul>
+
+<h2 id="connects">How It Connects</h2>
+<p>RialTo sits at a crossroads of the series.</p>
+<ul>
+  <li><strong>Imitation foundations.</strong> <em>An Invitation to Imitation</em> covers the BC and DAgger theory used in Part 0; RialTo's student is trained with exactly that DAgger loss. <em>Diffusion Policy</em>, <em>ACT / ALOHA</em> and <em>3D Diffusion Policy</em> are richer real-world BC policies; RialTo's discrete 14-action point-cloud head is deliberately simple, and the paper notes RialTo could robustify larger pretrained policies too.</li>
+  <li><strong>RL fine-tuning of imitation policies.</strong> <em>DPPO</em> fine-tunes diffusion policies with PPO in simulation; RialTo fine-tunes a simple categorical policy with PPO plus a BC anchor, and puts its effort into making the simulator match the target scene. <em>HIL-SERL</em> instead does RL on the real robot with human corrections, trading RialTo's twin-building for real-world interaction time.</li>
+  <li><strong>Privileged teachers.</strong> <em>Asymmetric Actor-Critic</em> and <em>RMA</em> use privileged simulator information during training and remove it at deployment; RialTo's teacher-student split is the same idea, plus the twist of inverse distillation and real co-training.</li>
+  <li><strong>Sim-to-real.</strong> <em>Dynamics Randomization</em> bets on broad randomization of physics; RialTo randomizes poses and clutter but bets on a scene-specific twin and real demos for physics. <em>Overcoming the Sim-to-Real Gap</em> (Wagenmaker et al.) studies when sim pretraining helps real-world exploration, a complementary angle on the same gap.</li>
+  <li><strong>Distilling RL into deployable policies.</strong> <em>RLDG</em> uses RL to generate data that is distilled into generalist policies; RialTo's final stage is a scene-specific version of that pattern.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+  <li>RialTo makes RL practical for one specific real scene by building its digital twin from a phone scan and a 15-minute GUI session.</li>
+  <li><strong>Inverse distillation</strong> runs a real-data BC policy inside the twin and keeps successes, turning real demos into privileged-state demos for free (rejection sampling with exact state labels).</li>
+  <li>RL fine-tuning is PPO plus a BC term with weight 0.1 (Eq. 1; read with the value sign fixed and the BC term as a log-likelihood, it is PPO with a KL anchor to the demonstrator).</li>
+  <li>The final student is distilled from the privileged teacher with BC on a curriculum of simulated point clouds and one DAgger round, co-trained with the 15 real demos (Eq. 2), which each carry hundreds of times the weight of a simulated sample.</li>
+  <li>Results: 91 / 77 / 75% average real success (poses / distractors / disturbances) versus 25 / 11 / 5% for BC from the same demos; every stage is justified by an ablation.</li>
+</ul></div>
+<p>Where to go next. Automatic articulation and scene inference (Ditto, URDFormer, both cited by the paper) aim to remove the human GUI step. Later work on "digital cousins" (ACDC, Dai et al., 2024) argues for training on several similar, not identical, scenes; Gaussian-splat-based simulators aim to make RGB policies transferable in the same real-to-sim-to-real spirit. Active system identification (ASID, Memmel et al., 2024) attacks the physics-parameter gap RialTo deliberately sidesteps. And the open question RialTo leaves is speed: turning two days of GPU time into minutes would make "scan, practice, deploy" a same-day workflow.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>M. Torne, A. Simeonov, Z. Li, A. Chan, T. Chen, A. Gupta, P. Agrawal. Reconciling Reality through Simulation: A Real-to-Sim-to-Real Approach for Robust Manipulation. RSS 2024. <a href="https://arxiv.org/abs/2403.03949">arXiv:2403.03949</a> · <a href="https://real-to-sim-to-real.github.io/RialTo/">project page</a></li>
+  <li>J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. Proximal Policy Optimization Algorithms. 2017. <a href="https://arxiv.org/abs/1707.06347">arXiv:1707.06347</a></li>
+  <li>J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. ICLR 2016. <a href="https://arxiv.org/abs/1506.02438">arXiv:1506.02438</a></li>
+  <li>S. Ross, J. A. Bagnell. Efficient Reductions for Imitation Learning. AISTATS 2010. <a href="https://proceedings.mlr.press/v9/ross10a.html">PMLR</a></li>
+  <li>S. Ross, G. Gordon, J. A. Bagnell. A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning (DAgger). AISTATS 2011. <a href="https://proceedings.mlr.press/v15/ross11a.html">PMLR</a></li>
+  <li>A. Rajeswaran, V. Kumar, A. Gupta, et al. Learning Complex Dexterous Manipulation with Deep Reinforcement Learning and Demonstrations. RSS 2018. <a href="https://arxiv.org/abs/1709.10087">arXiv:1709.10087</a></li>
+  <li>A. Nair, B. McGrew, M. Andrychowicz, W. Zaremba, P. Abbeel. Overcoming Exploration in Reinforcement Learning with Demonstrations. ICRA 2018. <a href="https://arxiv.org/abs/1709.10089">arXiv:1709.10089</a></li>
+  <li>D. Chen, B. Zhou, V. Koltun, P. Krähenbühl. Learning by Cheating. CoRL 2019. <a href="https://arxiv.org/abs/1912.12294">arXiv:1912.12294</a></li>
+  <li>T. Chen, M. Tippur, S. Wu, V. Kumar, E. Adelson, P. Agrawal. Visual Dexterity: In-Hand Reorientation of Novel and Complex Object Shapes. Science Robotics 2023. <a href="https://arxiv.org/abs/2211.11744">arXiv:2211.11744</a></li>
+  <li>S. Peng, M. Niemeyer, L. Mescheder, M. Pollefeys, A. Geiger. Convolutional Occupancy Networks. ECCV 2020. <a href="https://arxiv.org/abs/2003.04618">arXiv:2003.04618</a></li>
+  <li>B. Mildenhall, P. Srinivasan, M. Tancik, J. Barron, R. Ramamoorthi, R. Ng. NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis. ECCV 2020. <a href="https://arxiv.org/abs/2003.08934">arXiv:2003.08934</a></li>
+  <li>M. Tancik et al. Nerfstudio: A Modular Framework for Neural Radiance Field Development. SIGGRAPH 2023. <a href="https://arxiv.org/abs/2302.04264">arXiv:2302.04264</a></li>
+  <li>B. Kerbl, G. Kopanas, T. Leimkühler, G. Drettakis. 3D Gaussian Splatting for Real-Time Radiance Field Rendering. SIGGRAPH 2023. <a href="https://arxiv.org/abs/2308.04079">arXiv:2308.04079</a></li>
+  <li>M. Kazhdan, M. Bolitho, H. Hoppe. Poisson Surface Reconstruction. Eurographics Symposium on Geometry Processing 2006.</li>
+  <li>J. Tobin, R. Fong, A. Ray, J. Schneider, W. Zaremba, P. Abbeel. Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World. IROS 2017. <a href="https://arxiv.org/abs/1703.06907">arXiv:1703.06907</a></li>
+  <li>X. B. Peng, M. Andrychowicz, W. Zaremba, P. Abbeel. Sim-to-Real Transfer of Robotic Control with Dynamics Randomization. ICRA 2018. <a href="https://arxiv.org/abs/1710.06537">arXiv:1710.06537</a></li>
+  <li>A. Raffin et al. Stable-Baselines3: Reliable Reinforcement Learning Implementations. JMLR 2021. <a href="http://jmlr.org/papers/v22/20-1364.html">JMLR</a></li>
+  <li>M. Mittal et al. Orbit: A Unified Simulation Framework for Interactive Robot Learning Environments. RA-L 2023. <a href="https://arxiv.org/abs/2301.04195">arXiv:2301.04195</a></li>
+  <li>M. Deitke et al. Objaverse: A Universe of Annotated 3D Objects. CVPR 2023. <a href="https://arxiv.org/abs/2212.08051">arXiv:2212.08051</a></li>
+  <li>A. Kumar, Z. Fu, D. Pathak, J. Malik. RMA: Rapid Motor Adaptation for Legged Robots. RSS 2021. <a href="https://arxiv.org/abs/2107.04034">arXiv:2107.04034</a></li>
+  <li>Z. Jiang, C.-C. Hsu, Y. Zhu. Ditto: Building Digital Twins of Articulated Objects from Interaction. CVPR 2022.</li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

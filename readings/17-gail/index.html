@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated GAIL</title>
+<meta name="description" content="Generative Adversarial Imitation Learning from the ground up: occupancy measures, inverse RL as convex duality, the regularizer that turns IRL into a GAN, and every derivation behind matching an expert with a discriminator and TRPO.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated GAIL</h1>
+<p class="post-date">Paper: Jonathan Ho and Stefano Ermon, "Generative Adversarial Imitation Learning" (NeurIPS 2016) · <a href="https://arxiv.org/abs/1606.03476">arXiv</a></p>
+
+<p>Suppose we want a robot arm to slide a peg into a hole the way a skilled operator does. We have a few dozen recorded demonstrations: at every moment, what the arm saw and what it did. We do <em>not</em> have a reward function (writing one that captures "insert it the way the expert does" is the hard part), and we cannot ask the operator for more help while we train. What is the best way to turn those recordings into a policy?</p>
+
+<p>The simplest answer, <strong>behavioral cloning</strong>, treats the recordings as a supervised dataset. It works when data is plentiful, but small mistakes push the robot into states the expert never visited, and errors compound. The more principled answer, <strong>inverse reinforcement learning</strong> (IRL), first infers a cost function that explains the expert and then runs reinforcement learning on it. That fixes compounding errors, but it is slow: many IRL algorithms solve a full RL problem in an inner loop, and in the end we only wanted the policy anyway.</p>
+
+<p>Ho and Ermon ask a sharp question: if we run RL on the cost that IRL recovers, what policy do we get, and can we compute it directly? Their answer is the paper's one big idea: <strong>RL after IRL is the same as finding a policy whose distribution of state-action pairs matches the expert's, measured by a divergence that depends on how IRL regularizes its costs.</strong> Pick one particular regularizer and that divergence becomes the Jensen-Shannon divergence, which a GAN-style discriminator can estimate. The result is <strong>GAIL</strong>: a discriminator learns to tell expert pairs from learner pairs, and the policy is trained with TRPO to fool it.</p>
+
+<p>In this post we will build all of that from scratch: occupancy measures, causal entropy, convex conjugates and Lagrangian duality, GANs and policy gradients, then the paper's characterization theorem, its proof, the special cases, the GAIL regularizer and why it yields Jensen-Shannon, and finally the algorithm and the experiments with their real numbers.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 720 272" role="img" aria-label="Three routes from expert demonstrations to a policy: behavioral cloning, IRL followed by RL, and GAIL">
+    <text class="t-sm t-muted" x="150" y="20">Behavioral cloning: one supervised fit</text>
+    <rect class="f-blue" x="150" y="28" width="130" height="46" rx="8"/>
+    <text x="215" y="56" text-anchor="middle">Expert demos</text>
+    <line class="ln" x1="280" y1="51" x2="303" y2="51" marker-end="url(#ah)"/>
+    <rect class="f-green" x="305" y="28" width="250" height="46" rx="8"/>
+    <text x="430" y="56" text-anchor="middle">Supervised learning: a ≈ π(s)</text>
+    <line class="ln" x1="555" y1="51" x2="578" y2="51" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="580" y="28" width="120" height="46" rx="8"/>
+    <text x="640" y="56" text-anchor="middle">Policy π</text>
+
+    <text class="t-sm t-muted" x="150" y="110">IRL, then RL: learn a cost, then solve RL on it (RL also inside IRL)</text>
+    <rect class="f-blue" x="150" y="118" width="130" height="46" rx="8"/>
+    <text x="215" y="146" text-anchor="middle">Expert demos</text>
+    <line class="ln" x1="280" y1="141" x2="303" y2="141" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="305" y="118" width="115" height="46" rx="8"/>
+    <text class="t-sm" x="362" y="137" text-anchor="middle">IRL:</text>
+    <text class="t-sm" x="362" y="154" text-anchor="middle">find a cost c</text>
+    <line class="ln" x1="420" y1="141" x2="438" y2="141" marker-end="url(#ah)"/>
+    <rect class="f-green" x="440" y="118" width="115" height="46" rx="8"/>
+    <text class="t-sm" x="497" y="137" text-anchor="middle">RL on c</text>
+    <text class="t-sm" x="497" y="154" text-anchor="middle">(to convergence)</text>
+    <line class="ln" x1="555" y1="141" x2="578" y2="141" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="580" y="118" width="120" height="46" rx="8"/>
+    <text x="640" y="146" text-anchor="middle">Policy π</text>
+
+    <text class="t-sm t-muted" x="150" y="200">GAIL: one adversarial loop, no cost ever solved to convergence</text>
+    <rect class="f-blue" x="150" y="208" width="130" height="50" rx="8"/>
+    <text x="215" y="238" text-anchor="middle">Expert demos</text>
+    <line class="ln" x1="280" y1="233" x2="303" y2="233" marker-end="url(#ah)"/>
+    <rect class="none ln-muted" x="305" y="204" width="250" height="58" rx="10"/>
+    <rect class="f-purple" x="312" y="210" width="108" height="46" rx="8"/>
+    <text class="t-sm" x="366" y="229" text-anchor="middle">Discriminator</text>
+    <text class="t-sm" x="366" y="246" text-anchor="middle">D(s, a)</text>
+    <line class="ln" x1="420" y1="226" x2="446" y2="226" marker-end="url(#ah)"/>
+    <line class="ln" x1="448" y1="242" x2="422" y2="242" marker-end="url(#ah)"/>
+    <rect class="f-green" x="448" y="210" width="100" height="46" rx="8"/>
+    <text class="t-sm" x="498" y="229" text-anchor="middle">Policy step</text>
+    <text class="t-sm" x="498" y="246" text-anchor="middle">(TRPO)</text>
+    <line class="ln" x1="555" y1="233" x2="578" y2="233" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="580" y="208" width="120" height="50" rx="8"/>
+    <text x="640" y="238" text-anchor="middle">Policy π</text>
+    <text class="t-sm t-muted" x="20" y="51">route 1</text>
+    <text class="t-sm t-muted" x="20" y="141">route 2</text>
+    <text class="t-sm t-muted" x="20" y="233">route 3</text>
+  </svg>
+  <figcaption>Three ways to turn demonstrations into a policy. Behavioral cloning fits actions directly. Classic IRL learns a cost and then runs RL on it (and usually runs RL repeatedly inside IRL too). GAIL interleaves a small discriminator update with a small policy step, and never solves an RL problem to convergence.</figcaption>
+</figure>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need: occupancy measures, entropy, divergences, convex conjugates, duality, GANs and TRPO. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation, including the appendix proofs. Part 4 covers the algorithm, the hyperparameters and the results.</p>
+  <p><strong>Paper version.</strong> We follow arXiv v1 (June 2016). Its sign convention matters: the discriminator outputs values near 1 on the <em>learner's</em> pairs and near 0 on the <em>expert's</em>, and the policy's cost is \(\log D(s,a)\). We will flag this every time it matters.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">Part 1 · A high-level look</a></li>
+    <li><a href="#two-roads">Two old roads: cloning and inverse RL</a></li>
+    <li><a href="#occupancy-view">Part 2 · Policies as clouds of state-action pairs</a></li>
+    <li><a href="#regularizer-dial">One dial, three algorithms</a></li>
+    <li><a href="#gail-regularizer">The regularizer that became a classifier</a></li>
+    <li><a href="#adversarial-loop">The adversarial loop</a></li>
+    <li><a href="#networks">Inside the networks</a></li>
+    <li><a href="#derive-main">Part 3 · Deriving the main characterization</a></li>
+    <li><a href="#derive-exact">No regularizer: exact occupancy matching</a></li>
+    <li><a href="#derive-al">Indicator regularizer: apprenticeship learning</a></li>
+    <li><a href="#derive-ga">The GAIL regularizer and Jensen-Shannon</a></li>
+    <li><a href="#derive-gradients">Gradients for the two players</a></li>
+    <li><a href="#training">Part 4 · Training GAIL</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#limits">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>GAIL sits where three fields meet: reinforcement learning (MDPs, policy gradients, TRPO), convex optimization (conjugates, duality, saddle points) and generative modeling (GANs, divergences). None of it is hard once each piece is laid out, so we will go one concept at a time, from basic to advanced. Each concept gets an analogy, the definition with every symbol named, a tiny example with numbers you can check by hand, and a pointer to where the paper uses it.</p>
+
+<p>We will use one color scheme for the whole post: <span class="w-blue">blue</span> is the expert (\(\class{m-blue}{\pi_E}\), \(\class{m-blue}{\rho_{\pi_E}}\)), <span class="w-pink">pink</span> is the learner (\(\class{m-pink}{\pi}\), \(\class{m-pink}{\rho_\pi}\)), <span class="w-purple">purple</span> is the cost and the discriminator (\(\class{m-purple}{c}\), \(\class{m-purple}{D}\)), <span class="w-orange">orange</span> is entropy (\(\class{m-orange}{H}\), \(\class{m-orange}{\lambda}\)), and <span class="w-green">green</span> is the cost regularizer (\(\class{m-green}{\psi}\), \(\class{m-green}{\psi^*}\)).</p>
+
+<h3 id="primer-expectation">1. Expectations, sampling and empirical averages</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A gripper picks a cup 1,000 times. The "expected grasp time" is what the average of those 1,000 times settles toward as we keep going. We never see the true expectation; we see averages over the trials we ran.</p></div>
+<p>For a random quantity \(x\) with probability \(p(x)\) and any function \(f\), the <strong>expectation</strong> is the probability-weighted average</p>
+$$ \mathbb{E}_{x\sim p}[f(x)] = \sum_x p(x)\, f(x). $$
+<p>With samples \(x_1,\dots,x_N\) drawn from \(p\), the <strong>empirical expectation</strong> \(\hat{\mathbb{E}}[f] = \frac1N\sum_{i=1}^N f(x_i)\) estimates it, and the estimate gets better as \(N\) grows. A <strong>conditional probability</strong> \(p(a\mid s)\) is the probability of \(a\) once we know \(s\); a policy is exactly such a thing.</p>
+<p><strong>Tiny example.</strong> A die-like action takes values 1, 2, 3 with probabilities 0.2, 0.5, 0.3. Then \(\mathbb{E}[x] = 0.2\cdot1 + 0.5\cdot 2 + 0.3\cdot 3 = 2.1\). Three samples 2, 2, 3 give \(\hat{\mathbb{E}}[x] = 7/3 \approx 2.33\), a noisy estimate of 2.1.</p>
+<p><strong>Where it shows up here.</strong> The paper writes \(\mathbb{E}_\pi\) for an expectation over trajectories of policy \(\pi\) and \(\hat{\mathbb{E}}_{\tau}\) for an average over sampled trajectories \(\tau\). The expert is only ever available through \(\hat{\mathbb{E}}_{\tau_E}\).</p>
+
+<h3 id="primer-mdp">2. MDPs, policies and discounted cost</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot arm at a workbench. At each tick it looks (state), moves (action), the world responds (next state) and a meter charges it some cost. Its job is to keep the total bill low.</p></div>
+<p>A <strong>Markov decision process</strong> has states \(s\in\mathcal{S}\), actions \(a\in\mathcal{A}\), a start distribution \(p_0(s)\), dynamics \(P(s'\mid s,a)\) (probability of landing in \(s'\) after action \(a\) in state \(s\)), and a discount \(\gamma\in[0,1)\). A <strong>stationary stochastic policy</strong> \(\pi(a\mid s)\) gives a distribution over actions in each state; \(\Pi\) is the set of all of them. The paper works with a <strong>cost</strong> \(c(s,a)\) to minimize instead of a reward to maximize (cost = minus reward), and defines</p>
+$$ \mathbb{E}_\pi[c(s,a)] \;\triangleq\; \mathbb{E}\Big[\sum_{t=0}^\infty \gamma^t c(s_t,a_t)\Big],\quad s_0\sim p_0,\; a_t\sim\pi(\cdot\mid s_t),\; s_{t+1}\sim P(\cdot\mid s_t,a_t). $$
+<p>Watch the notation: \(\mathbb{E}_\pi[c(s,a)]\) is the <em>discounted sum</em> of costs along a trajectory, not a one-step average. The paper uses this shorthand everywhere.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 640 200" role="img" aria-label="The agent-environment loop of an MDP">
+    <rect class="f-green" x="40" y="72" width="190" height="58" rx="8"/>
+    <text x="135" y="98" text-anchor="middle">Policy</text>
+    <text class="t-sm" x="135" y="117" text-anchor="middle">a ~ π(a | s)</text>
+    <rect class="f-gray" x="410" y="72" width="190" height="58" rx="8"/>
+    <text x="505" y="98" text-anchor="middle">Environment</text>
+    <text class="t-sm" x="505" y="117" text-anchor="middle">s′ ~ P(s′ | s, a)</text>
+    <path class="s-pink" d="M135,72 V40 H505 V69" marker-end="url(#ah)"/>
+    <text class="t-sm" x="320" y="32" text-anchor="middle">action a</text>
+    <path class="s-blue" d="M505,130 V162 H135 V133" marker-end="url(#ah)"/>
+    <text class="t-sm" x="320" y="154" text-anchor="middle">next state s′</text>
+    <text class="t-sm" x="320" y="186" text-anchor="middle">cost c(s, a) is charged each step, discounted by γ^t</text>
+  </svg>
+  <figcaption>The MDP loop. In imitation learning the cost is unknown; we only see what an expert did inside this loop.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> A cost of 1 per step for 3 steps and then 0 forever, with \(\gamma=0.9\): \(\mathbb{E}_\pi[c] = 1 + 0.9 + 0.81 = 2.71\).</p>
+<p><strong>Where it shows up here.</strong> Every objective in the paper (Eqs. 1-18) is written with \(\mathbb{E}_\pi[\cdot]\) in this discounted sense. The theory in Sec. 3 assumes finite \(\mathcal{S}\) and \(\mathcal{A}\); the experiments use continuous ones.</p>
+
+<h3 id="primer-occupancy">3. Occupancy measures</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Put a paint brush on the robot's wrist and let it run the policy forever. Every time it is in state \(s\) and takes action \(a\), it drops paint on the square \((s,a)\), with the drops fading by \(\gamma\) each step. The final paint map is the <strong>occupancy measure</strong>: where the policy spends its (discounted) time.</p></div>
+<p>For a policy \(\pi\), its occupancy measure \(\rho_\pi:\mathcal{S}\times\mathcal{A}\to\mathbb{R}\) is</p>
+$$ \rho_\pi(s,a) = \pi(a\mid s)\sum_{t=0}^\infty \gamma^t\, P(s_t = s\mid \pi). $$
+<p>The sum is the discounted number of visits to \(s\); multiplying by \(\pi(a\mid s)\) splits those visits across actions. Two facts make it the hero of the paper. First, any expected cost becomes a dot product: \(\mathbb{E}_\pi[c(s,a)] = \sum_{s,a}\rho_\pi(s,a)\,c(s,a)\). Second, \(\rho_\pi\) is not a probability distribution: its entries sum to \(\sum_t\gamma^t = 1/(1-\gamma)\). Dividing by that constant gives the "normalized discounted state-action distribution", but the paper keeps \(\rho\) unnormalized.</p>
+<p><strong>Which tables are valid occupancy measures?</strong> Not every nonnegative table can come from a policy, because the robot has to physically get to a state before it can act there. The valid ones are exactly the tables that satisfy a <strong>Bellman flow</strong> constraint (a standard result the paper cites from Puterman):</p>
+$$ \mathcal{D} = \Big\{\rho \ge 0 \;:\; \sum_a \rho(s,a) = p_0(s) + \gamma\sum_{s',a'} P(s\mid s',a')\,\rho(s',a') \;\;\forall s\in\mathcal{S}\Big\}. $$
+<p>Read it as "paint that leaves state \(s\) = paint that starts at \(s\) + discounted paint that flows into \(s\)". These are linear (affine) constraints, so \(\mathcal{D}\) is a convex set, a fact the proofs will lean on. And there is a <strong>one-to-one correspondence</strong> between policies and valid occupancy measures (Proposition 3.1, Theorem 2 of Syed et al.): from any \(\rho\in\mathcal{D}\) we can read the policy back off as</p>
+$$ \pi_\rho(a\mid s) = \frac{\rho(s,a)}{\sum_{a'}\rho(s,a')}, $$
+<p>and \(\pi_\rho\) is the only policy whose occupancy measure is \(\rho\). So "find a policy" and "find a valid occupancy measure" are the same search, just in different coordinates. We prove this in Part 3.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 268" role="img" aria-label="A two-state grasping MDP and its occupancy measure values">
+    <circle class="f-blue" cx="170" cy="112" r="44"/>
+    <text x="170" y="108" text-anchor="middle">s1</text>
+    <text class="t-sm" x="170" y="126" text-anchor="middle">not grasped</text>
+    <circle class="f-blue" cx="480" cy="112" r="44"/>
+    <text x="480" y="108" text-anchor="middle">s2</text>
+    <text class="t-sm" x="480" y="126" text-anchor="middle">grasped</text>
+    <line class="s-pink" x1="214" y1="112" x2="434" y2="112" marker-end="url(#ah)"/>
+    <text class="t-sm" x="324" y="102" text-anchor="middle">grasp (π = 0.5)</text>
+    <path class="s-pink" d="M150,73 C122,24 218,24 190,73" marker-end="url(#ah)"/>
+    <text class="t-sm" x="170" y="28" text-anchor="middle">wait (π = 0.5)</text>
+    <path class="s-pink" d="M460,73 C432,24 528,24 500,73" marker-end="url(#ah)"/>
+    <text class="t-sm" x="480" y="28" text-anchor="middle">hold (π = 1)</text>
+    <text class="t-sm" x="40" y="194">ρ(s1, wait) = 0.91</text>
+    <rect class="f-pink" x="200" y="182" width="30" height="16" rx="2"/>
+    <text class="t-sm" x="40" y="220">ρ(s1, grasp) = 0.91</text>
+    <rect class="f-pink" x="200" y="208" width="30" height="16" rx="2"/>
+    <text class="t-sm" x="40" y="246">ρ(s2, hold) = 8.18</text>
+    <rect class="f-pink" x="200" y="234" width="273" height="16" rx="2"/>
+    <text class="t-sm t-muted" x="490" y="246">total = 1/(1 − γ) = 10</text>
+  </svg>
+  <figcaption>A two-state grasping MDP with γ = 0.9. The policy waits or grasps with equal odds in <em>s</em><sub>1</sub>; once grasped it holds forever. The bars are its occupancy measure (worked out in the example below).</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> In the figure, the robot starts in \(s_1\). It stays there with probability 0.5 per step, so \(P(s_t=s_1) = 0.5^t\) and the discounted visits to \(s_1\) are \(\sum_t (0.9\cdot0.5)^t = 1/0.55 \approx 1.818\). Splitting by the policy: \(\rho(s_1,\text{wait}) = \rho(s_1,\text{grasp}) \approx 0.909\). The rest of the total mass, \(10 - 1.818 = 8.182\), sits on \((s_2,\text{hold})\). Check the flow constraint at \(s_2\): \(8.182 \overset{?}{=} 0 + 0.9\,(0.909 + 8.182) = 8.182\). Yes. Read the policy back: \(\pi(\text{grasp}\mid s_1) = 0.909/1.818 = 0.5\). If the cost were 1 per step in \(s_1\) and 0 in \(s_2\), the expected discounted cost would be \(\sum\rho c = 1.818\).</p>
+<p><strong>Where it shows up here.</strong> Everywhere. Proposition 3.2 is a statement about \(\rho_\pi - \rho_{\pi_E}\), the discriminator in GAIL classifies samples from \(\rho_\pi\) versus \(\rho_{\pi_E}\), and the whole method is "make the learner's paint map look like the expert's".</p>
+
+<h3 id="primer-entropy">4. Entropy and causal entropy</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A gripper controller that always closes at exactly the same moment is predictable (low entropy). One that closes "somewhere in this window" is less predictable (higher entropy). Entropy measures how spread out a choice is.</p></div>
+<p>For a distribution \(p\) over a finite set, the <strong>entropy</strong> is \(H(p) = -\sum_x p(x)\log p(x)\), measured in nats when \(\log\) is the natural log (as in the paper). It is 0 for a deterministic choice and largest, \(\log K\), for a uniform choice over \(K\) options. For a policy acting over time, the paper uses the \(\gamma\)-discounted <strong>causal entropy</strong></p>
+$$ \class{m-orange}{H}(\pi) \;\triangleq\; \mathbb{E}_\pi[-\log \pi(a\mid s)] = \sum_{s,a}\rho_\pi(s,a)\,\big(-\log\pi(a\mid s)\big), $$
+<p>which is the per-step action entropy, summed along the trajectory with discounting. "Causal" means each action's randomness is measured given only the past (the current state), never the future.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 600 210" role="img" aria-label="Entropy of a peaked and a uniform two-action distribution">
+    <line class="ln" x1="50" y1="165" x2="250" y2="165"/>
+    <rect class="f-pink" x="85" y="57" width="44" height="108"/>
+    <rect class="f-pink" x="165" y="153" width="44" height="12"/>
+    <text class="t-sm" x="107" y="183" text-anchor="middle">close</text>
+    <text class="t-sm" x="187" y="183" text-anchor="middle">open</text>
+    <text class="t-sm" x="107" y="50" text-anchor="middle">0.9</text>
+    <text class="t-sm" x="187" y="146" text-anchor="middle">0.1</text>
+    <text x="150" y="24" text-anchor="middle">peaked: H = 0.33 nats</text>
+    <line class="ln" x1="350" y1="165" x2="550" y2="165"/>
+    <rect class="f-pink" x="385" y="105" width="44" height="60"/>
+    <rect class="f-pink" x="465" y="105" width="44" height="60"/>
+    <text class="t-sm" x="407" y="183" text-anchor="middle">close</text>
+    <text class="t-sm" x="487" y="183" text-anchor="middle">open</text>
+    <text class="t-sm" x="407" y="98" text-anchor="middle">0.5</text>
+    <text class="t-sm" x="487" y="98" text-anchor="middle">0.5</text>
+    <text x="450" y="24" text-anchor="middle">uniform: H = log 2 = 0.69 nats</text>
+  </svg>
+  <figcaption>Two gripper action distributions in one state. The uniform one has the maximum entropy for two actions, log 2.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> For (0.9, 0.1): \(H = -0.9\ln 0.9 - 0.1\ln 0.1 = 0.095 + 0.230 = 0.325\) nats. For (0.5, 0.5): \(H = \ln 2 = 0.693\). In the grasping MDP above, \(s_1\) has action entropy \(\ln 2\) and \(s_2\) has entropy 0 (one action), so the causal entropy is \(1.818\times 0.693 + 8.182\times 0 = 1.260\) nats.</p>
+<p><strong>Where it shows up here.</strong> MaxEnt IRL (Eq. 1) and the RL step (Eq. 2) both subtract \(\class{m-orange}{H}(\pi)\), which breaks ties between equally cheap policies by preferring the most random one. In GAIL it becomes an optional regularizer weighted by \(\class{m-orange}{\lambda}\) (Eq. 15). Lemma 3.1 rewrites it as a strictly concave function of \(\rho\), which is what makes the answer unique.</p>
+
+<h3 id="primer-divergence">5. KL and Jensen-Shannon divergence</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Two operators demonstrate the same insertion. A divergence is a single number for "how differently they behave". KL is like asking how surprised you are when you expected operator A and watched operator B. Jensen-Shannon asks both people to compare themselves to their average, which makes it symmetric and bounded.</p></div>
+<p>For distributions \(p\) and \(q\), the <strong>Kullback-Leibler divergence</strong> is</p>
+$$ D_{\mathrm{KL}}(p\,\|\,q) = \sum_x p(x)\log\frac{p(x)}{q(x)} \;\ge\; 0, $$
+<p>zero only when \(p=q\), and not symmetric. The <strong>Jensen-Shannon divergence</strong> compares each to the mixture \(m = \tfrac12(p+q)\):</p>
+$$ \mathrm{JSD}(p,q) = \tfrac12 D_{\mathrm{KL}}(p\,\|\,m) + \tfrac12 D_{\mathrm{KL}}(q\,\|\,m), \qquad 0 \le \mathrm{JSD} \le \log 2. $$
+<p>It is symmetric, always finite (because \(m\) is positive wherever \(p\) or \(q\) is), and its square root is a true metric. <strong>Notation warning:</strong> the paper defines \(D_{\mathrm{JS}}(p,q) \triangleq D_{\mathrm{KL}}(p\,\|\,m) + D_{\mathrm{KL}}(q\,\|\,m)\) <em>without</em> the halves, so the paper's \(D_{\mathrm{JS}}\) equals \(2\,\mathrm{JSD}\). We will keep both symbols apart.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 640 214" role="img" aria-label="Two densities and their mixture">
+    <line class="ln" x1="40" y1="180" x2="600" y2="180"/>
+    <path class="s-blue" d="M40.0,180.0 L47.0,179.9 L54.0,179.9 L61.0,179.8 L68.0,179.7 L75.0,179.6 L82.0,179.3 L89.0,179.0 L96.0,178.5 L103.0,177.9 L110.0,177.0 L117.0,175.8 L124.0,174.2 L131.0,172.1 L138.0,169.4 L145.0,166.1 L152.0,162.0 L159.0,157.1 L166.0,151.2 L173.0,144.5 L180.0,136.8 L187.0,128.3 L194.0,119.1 L201.0,109.4 L208.0,99.3 L215.0,89.3 L222.0,79.6 L229.0,70.6 L236.0,62.6 L243.0,56.0 L250.0,51.1 L257.0,48.1 L264.0,47.0 L271.0,48.1 L278.0,51.1 L285.0,56.0 L292.0,62.6 L299.0,70.6 L306.0,79.6 L313.0,89.3 L320.0,99.3 L327.0,109.4 L334.0,119.1 L341.0,128.3 L348.0,136.8 L355.0,144.5 L362.0,151.2 L369.0,157.1 L376.0,162.0 L383.0,166.1 L390.0,169.4 L397.0,172.1 L404.0,174.2 L411.0,175.8 L418.0,177.0 L425.0,177.9 L432.0,178.5 L439.0,179.0 L446.0,179.3 L453.0,179.6 L460.0,179.7 L467.0,179.8 L474.0,179.9 L481.0,179.9 L488.0,180.0 L495.0,180.0 L502.0,180.0 L509.0,180.0 L516.0,180.0 L523.0,180.0 L530.0,180.0 L537.0,180.0 L544.0,180.0 L551.0,180.0 L558.0,180.0 L565.0,180.0 L572.0,180.0 L579.0,180.0 L586.0,180.0 L593.0,180.0 L600.0,180.0"/>
+    <path class="s-pink" d="M40.0,180.0 L47.0,180.0 L54.0,180.0 L61.0,180.0 L68.0,180.0 L75.0,180.0 L82.0,180.0 L89.0,180.0 L96.0,180.0 L103.0,180.0 L110.0,180.0 L117.0,180.0 L124.0,180.0 L131.0,180.0 L138.0,180.0 L145.0,180.0 L152.0,180.0 L159.0,180.0 L166.0,180.0 L173.0,180.0 L180.0,180.0 L187.0,179.9 L194.0,179.9 L201.0,179.8 L208.0,179.7 L215.0,179.6 L222.0,179.3 L229.0,179.0 L236.0,178.5 L243.0,177.9 L250.0,177.0 L257.0,175.8 L264.0,174.2 L271.0,172.1 L278.0,169.4 L285.0,166.1 L292.0,162.0 L299.0,157.1 L306.0,151.2 L313.0,144.5 L320.0,136.8 L327.0,128.3 L334.0,119.1 L341.0,109.4 L348.0,99.3 L355.0,89.3 L362.0,79.6 L369.0,70.6 L376.0,62.6 L383.0,56.0 L390.0,51.1 L397.0,48.1 L404.0,47.0 L411.0,48.1 L418.0,51.1 L425.0,56.0 L432.0,62.6 L439.0,70.6 L446.0,79.6 L453.0,89.3 L460.0,99.3 L467.0,109.4 L474.0,119.1 L481.0,128.3 L488.0,136.8 L495.0,144.5 L502.0,151.2 L509.0,157.1 L516.0,162.0 L523.0,166.1 L530.0,169.4 L537.0,172.1 L544.0,174.2 L551.0,175.8 L558.0,177.0 L565.0,177.9 L572.0,178.5 L579.0,179.0 L586.0,179.3 L593.0,179.6 L600.0,179.7"/>
+    <path class="ln-muted" d="M40.0,180.0 L47.0,180.0 L54.0,179.9 L61.0,179.9 L68.0,179.9 L75.0,179.8 L82.0,179.7 L89.0,179.5 L96.0,179.3 L103.0,178.9 L110.0,178.5 L117.0,177.9 L124.0,177.1 L131.0,176.0 L138.0,174.7 L145.0,173.0 L152.0,171.0 L159.0,168.5 L166.0,165.6 L173.0,162.2 L180.0,158.4 L187.0,154.1 L194.0,149.5 L201.0,144.6 L208.0,139.5 L215.0,134.4 L222.0,129.5 L229.0,124.8 L236.0,120.6 L243.0,117.0 L250.0,114.0 L257.0,111.9 L264.0,110.6 L271.0,110.1 L278.0,110.3 L285.0,111.1 L292.0,112.3 L299.0,113.8 L306.0,115.4 L313.0,116.9 L320.0,118.1 L327.0,118.9 L334.0,119.1 L341.0,118.9 L348.0,118.1 L355.0,116.9 L362.0,115.4 L369.0,113.8 L376.0,112.3 L383.0,111.1 L390.0,110.3 L397.0,110.1 L404.0,110.6 L411.0,111.9 L418.0,114.0 L425.0,117.0 L432.0,120.6 L439.0,124.8 L446.0,129.5 L453.0,134.4 L460.0,139.5 L467.0,144.6 L474.0,149.5 L481.0,154.1 L488.0,158.4 L495.0,162.2 L502.0,165.6 L509.0,168.5 L516.0,171.0 L523.0,173.0 L530.0,174.7 L537.0,176.0 L544.0,177.1 L551.0,177.9 L558.0,178.5 L565.0,178.9 L572.0,179.3 L579.0,179.5 L586.0,179.7 L593.0,179.8 L600.0,179.9"/>
+    <text class="t-sm" x="190" y="40" text-anchor="middle">p (expert)</text>
+    <text class="t-sm" x="470" y="40" text-anchor="middle">q (learner)</text>
+    <text class="t-sm t-muted" x="334" y="104" text-anchor="middle">m = (p + q)/2</text>
+    <text class="t-sm t-muted" x="320" y="204" text-anchor="middle">x (any variable, e.g. a state-action pair)</text>
+  </svg>
+  <figcaption>Jensen-Shannon compares each distribution to the dashed mixture <em>m</em>. Since <em>m</em> covers both bumps, neither KL term can blow up, even where one distribution is zero.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Let \(p = (0.5, 0.5)\) and \(q=(0.9, 0.1)\). Then \(D_{\mathrm{KL}}(p\|q) = 0.5\ln\tfrac{0.5}{0.9} + 0.5\ln\tfrac{0.5}{0.1} = 0.511\) but \(D_{\mathrm{KL}}(q\|p) = 0.368\) (not symmetric). With \(m = (0.7, 0.3)\): \(D_{\mathrm{KL}}(p\|m) = 0.0872\) and \(D_{\mathrm{KL}}(q\|m) = 0.1163\), so \(\mathrm{JSD} = 0.1017\) nats, and the paper's \(D_{\mathrm{JS}} = 0.2035\).</p>
+<p><strong>Where it shows up here.</strong> Eq. (15): GAIL minimizes \(D_{\mathrm{JS}}(\rho_\pi, \rho_{\pi_E})\) between occupancy measures. TRPO uses KL to limit how far each policy update moves.</p>
+
+<h3 id="primer-logistic">6. Logistic regression and binary cross-entropy</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A quality inspector looks at a grasp and says "I'm 88% sure this came from the expert". Logistic regression is that inspector: a score squashed into a probability, trained by penalizing confident mistakes.</p></div>
+<p>A classifier outputs a <strong>logit</strong> \(z\) (any real number) and squashes it with the <strong>sigmoid</strong> \(\sigma(z) = 1/(1+e^{-z})\in(0,1)\). For a label \(y\in\{0,1\}\), the <strong>binary cross-entropy</strong> (negative log-likelihood) is</p>
+$$ \ell(z, y) = -\,y\log\sigma(z) - (1-y)\log\big(1-\sigma(z)\big). $$
+<p>Two identities we will need: \(1-\sigma(z) = \sigma(-z)\), and \(-\log\sigma(z) = \log(1+e^{-z})\), which is called the <strong>logistic loss</strong> \(\phi(z) = \log(1+e^{-z})\). It is convex and strictly decreasing.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 660 214" role="img" aria-label="Sigmoid function and binary cross-entropy losses">
+    <line class="ln" x1="40" y1="170" x2="300" y2="170"/>
+    <line class="ln-muted" x1="170" y1="20" x2="170" y2="170"/>
+    <line class="ln-muted" x1="40" y1="95" x2="300" y2="95"/>
+    <path class="s-purple" d="M40.0,169.6 L44.3,169.5 L48.7,169.4 L53.0,169.3 L57.3,169.2 L61.7,169.0 L66.0,168.8 L70.3,168.5 L74.7,168.2 L79.0,167.8 L83.3,167.3 L87.7,166.7 L92.0,166.0 L96.3,165.2 L100.7,164.1 L105.0,162.9 L109.3,161.4 L113.7,159.6 L118.0,157.5 L122.3,155.0 L126.7,152.1 L131.0,148.7 L135.3,144.8 L139.7,140.3 L144.0,135.3 L148.3,129.7 L152.7,123.5 L157.0,116.8 L161.3,109.8 L165.7,102.5 L170.0,95.0 L174.3,87.5 L178.7,80.2 L183.0,73.2 L187.3,66.5 L191.7,60.3 L196.0,54.7 L200.3,49.7 L204.7,45.2 L209.0,41.3 L213.3,37.9 L217.7,35.0 L222.0,32.5 L226.3,30.4 L230.7,28.6 L235.0,27.1 L239.3,25.9 L243.7,24.8 L248.0,24.0 L252.3,23.3 L256.7,22.7 L261.0,22.2 L265.3,21.8 L269.7,21.5 L274.0,21.2 L278.3,21.0 L282.7,20.8 L287.0,20.7 L291.3,20.6 L295.7,20.5 L300.0,20.4"/>
+    <text class="t-sm" x="172" y="14" text-anchor="middle">σ(z)</text>
+    <text class="t-sm t-muted" x="34" y="99" text-anchor="end">0.5</text>
+    <text class="t-sm t-muted" x="170" y="190" text-anchor="middle">logit z (0 at center)</text>
+    <line class="ln" x1="360" y1="170" x2="620" y2="170"/>
+    <line class="ln-muted" x1="490" y1="20" x2="490" y2="170"/>
+    <path class="s-blue" d="M360.0,20.0 L364.3,24.9 L368.7,29.9 L373.0,34.9 L377.3,39.9 L381.7,44.8 L386.0,49.8 L390.3,54.7 L394.7,59.7 L399.0,64.6 L403.3,69.5 L407.7,74.4 L412.0,79.3 L416.3,84.2 L420.7,89.0 L425.0,93.8 L429.3,98.5 L433.7,103.2 L438.0,107.8 L442.3,112.4 L446.7,116.8 L451.0,121.2 L455.3,125.4 L459.7,129.5 L464.0,133.4 L468.3,137.2 L472.7,140.7 L477.0,144.1 L481.3,147.2 L485.7,150.0 L490.0,152.7 L494.3,155.0 L498.7,157.2 L503.0,159.1 L507.3,160.7 L511.7,162.2 L516.0,163.4 L520.3,164.5 L524.7,165.4 L529.0,166.2 L533.3,166.8 L537.7,167.4 L542.0,167.8 L546.3,168.2 L550.7,168.5 L555.0,168.8 L559.3,169.0 L563.7,169.2 L568.0,169.3 L572.3,169.4 L576.7,169.5 L581.0,169.6 L585.3,169.7 L589.7,169.7 L594.0,169.8 L598.3,169.8 L602.7,169.9 L607.0,169.9 L611.3,169.9 L615.7,169.9 L620.0,169.9"/>
+    <path class="s-pink" d="M360.0,169.9 L364.3,169.9 L368.7,169.9 L373.0,169.9 L377.3,169.9 L381.7,169.8 L386.0,169.8 L390.3,169.7 L394.7,169.7 L399.0,169.6 L403.3,169.5 L407.7,169.4 L412.0,169.3 L416.3,169.2 L420.7,169.0 L425.0,168.8 L429.3,168.5 L433.7,168.2 L438.0,167.8 L442.3,167.4 L446.7,166.8 L451.0,166.2 L455.3,165.4 L459.7,164.5 L464.0,163.4 L468.3,162.2 L472.7,160.7 L477.0,159.1 L481.3,157.2 L485.7,155.0 L490.0,152.7 L494.3,150.0 L498.7,147.2 L503.0,144.1 L507.3,140.7 L511.7,137.2 L516.0,133.4 L520.3,129.5 L524.7,125.4 L529.0,121.2 L533.3,116.8 L537.7,112.4 L542.0,107.8 L546.3,103.2 L550.7,98.5 L555.0,93.8 L559.3,89.0 L563.7,84.2 L568.0,79.3 L572.3,74.4 L576.7,69.5 L581.0,64.6 L585.3,59.7 L589.7,54.7 L594.0,49.8 L598.3,44.8 L602.7,39.9 L607.0,34.9 L611.3,29.9 L615.7,24.9 L620.0,20.0"/>
+    <text class="t-sm" x="402" y="40">loss if y = 1</text>
+    <text class="t-sm" x="540" y="40">loss if y = 0</text>
+    <text class="t-sm t-muted" x="490" y="190" text-anchor="middle">logit z</text>
+  </svg>
+  <figcaption>Left: the sigmoid turns a logit into a probability. Right: the cross-entropy loss is near zero for a confident correct answer and grows linearly for a confident wrong one.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> \(z=2\): \(\sigma(2) = 0.881\). If the label is 1, the loss is \(-\ln 0.881 = 0.127\); if the label is 0, the loss is \(-\ln 0.119 = 2.127\).</p>
+<p><strong>Where it shows up here.</strong> GAIL's discriminator is a logistic-regression classifier on \((s,a)\) pairs, and Appendix A.2 builds the GAIL regularizer from the logistic loss \(\phi\). In the paper's convention the learner's pairs play the role of label 1 and the expert's pairs label 0.</p>
+
+<h3 id="primer-irl">7. Inverse RL and maximum causal entropy IRL</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You watch a chef and try to write down the scoring rule they must be optimizing ("never let the sauce burn" matters more than "use fewer pans"). Inverse RL infers the cost from the behavior, instead of the behavior from the cost.</p></div>
+<p>Forward RL takes a cost and returns a good policy. <strong>Inverse RL</strong> takes an expert policy \(\class{m-blue}{\pi_E}\) (really, samples of it) and returns a cost under which the expert looks optimal. That question is badly posed on its own: the zero cost makes every policy optimal. <strong>Maximum causal entropy IRL</strong> (Ziebart et al.) fixes this by asking for a cost that gives the expert low cost and every other high-entropy policy high cost (Eq. 1 of the paper):</p>
+<div class="keyeq">
+<span class="label">Maximum causal entropy IRL (paper Eq. 1)</span>
+$$ \max_{\class{m-purple}{c}\in\mathcal{C}}\Big(\min_{\pi\in\Pi}\; -\class{m-orange}{H}(\pi) + \mathbb{E}_{\class{m-pink}{\pi}}[\class{m-purple}{c}(s,a)]\Big) - \mathbb{E}_{\class{m-blue}{\pi_E}}[\class{m-purple}{c}(s,a)] \tag{1} $$
+</div>
+<p>The inner minimum is the best "entropy-regularized cost" any policy can get under \(c\); the outer maximum picks the \(c\) that makes the expert's cost look as good as possible relative to that best. The forward problem that goes with it is entropy-regularized RL (Eq. 2):</p>
+<div class="keyeq">
+<span class="label">Entropy-regularized RL (paper Eq. 2)</span>
+$$ \mathrm{RL}(\class{m-purple}{c}) = \arg\min_{\pi\in\Pi}\; -\class{m-orange}{H}(\pi) + \mathbb{E}_\pi[\class{m-purple}{c}(s,a)] \tag{2} $$
+</div>
+<p><strong>Tiny example.</strong> Take one state and two actions with costs \(c = (0, 1)\) (think "gentle grasp" versus "crushing grasp"), one step, no discounting. Minimizing \(\sum_a \pi(a)\big(\log\pi(a) + c(a)\big)\) over distributions gives \(\pi(a)\propto e^{-c(a)}\) (set the derivative \(\log\pi(a) + 1 + c(a) + \mu\) to zero, with \(\mu\) the multiplier for \(\sum_a\pi(a) = 1\)). So \(\pi = (e^0, e^{-1})/(1 + e^{-1}) = (0.731, 0.269)\). The entropy term turns "always pick the cheapest" into "pick cheaper actions exponentially more often".</p>
+<p><strong>Where it shows up here.</strong> Eqs. (1)-(3) define what "RL after IRL" means. The whole of Sec. 3 asks what policy \(\mathrm{RL}(\tilde c)\) comes out when \(\tilde c\) is the cost IRL returns.</p>
+
+<h3 id="primer-conjugate">8. Convex functions and the convex conjugate</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Describe a bowl two ways: by its height at every point, or by the set of all flat boards you could lean against it at every tilt, each board pushed up until it just touches the bowl. For a convex bowl both descriptions carry the same information. The convex conjugate is the "boards" description.</p></div>
+<p>A function \(f\) is <strong>convex</strong> if the chord between any two points on its graph lies above the graph: \(f(\lambda y + (1-\lambda)y') \le \lambda f(y) + (1-\lambda) f(y')\) for \(\lambda\in[0,1]\). It is <strong>strictly convex</strong> if the inequality is strict whenever \(y\ne y'\) and \(0\lt\lambda\lt 1\); a strictly convex function has at most one minimizer. (Concave means \(-f\) is convex.) The paper allows \(f\) to take the value \(+\infty\) to encode constraints; "closed, proper" are technical conditions (no \(-\infty\), not \(+\infty\) everywhere, lower semicontinuous) that every function in this post satisfies.</p>
+<p>The <strong>convex conjugate</strong> (Fenchel conjugate) of \(f:\mathbb{R}^{\mathcal{S}\times\mathcal{A}}\to\overline{\mathbb{R}}\) is</p>
+$$ f^*(x) = \sup_{y\in\mathbb{R}^{\mathcal{S}\times\mathcal{A}}}\; x^\top y - f(y). $$
+<p>Here \(x\) and \(y\) are whole tables indexed by \((s,a)\), and \(x^\top y = \sum_{s,a} x(s,a)\,y(s,a)\). Geometrically, \(-f^*(x)\) is the intercept of the steepest line (hyperplane) with slope \(x\) that stays below \(f\). Three properties matter: \(f^*\) is always convex (a sup of linear functions); <strong>Fenchel-Young</strong>, \(f(y) + f^*(x) \ge x^\top y\); and for closed proper convex \(f\), conjugating twice gives \(f\) back (\(f^{**} = f\)).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 600 250" role="img" aria-label="Geometry of the convex conjugate: a supporting line of slope x touches the convex function">
+    <line class="ln-muted" x1="60" y1="160" x2="560" y2="160"/>
+    <line class="ln-muted" x1="174.3" y1="20" x2="174.3" y2="240"/>
+    <path class="s-green" d="M60.0,146.0 L68.0,147.9 L76.0,149.6 L84.0,151.3 L92.0,152.7 L100.0,154.1 L108.0,155.3 L116.0,156.4 L124.0,157.3 L132.0,158.1 L140.0,158.7 L148.0,159.3 L156.0,159.6 L164.0,159.9 L172.0,160.0 L180.0,160.0 L188.0,159.8 L196.0,159.5 L204.0,159.1 L212.0,158.5 L220.0,157.8 L228.0,156.9 L236.0,155.9 L244.0,154.8 L252.0,153.5 L260.0,152.1 L268.0,150.6 L276.0,148.9 L284.0,147.1 L292.0,145.1 L300.0,143.1 L308.0,140.8 L316.0,138.5 L324.0,136.0 L332.0,133.3 L340.0,130.6 L348.0,127.7 L356.0,124.6 L364.0,121.4 L372.0,118.1 L380.0,114.6 L388.0,111.0 L396.0,107.3 L404.0,103.4 L412.0,99.4 L420.0,95.3 L428.0,91.0 L436.0,86.6 L444.0,82.0 L452.0,77.3 L460.0,72.5 L468.0,67.5 L476.0,62.4 L484.0,57.2 L492.0,51.8 L500.0,46.3 L508.0,40.6 L516.0,34.8 L524.0,28.9 L532.0,22.8 L540.0,16.6"/>
+    <line class="s-purple" x1="145.7" y1="230" x2="540" y2="36.8"/>
+    <circle class="d-purple" cx="402.9" cy="104" r="5"/>
+    <circle class="d-purple" cx="174.3" cy="216" r="5"/>
+    <text class="t-sm" x="508" y="28" text-anchor="end">f(y) = y²/2</text>
+    <text class="t-sm" x="418" y="128">touches at y = 2</text>
+    <text class="t-sm" x="190" y="232">intercept −f*(2) = −2</text>
+    <text class="t-sm" x="300" y="60">line of slope x = 2</text>
+    <text class="t-sm t-muted" x="560" y="176" text-anchor="end">y</text>
+  </svg>
+  <figcaption>The conjugate at slope <em>x</em> = 2: slide a line of slope 2 up until it touches <em>f</em>(<em>y</em>) = <em>y</em>²/2. It touches at <em>y</em> = 2, and its intercept is −<em>f</em>*(2) = −2.</figcaption>
+</figure>
+
+<p><strong>Tiny examples.</strong> (a) \(f(y) = y^2/2\): maximize \(xy - y^2/2\), set the derivative \(x - y\) to zero, so \(y=x\) and \(f^*(x) = x^2/2\). At \(x=2\), \(f^*(2) = 2\), matching the figure. (b) The <strong>indicator</strong> of a set \(C\), \(\delta_C(y) = 0\) if \(y\in C\) and \(+\infty\) otherwise. Its conjugate is \(\delta_C^*(x) = \sup_{y\in C} x^\top y\), the "support function". For \(C = \{w : \lVert w\rVert_2\le 1\}\) the best \(w\) points along \(x\), giving \(\delta_C^*(x) = \lVert x\rVert_2\); for \(x = (3,4)\) that is 5.</p>
+<p><strong>Where it shows up here.</strong> The paper's central result (Eq. 4) is written with the conjugate \(\class{m-green}{\psi^*}\) of the cost regularizer \(\class{m-green}{\psi}\), applied to \(\rho_\pi - \rho_{\pi_E}\). Example (b) is exactly how feature-expectation matching falls out (Sec. 4), and the GAIL regularizer is chosen so that its conjugate is a classifier's loss.</p>
+
+<h3 id="primer-duality">9. Lagrangian duality and saddle points</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A factory must hit a production quota. Instead of enforcing the quota as a hard rule, a manager posts a price for each unit of shortfall and lets the factory optimize freely. Then the manager adjusts the prices until the factory's free choice happens to meet the quota. The prices are dual variables. In IRL, the costs are those prices.</p></div>
+<p>Take a problem \(\min_x f(x)\) subject to \(h(x) = 0\). The <strong>Lagrangian</strong> attaches a multiplier \(c\) to the constraint: \(L(x,c) = f(x) + c\,h(x)\). The <strong>dual function</strong> is \(g(c) = \min_x L(x,c)\), and the <strong>dual problem</strong> is \(\max_c g(c)\). Always \(\max_c g(c)\le \min_{x:\,h(x)=0} f(x)\) (<strong>weak duality</strong>). For convex problems with affine constraints (and mild conditions), the two are equal: <strong>strong duality</strong>. A <strong>saddle point</strong> \((\tilde x, \tilde c)\) of \(L\) is a point where \(\tilde x\) minimizes \(L(\cdot,\tilde c)\) and \(\tilde c\) maximizes \(L(\tilde x, \cdot)\); at a saddle point, \(\min_x\max_c L = \max_c\min_x L\). If \(L(\cdot, \tilde c)\) is strictly convex, then the primal solution can be <strong>recovered from the dual optimum</strong> by minimizing \(L(\cdot,\tilde c)\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 660 232" role="img" aria-label="Primal Lagrangian at the dual optimum and the concave dual function, meeting at the same value">
+    <line class="ln" x1="50" y1="157.5" x2="290" y2="157.5"/>
+    <path class="s-pink" d="M50.0,49.4 L54.8,55.5 L59.6,61.4 L64.4,67.0 L69.2,72.3 L74.0,77.4 L78.8,82.3 L83.6,86.9 L88.4,91.2 L93.2,95.3 L98.0,99.2 L102.8,102.8 L107.6,106.1 L112.4,109.2 L117.2,112.1 L122.0,114.7 L126.8,117.1 L131.6,119.2 L136.4,121.1 L141.2,122.7 L146.0,124.0 L150.8,125.2 L155.6,126.0 L160.4,126.6 L165.2,127.0 L170.0,127.1 L174.8,127.0 L179.6,126.6 L184.4,126.0 L189.2,125.2 L194.0,124.0 L198.8,122.7 L203.6,121.1 L208.4,119.2 L213.2,117.1 L218.0,114.7 L222.8,112.1 L227.6,109.2 L232.4,106.1 L237.2,102.8 L242.0,99.2 L246.8,95.3 L251.6,91.2 L256.4,86.9 L261.2,82.3 L266.0,77.4 L270.8,72.3 L275.6,67.0 L280.4,61.4 L285.2,55.5 L290.0,49.4"/>
+    <circle class="d-pink" cx="170" cy="127.1" r="5"/>
+    <text class="t-sm" x="170" y="190" text-anchor="middle">x (primal variable)</text>
+    <text class="t-sm" x="170" y="18" text-anchor="middle">L(x, c̃ = −2) = x² − 2x + 2</text>
+    <text class="t-sm" x="170" y="150" text-anchor="middle">min at x = 1, value 1</text>
+    <line class="ln" x1="380" y1="157.5" x2="620" y2="157.5"/>
+    <path class="s-purple" d="M380.0,178.4 L384.8,174.4 L389.6,170.6 L394.4,166.9 L399.2,163.3 L404.0,160.0 L408.8,156.8 L413.6,153.7 L418.4,150.9 L423.2,148.2 L428.0,145.6 L432.8,143.2 L437.6,141.0 L442.4,139.0 L447.2,137.1 L452.0,135.4 L456.8,133.8 L461.6,132.4 L466.4,131.2 L471.2,130.1 L476.0,129.2 L480.8,128.5 L485.6,127.9 L490.4,127.5 L495.2,127.2 L500.0,127.1 L504.8,127.2 L509.6,127.5 L514.4,127.9 L519.2,128.5 L524.0,129.2 L528.8,130.1 L533.6,131.2 L538.4,132.4 L543.2,133.8 L548.0,135.4 L552.8,137.1 L557.6,139.0 L562.4,141.0 L567.2,143.2 L572.0,145.6 L576.8,148.2 L581.6,150.9 L586.4,153.7 L591.2,156.8 L596.0,160.0 L600.8,163.3 L605.6,166.9 L610.4,170.6 L615.2,174.4 L620.0,178.4"/>
+    <circle class="d-purple" cx="500" cy="127.1" r="5"/>
+    <text class="t-sm" x="500" y="190" text-anchor="middle">c (dual variable, a "price")</text>
+    <text class="t-sm" x="500" y="18" text-anchor="middle">g(c) = min over x of L(x, c)</text>
+    <text class="t-sm" x="508" y="110">max at c = −2, value 1</text>
+    <line class="ln-muted" x1="170" y1="127.1" x2="500" y2="127.1"/>
+    <text class="t-sm t-muted" x="335" y="214" text-anchor="middle">same value 1 on both sides: strong duality</text>
+  </svg>
+  <figcaption>For "minimize <em>x</em>² subject to <em>x</em> = 1": the dual function (right) peaks at the price c̃ = −2. Plugging that price back into the Lagrangian (left) and minimizing freely recovers the primal answer <em>x</em> = 1.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Minimize \(x^2\) subject to \(x - 1 = 0\). \(L(x,c) = x^2 + c(x-1)\). For fixed \(c\), \(\partial L/\partial x = 2x + c = 0\) gives \(x = -c/2\), so \(g(c) = -c^2/4 - c\). Maximizing: \(-c/2 - 1 = 0\), so \(\tilde c = -2\) and \(g(\tilde c) = 1\), which equals the primal optimum \(1^2 = 1\). Recovering the primal: \(\arg\min_x L(x,-2) = 1\). This "find the price, then optimize freely at that price" pattern is exactly IRL followed by RL.</p>
+<p><strong>Where it shows up here.</strong> Corollary 3.2.1 shows IRL is the dual of an occupancy-matching problem whose dual variables are the costs, and that RL after IRL is primal recovery. Proposition 3.2's proof uses a minimax theorem and a saddle point.</p>
+
+<h3 id="primer-gan">10. Generative adversarial networks</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A counterfeiter and a bank inspector. The inspector learns to spot fake bills; the counterfeiter learns from every rejection. If both keep improving, the fakes end up indistinguishable from real bills, and the inspector can do no better than a coin flip.</p></div>
+<p>A <strong>GAN</strong> (Goodfellow et al., 2014) trains a generator \(G\) whose samples have density \(p_g\), against a discriminator \(D(x)\in(0,1)\) that estimates "the probability that \(x\) is real". In the original convention real data gets label 1:</p>
+$$ \min_G\max_D\; V(D,G) = \mathbb{E}_{x\sim p_{\text{data}}}[\log D(x)] + \mathbb{E}_{x\sim p_g}[\log(1 - D(x))]. $$
+<p>Let us derive the two classic facts: what the best discriminator is, and what the generator then minimizes.</p>
+<ol class="deriv">
+  <li>$$ V(D,G) = \sum_x \Big( p_{\text{data}}(x)\log D(x) + p_g(x)\log\big(1-D(x)\big)\Big) $$<p class="why">Write both expectations as sums over \(x\). Each \(x\) contributes its own term, so we can choose \(D(x)\) separately for every \(x\).</p></li>
+  <li>$$ \frac{\partial}{\partial d}\Big(a\log d + b\log(1-d)\Big) = \frac{a}{d} - \frac{b}{1-d} = 0 \;\Rightarrow\; d^* = \frac{a}{a+b} $$<p class="why">For fixed \(a = p_{\text{data}}(x)\ge 0\) and \(b = p_g(x)\ge 0\) (not both zero), the function is concave in \(d\in(0,1)\), so the stationary point is the maximum.</p></li>
+  <li>$$ D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)} $$<p class="why">The optimal discriminator is the fraction of the local density that is real. Where only real data lives it is 1, where only fakes live it is 0, and where both are equal it is \(1/2\).</p></li>
+  <li>$$ V(D^*,G) = \mathbb{E}_{p_{\text{data}}}\Big[\log\frac{p_{\text{data}}}{p_{\text{data}}+p_g}\Big] + \mathbb{E}_{p_g}\Big[\log\frac{p_g}{p_{\text{data}}+p_g}\Big] $$<p class="why">Substitute \(D^*\) and \(1-D^* = p_g/(p_{\text{data}}+p_g)\).</p></li>
+  <li>$$ = \mathbb{E}_{p_{\text{data}}}\Big[\log\frac{p_{\text{data}}}{m}\Big] - \log 2 + \mathbb{E}_{p_g}\Big[\log\frac{p_g}{m}\Big] - \log 2, \quad m = \tfrac12(p_{\text{data}}+p_g) $$<p class="why">Write \(p_{\text{data}}+p_g = 2m\), so each log splits into \(\log(\cdot/m) - \log 2\). Each expectation has total probability 1, so each \(-\log 2\) comes out once.</p></li>
+  <li>$$ V(D^*,G) = D_{\mathrm{KL}}(p_{\text{data}}\|m) + D_{\mathrm{KL}}(p_g\|m) - \log 4 = 2\,\mathrm{JSD}(p_{\text{data}},p_g) - \log 4 $$<p class="why">The two expectations are KL divergences to the mixture, which is \(2\,\mathrm{JSD}\) by definition. So against the best discriminator, the generator minimizes a Jensen-Shannon divergence, and the minimum \(-\log 4\) is reached exactly when \(p_g = p_{\text{data}}\).</p></li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 640 350" role="img" aria-label="Expert and learner densities and the optimal discriminator in GAIL's convention">
+    <line class="ln" x1="40" y1="180" x2="600" y2="180"/>
+    <path class="s-blue" d="M40.0,180.0 L47.0,179.9 L54.0,179.9 L61.0,179.8 L68.0,179.7 L75.0,179.6 L82.0,179.3 L89.0,179.0 L96.0,178.5 L103.0,177.9 L110.0,177.0 L117.0,175.8 L124.0,174.2 L131.0,172.1 L138.0,169.4 L145.0,166.1 L152.0,162.0 L159.0,157.1 L166.0,151.2 L173.0,144.5 L180.0,136.8 L187.0,128.3 L194.0,119.1 L201.0,109.4 L208.0,99.3 L215.0,89.3 L222.0,79.6 L229.0,70.6 L236.0,62.6 L243.0,56.0 L250.0,51.1 L257.0,48.1 L264.0,47.0 L271.0,48.1 L278.0,51.1 L285.0,56.0 L292.0,62.6 L299.0,70.6 L306.0,79.6 L313.0,89.3 L320.0,99.3 L327.0,109.4 L334.0,119.1 L341.0,128.3 L348.0,136.8 L355.0,144.5 L362.0,151.2 L369.0,157.1 L376.0,162.0 L383.0,166.1 L390.0,169.4 L397.0,172.1 L404.0,174.2 L411.0,175.8 L418.0,177.0 L425.0,177.9 L432.0,178.5 L439.0,179.0 L446.0,179.3 L453.0,179.6 L460.0,179.7 L467.0,179.8 L474.0,179.9 L481.0,179.9 L488.0,180.0 L495.0,180.0 L502.0,180.0 L509.0,180.0 L516.0,180.0 L523.0,180.0 L530.0,180.0 L537.0,180.0 L544.0,180.0 L551.0,180.0 L558.0,180.0 L565.0,180.0 L572.0,180.0 L579.0,180.0 L586.0,180.0 L593.0,180.0 L600.0,180.0"/>
+    <path class="s-pink" d="M40.0,180.0 L47.0,180.0 L54.0,180.0 L61.0,180.0 L68.0,180.0 L75.0,180.0 L82.0,180.0 L89.0,180.0 L96.0,180.0 L103.0,180.0 L110.0,180.0 L117.0,180.0 L124.0,180.0 L131.0,180.0 L138.0,180.0 L145.0,180.0 L152.0,180.0 L159.0,180.0 L166.0,180.0 L173.0,180.0 L180.0,180.0 L187.0,179.9 L194.0,179.9 L201.0,179.8 L208.0,179.7 L215.0,179.6 L222.0,179.3 L229.0,179.0 L236.0,178.5 L243.0,177.9 L250.0,177.0 L257.0,175.8 L264.0,174.2 L271.0,172.1 L278.0,169.4 L285.0,166.1 L292.0,162.0 L299.0,157.1 L306.0,151.2 L313.0,144.5 L320.0,136.8 L327.0,128.3 L334.0,119.1 L341.0,109.4 L348.0,99.3 L355.0,89.3 L362.0,79.6 L369.0,70.6 L376.0,62.6 L383.0,56.0 L390.0,51.1 L397.0,48.1 L404.0,47.0 L411.0,48.1 L418.0,51.1 L425.0,56.0 L432.0,62.6 L439.0,70.6 L446.0,79.6 L453.0,89.3 L460.0,99.3 L467.0,109.4 L474.0,119.1 L481.0,128.3 L488.0,136.8 L495.0,144.5 L502.0,151.2 L509.0,157.1 L516.0,162.0 L523.0,166.1 L530.0,169.4 L537.0,172.1 L544.0,174.2 L551.0,175.8 L558.0,177.0 L565.0,177.9 L572.0,178.5 L579.0,179.0 L586.0,179.3 L593.0,179.6 L600.0,179.7"/>
+    <text class="t-sm" x="190" y="38" text-anchor="middle">ρ_E (expert, "real")</text>
+    <text class="t-sm" x="470" y="38" text-anchor="middle">ρ_π (learner, "fake")</text>
+    <line class="ln" x1="40" y1="330" x2="600" y2="330"/>
+    <line class="ln-muted" x1="40" y1="275" x2="600" y2="275"/>
+    <line class="ln-muted" x1="40" y1="220" x2="600" y2="220"/>
+    <path class="s-purple" d="M40.0,330.0 L47.0,330.0 L54.0,330.0 L61.0,330.0 L68.0,330.0 L75.0,330.0 L82.0,330.0 L89.0,330.0 L96.0,330.0 L103.0,330.0 L110.0,330.0 L117.0,330.0 L124.0,330.0 L131.0,330.0 L138.0,330.0 L145.0,330.0 L152.0,330.0 L159.0,330.0 L166.0,329.9 L173.0,329.9 L180.0,329.9 L187.0,329.8 L194.0,329.8 L201.0,329.7 L208.0,329.6 L215.0,329.5 L222.0,329.3 L229.0,329.0 L236.0,328.6 L243.0,328.1 L250.0,327.5 L257.0,326.6 L264.0,325.4 L271.0,323.8 L278.0,321.7 L285.0,318.9 L292.0,315.4 L299.0,310.9 L306.0,305.5 L313.0,299.0 L320.0,291.6 L327.0,283.5 L334.0,275.0 L341.0,266.5 L348.0,258.4 L355.0,251.0 L362.0,244.5 L369.0,239.1 L376.0,234.6 L383.0,231.1 L390.0,228.3 L397.0,226.2 L404.0,224.6 L411.0,223.4 L418.0,222.5 L425.0,221.9 L432.0,221.4 L439.0,221.0 L446.0,220.7 L453.0,220.5 L460.0,220.4 L467.0,220.3 L474.0,220.2 L481.0,220.2 L488.0,220.1 L495.0,220.1 L502.0,220.1 L509.0,220.0 L516.0,220.0 L523.0,220.0 L530.0,220.0 L537.0,220.0 L544.0,220.0 L551.0,220.0 L558.0,220.0 L565.0,220.0 L572.0,220.0 L579.0,220.0 L586.0,220.0 L593.0,220.0 L600.0,220.0"/>
+    <text class="t-sm t-muted" x="36" y="224" text-anchor="end">1</text>
+    <text class="t-sm t-muted" x="36" y="279" text-anchor="end">½</text>
+    <text class="t-sm t-muted" x="36" y="334" text-anchor="end">0</text>
+    <text class="t-sm" x="600" y="212" text-anchor="end">D*(s,a) = ρ_π / (ρ_π + ρ_E)   (GAIL's convention)</text>
+  </svg>
+  <figcaption>GAIL flips the labels: its discriminator is high on the learner's pairs and low on the expert's. The optimal <em>D</em>* (purple) is near 0 where only the expert goes, near 1 where only the learner goes, and exactly ½ where the two densities cross.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Real \(p_{\text{data}} = (0.5, 0.5)\), generator \(p_g = (0.9,0.1)\) on two points. Then \(D^* = (0.5/1.4,\; 0.5/0.6) = (0.357, 0.833)\), and $$ V(D^*,G) = [0.5\ln 0.357 + 0.5\ln 0.833] + [0.9\ln 0.643 + 0.1\ln 0.167] = -0.606 - 0.577 = -1.183, $$ which matches \(2(0.1017) - \ln 4 = -1.183\) from the JSD example.</p>
+<p><strong>Where it shows up here.</strong> GAIL's Eq. (14) is this exact objective with the roles swapped: the learner's occupancy \(\class{m-pink}{\rho_\pi}\) gets the \(\log D\) slot and the expert's \(\class{m-blue}{\rho_{\pi_E}}\) gets the \(\log(1-D)\) slot, so \(\class{m-purple}{D^*} = \rho_\pi/(\rho_\pi+\rho_{\pi_E})\). The "generator" is the policy plus the environment; it cannot be backpropagated through, which is why GAIL needs policy gradients.</p>
+
+<h3 id="primer-pg">11. Policy gradients and TRPO</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot tries a batch of pushes. The pushes that turned out cheaper than usual get made a bit more likely, the expensive ones a bit less likely. TRPO adds a leash: no matter how loud the feedback, the new behavior may not differ from the old one by more than a small, fixed amount.</p></div>
+<p>For a policy \(\pi_\theta\) with parameters \(\theta\) and a fixed cost \(c\), the <strong>policy gradient</strong> (likelihood-ratio form, in the paper's discounted notation) is</p>
+$$ \begin{aligned} \nabla_\theta\,\mathbb{E}_{\pi_\theta}[c(s,a)] &= \mathbb{E}_{\pi_\theta}\big[\nabla_\theta\log\pi_\theta(a\mid s)\, Q(s,a)\big],\\ Q(\bar s,\bar a) &= \mathbb{E}_{\pi_\theta}\big[c(s,a)\mid s_0=\bar s, a_0=\bar a\big]. \end{aligned} $$
+<p>Here \(Q\) is the discounted cost-to-go after taking \(\bar a\) in \(\bar s\). Why it holds: write the expected cost as \(\sum_\tau p_\theta(\tau)C(\tau)\) over trajectories; \(\nabla p_\theta = p_\theta\nabla\log p_\theta\); the dynamics terms in \(\log p_\theta(\tau)\) do not depend on \(\theta\), leaving \(\sum_t\nabla\log\pi_\theta(a_t\mid s_t)\); and an action cannot affect costs that came before it, so each \(\nabla\log\pi\) multiplies only the future cost, which in expectation is \(Q\). Subtracting a state-dependent baseline \(V(s)\) (giving the <strong>advantage</strong> \(A = Q - V\)) keeps the gradient unbiased and lowers its variance.</p>
+<p><strong>TRPO</strong> (Schulman et al., 2015) takes a constrained step instead of a raw gradient step. In cost form:</p>
+$$ \min_\theta\; \mathbb{E}_{s,a\sim\pi_{\text{old}}}\Big[\frac{\pi_\theta(a\mid s)}{\pi_{\text{old}}(a\mid s)}A(s,a)\Big]\quad\text{s.t.}\quad \mathbb{E}_{s\sim\pi_{\text{old}}}\big[D_{\mathrm{KL}}\big(\pi_{\text{old}}(\cdot\mid s)\,\|\,\pi_\theta(\cdot\mid s)\big)\big]\le\delta. $$
+<p>The ratio-weighted objective (the <strong>surrogate</strong>) uses importance sampling to evaluate a new policy with old samples; its gradient at \(\theta_{\text{old}}\) equals the policy gradient. Approximating the surrogate to first order (gradient \(g\)) and the average KL to second order (\(\tfrac12\Delta\theta^\top F\Delta\theta\), with \(F\) the Fisher information matrix) gives the <strong>natural gradient</strong> step</p>
+$$ \Delta\theta = -\sqrt{\frac{2\delta}{g^\top F^{-1}g}}\;F^{-1}g, $$
+<p>computed with conjugate gradient and checked with a line search. The minus sign is because we minimize cost.</p>
+<p><strong>Tiny example.</strong> One parameter, \(g = 2\), \(F = 4\), \(\delta = 0.01\). \(F^{-1}g = 0.5\), \(g^\top F^{-1}g = 1\), so \(\Delta\theta = -\sqrt{0.02}\times0.5 = -0.0707\). Check: predicted KL \(=\tfrac12\cdot 4\cdot 0.0707^2 = 0.01 = \delta\). The step goes exactly to the edge of the trust region.</p>
+<p><strong>Where it shows up here.</strong> GAIL's policy update (Eq. 18) is a TRPO step on the cost \(\log D(s,a)\). The paper explains the role of TRPO as keeping the policy from changing too much because of noise in the policy gradient. It does not report its \(\delta\), so we will not guess one.</p>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<p>Let's start with GAIL as a black box. What goes in, and what comes out?</p>
+<p><strong>In:</strong> a fixed set of expert trajectories \(\tau_E\), each a list of state-action pairs, plus the ability to run our own policy in the environment (a simulator, in the paper). <strong>Not in:</strong> any cost or reward signal, and no way to ask the expert new questions. <strong>Out:</strong> a policy \(\pi_\theta(a\mid s)\), a neural network that maps a state to a distribution over actions.</p>
+<p>To make this concrete, take the hardest task in the paper, <strong>Humanoid</strong> (Appendix B, Table 1): a simulated 3D humanoid whose observation is a 376-dimensional vector (joint angles, velocities, contact forces and so on) and whose action is a 17-dimensional vector of joint torques. The expert is a policy trained by TRPO on the true Gym reward. GAIL gets 80, 160 or 240 of its trajectories, and the paper says each trajectory in its datasets "consisted of about 50 state-action pairs" (Sec. 6). The policy it produces is a small MLP: 376 inputs, two hidden layers of 100 tanh units, 17 action outputs.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="GAIL as a black box: expert trajectories and simulator access in, a policy out">
+    <rect class="f-blue" x="20" y="30" width="210" height="80" rx="8"/>
+    <text x="125" y="58" text-anchor="middle">Expert trajectories τ_E</text>
+    <text class="t-sm" x="125" y="80" text-anchor="middle">e.g. Humanoid: 80-240 trajectories</text>
+    <text class="t-sm" x="125" y="97" text-anchor="middle">pairs (s ∈ ℝ³⁷⁶, a ∈ ℝ¹⁷)</text>
+    <rect class="f-gray" x="20" y="140" width="210" height="80" rx="8"/>
+    <text x="125" y="168" text-anchor="middle">Simulator access</text>
+    <text class="t-sm" x="125" y="190" text-anchor="middle">can roll out any policy</text>
+    <text class="t-sm" x="125" y="207" text-anchor="middle">no reward, no expert queries</text>
+    <line class="ln" x1="230" y1="70" x2="282" y2="110" marker-end="url(#ah)"/>
+    <line class="ln" x1="230" y1="180" x2="282" y2="142" marker-end="url(#ah)"/>
+    <rect class="f-green" x="285" y="80" width="150" height="90" rx="10"/>
+    <text class="t-lg" x="360" y="122" text-anchor="middle">GAIL</text>
+    <text class="t-sm" x="360" y="145" text-anchor="middle">(Algorithm 1)</text>
+    <line class="ln" x1="435" y1="125" x2="478" y2="125" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="480" y="70" width="200" height="110" rx="8"/>
+    <text x="580" y="98" text-anchor="middle">Policy π_θ(a | s)</text>
+    <text class="t-sm" x="580" y="120" text-anchor="middle">MLP 376 → 100 → 100 → 17</text>
+    <text class="t-sm" x="580" y="138" text-anchor="middle">tanh hidden units</text>
+    <text class="t-sm" x="580" y="160" text-anchor="middle">expert-level on Humanoid</text>
+  </svg>
+  <figcaption>GAIL as a black box, with the Humanoid sizes from the paper (Table 1, Sec. 6). The only supervision is the expert's state-action pairs; the only other resource is the right to practice in the simulator.</figcaption>
+</figure>
+
+<p>Now let's open the box one layer. Inside there are two networks that play a game. A <strong><span class="w-purple">discriminator</span></strong> \(\class{m-purple}{D_w(s,a)}\in(0,1)\) is a binary classifier on state-action pairs. It is trained to output values close to 1 on pairs produced by the current <span class="w-pink">learner</span> and close to 0 on pairs from the <span class="w-blue">expert</span>. The <strong><span class="w-pink">policy</span></strong> \(\pi_\theta\) is then trained by reinforcement learning, treating \(\class{m-purple}{\log D_w(s,a)}\) as its cost. Since \(\log D\) is very negative where \(D\) is near 0 (the expert-looking regions), the policy is pulled toward states and actions that look like the expert's. As it gets better at that, the discriminator has to work harder, and the game ends when the discriminator cannot tell the two apart any more.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 270" role="img" aria-label="Inside GAIL: policy, rollouts, discriminator and expert data">
+    <rect class="f-green" x="20" y="100" width="150" height="70" rx="8"/>
+    <text x="95" y="130" text-anchor="middle">Policy π_θ</text>
+    <text class="t-sm" x="95" y="150" text-anchor="middle">the "generator"</text>
+    <rect class="f-gray" x="215" y="20" width="160" height="60" rx="8"/>
+    <text x="295" y="46" text-anchor="middle">Simulator</text>
+    <text class="t-sm" x="295" y="65" text-anchor="middle">unknown dynamics P</text>
+    <path class="ln" d="M95,100 V50 H212" marker-end="url(#ah)"/>
+    <text class="t-sm" x="150" y="42" text-anchor="middle">actions</text>
+    <rect class="f-pink" x="420" y="20" width="150" height="60" rx="8"/>
+    <text x="495" y="46" text-anchor="middle">Learner pairs</text>
+    <text class="t-sm" x="495" y="65" text-anchor="middle">(s, a) ~ ρ_π</text>
+    <line class="ln" x1="375" y1="50" x2="417" y2="50" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="420" y="190" width="150" height="60" rx="8"/>
+    <text x="495" y="216" text-anchor="middle">Expert pairs</text>
+    <text class="t-sm" x="495" y="235" text-anchor="middle">(s, a) ~ ρ_E</text>
+    <rect class="f-purple" x="420" y="105" width="150" height="60" rx="8"/>
+    <text x="495" y="131" text-anchor="middle">Discriminator</text>
+    <text class="t-sm" x="495" y="150" text-anchor="middle">D_w(s, a) ∈ (0, 1)</text>
+    <line class="ln" x1="495" y1="80" x2="495" y2="102" marker-end="url(#ah)"/>
+    <line class="ln" x1="495" y1="190" x2="495" y2="168" marker-end="url(#ah)"/>
+    <text class="t-sm" x="580" y="96">label 1</text>
+    <text class="t-sm" x="580" y="186">label 0</text>
+    <path class="ln" d="M420,135 H175" marker-end="url(#ah)"/>
+    <text class="t-sm" x="300" y="127" text-anchor="middle">cost c(s, a) = log D_w(s, a)</text>
+    <text class="t-sm" x="300" y="157" text-anchor="middle">policy update: TRPO</text>
+  </svg>
+  <figcaption>One layer down. The policy and the simulator together act as a GAN generator of state-action pairs. The discriminator labels learner pairs 1 and expert pairs 0 (the paper's convention), and its log output is the policy's cost.</figcaption>
+</figure>
+
+<p>That is the whole algorithm at this level of zoom. What makes the paper more than "apply a GAN to trajectories" is the <em>why</em>: Ho and Ermon show that this game is exactly what you get if you take maximum-entropy inverse RL, regularize its cost with one specific convex function, and then run RL on the recovered cost. The discriminator is the IRL cost, refit a little at every step.</p>
+
+<h2 id="two-roads">Two Old Roads: Cloning and Inverse RL</h2>
+<p>To see why that matters, let's look at the two approaches GAIL is positioned between (Sec. 1).</p>
+<p><strong>Behavioral cloning</strong> fits \(\pi(a\mid s)\) to the expert's pairs by supervised learning. It needs no simulator and no RL. The catch is <strong>covariate shift</strong>: the policy is trained on states the expert visited, but it is tested on states <em>it</em> visits. A small error at step \(t\) moves the robot to a slightly unfamiliar state, where errors are larger, which moves it further away. Ross and Bagnell (cited as [23]) showed that a per-step error rate \(\epsilon\) can grow into a total cost gap that scales like \(T^2\epsilon\) over a horizon \(T\), instead of \(T\epsilon\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 220" role="img" aria-label="Compounding error: a cloned policy drifts away from the expert's path into states with no data">
+    <rect class="f-blue" x="30" y="40" width="620" height="60" rx="30" opacity="0.5"/>
+    <text class="t-sm" x="640" y="32" text-anchor="end">states covered by expert data</text>
+    <path class="s-blue" d="M40,70 C200,68 400,72 640,70"/>
+    <path class="s-pink" d="M40,70 C160,72 240,84 330,104 C420,124 520,160 640,196"/>
+    <circle class="d-blue" cx="40" cy="70" r="5"/>
+    <text class="t-sm" x="60" y="62">expert</text>
+    <text class="t-sm" x="420" y="168">cloned policy: small error, then</text>
+    <text class="t-sm" x="420" y="185">unfamiliar states, then bigger error</text>
+    <line class="ln-muted" x1="330" y1="104" x2="330" y2="150"/>
+    <text class="t-sm t-muted" x="330" y="166" text-anchor="middle">leaves the data</text>
+  </svg>
+  <figcaption>Compounding error in behavioral cloning. Once the cloned arm drifts out of the band of states the expert visited, nothing in the training data tells it how to get back.</figcaption>
+</figure>
+
+<p><strong>Inverse RL</strong> instead learns a cost that scores entire trajectories, so the policy that optimizes it is rewarded for getting back on track, and compounding error "is not an issue" (Sec. 1). The price is computation: classic IRL algorithms, like Ziebart et al.'s MaxEnt IRL, solve an RL problem (value iteration, in their case) every time they update the cost. And at the end, IRL hands us a cost, not a policy, so we still need one more RL run.</p>
+<p>The paper's question is pointed: since the cost is only a means to an end, can we skip it? Can we write down, directly, the policy that "IRL then RL" would produce, and optimize for it in one loop? The answer is yes, and the bridge is the occupancy measure.</p>
+
+<div class="recap"><span class="label">Recap</span><ul>
+<li>GAIL takes expert state-action pairs and simulator access, and returns a policy; it never sees a reward.</li>
+<li>Inside, a discriminator labels learner pairs 1 and expert pairs 0, and the policy runs TRPO on the cost \(\log D\).</li>
+<li>BC is cheap but compounds errors; IRL is robust but runs RL in an inner loop. GAIL keeps IRL's robustness and removes the inner loop.</li>
+</ul></div>
+
+<h3 id="check-1">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why can't GAIL backpropagate from the discriminator into the policy like a GAN does with its generator?</dt>
+  <dd>The "generator" includes the environment's dynamics \(P(s'\mid s,a)\), which are unknown and not differentiable from the policy's side. The policy only controls actions, and the effect of an action on future states is only observable by sampling. So the discriminator's output is used as a cost for a policy-gradient method (TRPO) instead.</dd>
+  <dt>In the paper's convention, is the cost \(\log D(s,a)\) high or low on expert-like pairs?</dt>
+  <dd>Low. The discriminator is trained to output values near 0 on expert pairs, and \(\log D\to-\infty\) as \(D\to 0\). Minimizing cost therefore means moving toward pairs the discriminator thinks came from the expert.</dd>
+  <dt>Why does IRL not suffer from compounding error the way BC does?</dt>
+  <dd>BC fits single-step decisions on the expert's state distribution. IRL learns a cost over states and actions and then optimizes whole trajectories under it in the environment, so the learned policy is trained on its own state distribution and is penalized for drifting.</dd>
+  <dt>What is the input dimension of GAIL's discriminator on Humanoid?</dt>
+  <dd>It sees a whole state-action pair: with the natural choice of concatenating them, 376 + 17 = 393 numbers. (The paper says the discriminator uses the same 2×100 tanh architecture as the policy, but does not spell out how \(s\) and \(a\) are fed in.)</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="occupancy-view">Policies as Clouds of State-Action Pairs</h2>
+<p>The first move of the paper (Sec. 3) is a change of coordinates. Instead of thinking about a policy as a function \(\pi(a\mid s)\), think of it as the cloud of state-action pairs it produces, its occupancy measure \(\class{m-pink}{\rho_\pi}\). Thanks to Proposition 3.1 nothing is lost: each valid cloud belongs to exactly one policy. And something is gained, because the two ingredients of every objective in the paper become simple functions of the cloud:</p>
+<ul>
+<li>the expected cost is <em>linear</em> in \(\rho\): \(\mathbb{E}_\pi[c] = \sum_{s,a}\rho_\pi(s,a)c(s,a)\);</li>
+<li>the causal entropy is a <em>strictly concave</em> function of \(\rho\) (Lemma 3.1): \(\class{m-orange}{H}(\pi) = \bar H(\rho_\pi)\) with \(\bar H(\rho) = -\sum_{s,a}\rho(s,a)\log\frac{\rho(s,a)}{\sum_{a'}\rho(s,a')}\).</li>
+</ul>
+<p>Linear plus strictly convex (the negative entropy) over a convex set \(\mathcal{D}\): that is the friendliest kind of optimization problem there is. In policy coordinates the same problems look non-convex, which is why this change of view unlocks the theory.</p>
+<p>Next the paper makes IRL as expressive as possible: the cost may be <em>any</em> function \(c:\mathcal{S}\times\mathcal{A}\to\mathbb{R}\), not a weighted sum of hand-made features, because rich cost classes (Gaussian processes, neural networks) are what you need for complex behavior. With that much freedom IRL overfits a finite dataset, so it adds a convex <strong>cost regularizer</strong> \(\class{m-green}{\psi}\). The regularized IRL procedure is:</p>
+<div class="keyeq">
+<span class="label">ψ-regularized IRL (paper Eq. 3)</span>
+$$ \mathrm{IRL}_{\class{m-green}{\psi}}(\class{m-blue}{\pi_E}) = \arg\max_{\class{m-purple}{c}}\; -\class{m-green}{\psi}(\class{m-purple}{c}) + \Big(\min_{\pi\in\Pi} -\class{m-orange}{H}(\pi) + \mathbb{E}_{\class{m-pink}{\pi}}[\class{m-purple}{c}(s,a)]\Big) - \mathbb{E}_{\class{m-blue}{\pi_E}}[\class{m-purple}{c}(s,a)] \tag{3} $$
+</div>
+<p>The max ranges over all cost tables \(c\in\mathbb{R}^{\mathcal{S}\times\mathcal{A}}\). Call its output \(\tilde c\). The question is what \(\mathrm{RL}(\tilde c)\) is, the policy you get by running Eq. (2) on the recovered cost. The answer is the paper's main characterization:</p>
+<div class="keyeq">
+<span class="label">RL after IRL (paper Proposition 3.2, Eq. 4)</span>
+$$ \mathrm{RL}\circ\mathrm{IRL}_{\class{m-green}{\psi}}(\class{m-blue}{\pi_E}) = \arg\min_{\pi\in\Pi}\; -\class{m-orange}{H}(\pi) + \class{m-green}{\psi^*}\big(\class{m-pink}{\rho_\pi} - \class{m-blue}{\rho_{\pi_E}}\big) \tag{4} $$
+</div>
+<p>Read it slowly. The left side is a two-stage pipeline (find a cost, then find a policy for it). The right side has no cost at all: it asks for a high-entropy policy whose occupancy measure is close to the expert's, where "close" is measured by \(\class{m-green}{\psi^*}\), the convex conjugate of the regularizer. The regularizer we put on <em>costs</em> decides the distance we use on <em>behaviors</em>. We prove Eq. (4) in Part 3; for now let's see what it buys.</p>
+
+<div class="note"><span class="label">Why the conjugate appears</span><p>Here is the one-line intuition. IRL and RL together form a min over policies and a max over costs of the same function, \(-\bar H(\rho) - \psi(c) + \sum_{s,a}(\rho - \rho_E)\,c\). Under convexity the order of min and max can be swapped. Doing the max over \(c\) first gives \(\sup_c\, (\rho-\rho_E)^\top c - \psi(c)\), which is the definition of \(\psi^*(\rho - \rho_E)\).</p></div>
+
+<h2 id="regularizer-dial">One Dial, Three Algorithms</h2>
+<p>Eq. (4) turns the choice of \(\class{m-green}{\psi}\) into a dial. Each setting gives an imitation algorithm, and the paper walks through three of them (Secs. 3-5).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 318" role="img" aria-label="Three settings of the regularizer psi and the algorithms they produce">
+    <rect class="f-green" x="10" y="14" width="220" height="56" rx="8"/>
+    <text x="120" y="38" text-anchor="middle">ψ = constant</text>
+    <text class="t-sm" x="120" y="58" text-anchor="middle">(no regularization)</text>
+    <rect class="f-green" x="250" y="14" width="220" height="56" rx="8"/>
+    <text x="360" y="38" text-anchor="middle">ψ = δ_C</text>
+    <text class="t-sm" x="360" y="58" text-anchor="middle">(costs restricted to a set C)</text>
+    <rect class="f-green" x="490" y="14" width="220" height="56" rx="8"/>
+    <text x="600" y="38" text-anchor="middle">ψ = ψ_GA</text>
+    <text class="t-sm" x="600" y="58" text-anchor="middle">(any negative cost, Eq. 13)</text>
+    <line class="ln" x1="120" y1="70" x2="120" y2="94" marker-end="url(#ah)"/>
+    <line class="ln" x1="360" y1="70" x2="360" y2="94" marker-end="url(#ah)"/>
+    <line class="ln" x1="600" y1="70" x2="600" y2="94" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="10" y="96" width="220" height="70" rx="8"/>
+    <text class="t-sm" x="120" y="118" text-anchor="middle">ψ*(ρ_π − ρ_E) = 0 if equal,</text>
+    <text class="t-sm" x="120" y="136" text-anchor="middle">+∞ otherwise</text>
+    <text class="t-sm" x="120" y="156" text-anchor="middle">exact matching (Eq. 7)</text>
+    <rect class="f-yellow" x="250" y="96" width="220" height="70" rx="8"/>
+    <text class="t-sm" x="360" y="118" text-anchor="middle">ψ* = max over c ∈ C of</text>
+    <text class="t-sm" x="360" y="136" text-anchor="middle">E_π[c] − E_E[c]</text>
+    <text class="t-sm" x="360" y="156" text-anchor="middle">apprenticeship learning (FEM, GTAL)</text>
+    <rect class="f-yellow" x="490" y="96" width="220" height="70" rx="8"/>
+    <text class="t-sm" x="600" y="118" text-anchor="middle">ψ* = best classifier's</text>
+    <text class="t-sm" x="600" y="136" text-anchor="middle">log loss (Eq. 14)</text>
+    <text class="t-sm" x="600" y="156" text-anchor="middle">Jensen-Shannon: GAIL (Eq. 15)</text>
+    <text class="t-sm" x="20" y="196">+ imitates exactly</text>
+    <text class="t-sm" x="20" y="216">− one constraint per (s, a) pair</text>
+    <text class="t-sm" x="20" y="236">− unseen pairs forced to zero</text>
+    <text class="t-sm" x="20" y="256">− no function approximation</text>
+    <text class="t-sm" x="260" y="196">+ scales with TRPO policies</text>
+    <text class="t-sm" x="260" y="216">− only matches feature averages</text>
+    <text class="t-sm" x="260" y="236">− fails if the true cost is not in C</text>
+    <text class="t-sm" x="260" y="256">− needs hand-designed features</text>
+    <text class="t-sm" x="500" y="196">+ scales with TRPO policies</text>
+    <text class="t-sm" x="500" y="216">+ any negative cost is allowed</text>
+    <text class="t-sm" x="500" y="236">+ a true metric: can imitate exactly</text>
+    <text class="t-sm" x="500" y="256">+ penalty adapts to the expert data</text>
+    <text class="t-sm t-muted" x="360" y="296" text-anchor="middle">intractable but exact  ·  tractable but restrictive  ·  "best of both worlds" (Sec. 5)</text>
+  </svg>
+  </div>
+  <figcaption>The regularizer ψ on costs is a dial. Its conjugate ψ* is the distance between occupancy measures that "RL after IRL" minimizes. Three settings recover three families of algorithms.</figcaption>
+</figure>
+
+<h3 id="dial-constant">Setting 1: no regularization gives exact matching</h3>
+<p>If \(\class{m-green}{\psi}\) is a constant, its conjugate is \(0\) when \(\rho_\pi = \rho_{\pi_E}\) and \(+\infty\) otherwise, so Eq. (4) says: among all policies whose occupancy measure <em>equals</em> the expert's, take the most random one. Since only one policy has that exact occupancy measure, RL after unregularized IRL recovers the expert's occupancy measure exactly (Corollary 3.2.1). This is a beautiful reframing: <strong>IRL is the dual of occupancy-measure matching, and the recovered cost is the vector of Lagrange multipliers</strong>, one "price" per state-action pair. Classic IRL that runs RL in an inner loop is dual ascent: fix the prices, solve the primal (an RL problem), adjust the prices, repeat.</p>
+<p>It is also useless in practice (Sec. 4). With a finite dataset in a large space, the empirical \(\rho_{\pi_E}\) is zero almost everywhere, and exact matching forbids the policy from ever visiting any pair the expert happened not to visit. And the problem has one constraint per \((s,a)\), which defeats a neural-network policy whose whole point is to generalize.</p>
+
+<h3 id="dial-indicator">Setting 2: a restricted cost class gives apprenticeship learning</h3>
+<p>If \(\class{m-green}{\psi} = \delta_{\mathcal{C}}\) (zero on a set \(\mathcal{C}\) of allowed costs, \(+\infty\) outside), then \(\psi^*(\rho_\pi - \rho_{\pi_E}) = \max_{c\in\mathcal{C}}\mathbb{E}_\pi[c] - \mathbb{E}_{\pi_E}[c]\): the worst-case gap between learner and expert over the allowed costs. That is <strong>apprenticeship learning</strong> (Eq. 9). With costs that are linear in features \(f(s,a)\in\mathbb{R}^d\), two classic choices (Eq. 10) are a unit \(\ell_2\) ball of weights, \(\mathcal{C}_{\text{linear}}\), which gives <strong>feature expectation matching</strong> (FEM, Abbeel and Ng) with distance \(\lVert\mathbb{E}_\pi[f] - \mathbb{E}_{\pi_E}[f]\rVert_2\), and the probability simplex of weights, \(\mathcal{C}_{\text{convex}}\), which gives MWAL/LPAL and the <strong>game-theoretic</strong> variant (GTAL) with distance \(\max_i \mathbb{E}_\pi[f_i] - \mathbb{E}_{\pi_E}[f_i]\).</p>
+<p>These scale: Ho, Gupta and Ermon (ICML 2016, the paper's [11]) trained neural-network policies with TRPO on them. But Eq. (4) also explains exactly when they fail. They only compare a few feature averages, so two very different behaviors with the same averages look identical. Put differently, they force the expert to be explained by a cost inside \(\mathcal{C}\), and if no cost in \(\mathcal{C}\) explains the expert, the recovered policy will not look like the expert.</p>
+
+<h3 id="dial-ga">Setting 3: the GAIL regularizer</h3>
+<p>The paper wants the best of both: a distance that is a true metric between occupancy measures (like exact matching), but that can be estimated from samples and optimized with function approximation (like apprenticeship learning). The answer is a regularizer whose conjugate is the loss of the best possible classifier. Let's look at it closely.</p>
+
+<h2 id="gail-regularizer">The Regularizer That Became a Classifier</h2>
+<p>Here is the regularizer the paper proposes (Sec. 5):</p>
+<div class="keyeq">
+<span class="label">The GAIL cost regularizer (paper Eq. 13)</span>
+$$ \class{m-green}{\psi_{GA}}(\class{m-purple}{c}) = \begin{cases}\mathbb{E}_{\class{m-blue}{\pi_E}}\big[g(\class{m-purple}{c}(s,a))\big] & \text{if } c \lt 0\\ +\infty & \text{otherwise}\end{cases} \tag{13} $$
+$$ \text{where}\quad g(x) = \begin{cases} -x - \log(1 - e^{x}) & \text{if } x\lt 0\\ +\infty & \text{otherwise}\end{cases} $$
+</div>
+<p>Let's take it apart. First, it only allows <strong>negative costs</strong> (\(c \lt 0\) everywhere); any nonnegative value makes the penalty infinite. Second, the penalty is an average <em>over the expert's occupancy measure</em>: \(\mathbb{E}_{\pi_E}[g(c)] = \sum_{s,a}\rho_{\pi_E}(s,a)\,g(c(s,a))\). So the regularizer only cares about the cost values at places the expert actually goes, and it automatically adapts to whatever dataset we have. Third, the shape of \(g\) decides what costs on expert pairs are acceptable.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 600 248" role="img" aria-label="The convex function g used in the GAIL regularizer, with its minimum log 4 at x equal to minus log 2">
+    <line class="ln" x1="60" y1="200" x2="530" y2="200"/>
+    <line class="ln" x1="60" y1="20" x2="60" y2="200"/>
+    <line class="ln-muted" x1="520" y1="20" x2="520" y2="200"/>
+    <path class="s-green" d="M60.0,49.8 L62.3,50.5 L64.6,51.3 L66.9,52.0 L69.2,52.8 L71.5,53.5 L73.8,54.3 L76.1,55.0 L78.4,55.8 L80.7,56.5 L83.0,57.2 L85.3,58.0 L87.6,58.7 L89.9,59.5 L92.2,60.2 L94.5,61.0 L96.8,61.7 L99.1,62.4 L101.4,63.2 L103.7,63.9 L106.0,64.7 L108.3,65.4 L110.6,66.1 L112.9,66.9 L115.2,67.6 L117.5,68.4 L119.8,69.1 L122.1,69.8 L124.4,70.6 L126.7,71.3 L129.0,72.1 L131.3,72.8 L133.6,73.5 L135.9,74.3 L138.2,75.0 L140.5,75.8 L142.8,76.5 L145.1,77.2 L147.4,78.0 L149.7,78.7 L152.0,79.4 L154.3,80.2 L156.6,80.9 L158.9,81.6 L161.2,82.4 L163.5,83.1 L165.8,83.8 L168.1,84.6 L170.4,85.3 L172.7,86.0 L175.0,86.8 L177.3,87.5 L179.6,88.2 L181.9,89.0 L184.2,89.7 L186.5,90.4 L188.8,91.2 L191.1,91.9 L193.4,92.6 L195.7,93.3 L198.0,94.1 L200.3,94.8 L202.6,95.5 L204.9,96.2 L207.2,97.0 L209.5,97.7 L211.8,98.4 L214.1,99.1 L216.4,99.9 L218.7,100.6 L221.0,101.3 L223.3,102.0 L225.6,102.7 L227.8,103.5 L230.1,104.2 L232.4,104.9 L234.7,105.6 L237.0,106.3 L239.3,107.0 L241.6,107.7 L243.9,108.5 L246.2,109.2 L248.5,109.9 L250.8,110.6 L253.1,111.3 L255.4,112.0 L257.7,112.7 L260.0,113.4 L262.3,114.1 L264.6,114.8 L266.9,115.5 L269.2,116.2 L271.5,116.9 L273.8,117.6 L276.1,118.3 L278.4,119.0 L280.7,119.7 L283.0,120.4 L285.3,121.0 L287.6,121.7 L289.9,122.4 L292.2,123.1 L294.5,123.8 L296.8,124.4 L299.1,125.1 L301.4,125.8 L303.7,126.5 L306.0,127.1 L308.3,127.8 L310.6,128.5 L312.9,129.1 L315.2,129.8 L317.5,130.5 L319.8,131.1 L322.1,131.8 L324.4,132.4 L326.7,133.1 L329.0,133.7 L331.3,134.3 L333.6,135.0 L335.9,135.6 L338.2,136.2 L340.5,136.9 L342.8,137.5 L345.1,138.1 L347.4,138.7 L349.7,139.3 L352.0,140.0 L354.3,140.6 L356.6,141.2 L358.9,141.8 L361.2,142.3 L363.5,142.9 L365.8,143.5 L368.1,144.1 L370.4,144.6 L372.7,145.2 L375.0,145.8 L377.3,146.3 L379.6,146.9 L381.9,147.4 L384.2,147.9 L386.5,148.5 L388.8,149.0 L391.1,149.5 L393.4,150.0 L395.7,150.5 L398.0,151.0 L400.3,151.4 L402.6,151.9 L404.9,152.4 L407.2,152.8 L409.5,153.2 L411.8,153.7 L414.1,154.1 L416.4,154.5 L418.7,154.8 L421.0,155.2 L423.3,155.6 L425.6,155.9 L427.9,156.2 L430.2,156.5 L432.5,156.8 L434.8,157.1 L437.1,157.3 L439.4,157.6 L441.7,157.8 L444.0,157.9 L446.3,158.1 L448.6,158.2 L450.9,158.3 L453.2,158.4 L455.5,158.4 L457.8,158.4 L460.1,158.4 L462.4,158.3 L464.7,158.1 L467.0,157.9 L469.3,157.7 L471.6,157.4 L473.9,157.0 L476.2,156.6 L478.5,156.1 L480.8,155.5 L483.1,154.8 L485.4,153.9 L487.7,153.0 L490.0,151.9 L492.3,150.6 L494.6,149.1 L496.9,147.3 L499.2,145.3 L501.5,142.9 L503.8,140.1 L506.1,136.6 L508.4,132.3 L510.7,126.8 L513.0,119.4 L515.3,108.7 L517.6,89.9"/>
+    <circle class="d-green" cx="456.2" cy="158.4" r="5"/>
+    <line class="ln-muted" x1="456.2" y1="158.4" x2="456.2" y2="200"/>
+    <text class="t-sm" x="330" y="184" text-anchor="middle">min: g(−log 2) = log 4 ≈ 1.39</text>
+    <text class="t-sm" x="140" y="44">x → −∞: g(x) ≈ −x</text>
+    <text class="t-sm" x="512" y="40" text-anchor="end">x → 0: g → +∞</text>
+    <text class="t-sm t-muted" x="60" y="218" text-anchor="middle">−5</text>
+    <text class="t-sm t-muted" x="152" y="218" text-anchor="middle">−4</text>
+    <text class="t-sm t-muted" x="244" y="218" text-anchor="middle">−3</text>
+    <text class="t-sm t-muted" x="336" y="218" text-anchor="middle">−2</text>
+    <text class="t-sm t-muted" x="428" y="218" text-anchor="middle">−1</text>
+    <text class="t-sm t-muted" x="520" y="218" text-anchor="middle">0</text>
+    <text class="t-sm t-muted" x="52" y="204" text-anchor="end">0</text>
+    <text class="t-sm t-muted" x="52" y="144" text-anchor="end">2</text>
+    <text class="t-sm t-muted" x="52" y="84" text-anchor="end">4</text>
+    <text class="t-sm t-muted" x="52" y="24" text-anchor="end">6</text>
+    <text class="t-sm t-muted" x="300" y="240" text-anchor="middle">x = cost assigned to an expert state-action pair</text>
+  </svg>
+  <figcaption>The penalty <em>g</em>(<em>x</em>) on the cost of an expert pair. Costs near 0 (the largest allowed) are punished without bound, very negative costs are punished linearly, and the sweet spot is <em>x</em> = −log 2.</figcaption>
+</figure>
+
+<p>As the paper puts it, \(\psi_{GA}\) "places low penalty on cost functions \(c\) that assign an amount of negative cost to expert state-action pairs", and heavily penalizes costs on expert pairs that approach zero, the upper bound. It is convex: \(g''(x) = e^{x}/(1-e^{x})^2 \gt 0\). Its minimum is at \(g'(x) = -1 + e^x/(1-e^x) = 0\), which gives \(e^x = 1/2\), so \(x = -\log 2\) and \(g = \log 2 + \log 2 = \log 4\). We will see shortly why \(-\log 2\) is special: it is \(\log D\) at \(D = 1/2\).</p>
+<p>Two contrasts with the indicator regularizer \(\delta_{\mathcal{C}}\) of apprenticeship learning: \(\delta_{\mathcal{C}}\) is fixed in advance and cannot adapt to data, and it confines costs to a small subspace spanned by a few basis functions, while \(\psi_{GA}\) allows <em>any</em> cost function as long as it is negative everywhere.</p>
+<p>Now the magic. The conjugate of this odd-looking function is the optimal loss of a binary classifier (Corollary A.1.1):</p>
+<div class="keyeq">
+<span class="label">Conjugate of the GAIL regularizer (paper Eq. 14)</span>
+$$ \class{m-green}{\psi_{GA}^*}(\class{m-pink}{\rho_\pi} - \class{m-blue}{\rho_{\pi_E}}) = \max_{\class{m-purple}{D}\in(0,1)^{\mathcal{S}\times\mathcal{A}}}\; \mathbb{E}_{\class{m-pink}{\pi}}\big[\log \class{m-purple}{D}(s,a)\big] + \mathbb{E}_{\class{m-blue}{\pi_E}}\big[\log(1 - \class{m-purple}{D}(s,a))\big] \tag{14} $$
+</div>
+<p>The right side is the negative of the logistic (cross-entropy) loss of a classifier \(D\) that tries to tell the learner's pairs (target 1) from the expert's pairs (target 0), at its best. By the GAN calculation from the primer, the best \(D\) is \(D^* = \rho_\pi/(\rho_\pi+\rho_{\pi_E})\) and the optimal value is, up to a constant, the Jensen-Shannon divergence. So, treating the causal entropy as an optional regularizer with weight \(\class{m-orange}{\lambda}\ge 0\), Eq. (4) with \(\psi = \psi_{GA}\) becomes:</p>
+<div class="keyeq">
+<span class="label">The GAIL objective (paper Eq. 15)</span>
+$$ \begin{aligned} &\min_\pi\; \class{m-green}{\psi_{GA}^*}(\class{m-pink}{\rho_\pi} - \class{m-blue}{\rho_{\pi_E}}) - \class{m-orange}{\lambda}\,\class{m-orange}{H}(\pi)\\ &\quad= \min_\pi\; D_{\mathrm{JS}}(\class{m-pink}{\rho_\pi}, \class{m-blue}{\rho_{\pi_E}}) - \class{m-orange}{\lambda}\,\class{m-orange}{H}(\pi) + \text{const.} \end{aligned} \tag{15} $$
+</div>
+<p>The paper writes Eq. (15) with a plain equals sign; the two objectives actually differ by a constant (\(\log 4/(1-\gamma)\) for unnormalized occupancy measures, as we derive in Part 3), which does not change the minimizer. Because \(D_{\mathrm{JS}}\) is zero only when the two occupancy measures are equal, minimizing it can imitate the expert exactly, unlike linear apprenticeship learning. And because Eq. (14) is a classification loss, it can be estimated from samples of both distributions with a neural network classifier. That is the "best of both worlds".</p>
+
+<p>The animation below shows the picture to keep in mind. Each dot is a state-action pair. The background color is the optimal discriminator: pink where pairs look like the learner's (\(D\approx 1\), high cost \(\log D\approx 0\)), blue where they look like the expert's (\(D\approx 0\), very negative cost). Each policy step moves the pink cloud toward the blue region, the discriminator is refit, and the Jensen-Shannon divergence shrinks.</p>
+
+<figure class="anim">
+  <video src="media/occupancy_matching.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Occupancy matching on a toy 2D state-action plane (an illustration, not data from the paper). Blue dots: expert pairs. Pink dots: learner pairs. Background: the optimal discriminator <em>D</em>* = ρ<sub>π</sub> / (ρ<sub>π</sub> + ρ<sub>E</sub>). The bar is the Jensen-Shannon divergence (with the ½ factors, in nats), which reaches 0 when <em>D</em>* = ½ everywhere.</figcaption>
+</figure>
+
+<h2 id="adversarial-loop">The Adversarial Loop</h2>
+<p>Eq. (15) is a min over policies of a max over discriminators. Written out with the max made explicit, GAIL looks for a <strong>saddle point</strong> \((\pi, D)\) of</p>
+<div class="keyeq">
+<span class="label">The GAIL saddle-point objective (paper Eq. 16)</span>
+$$ \mathbb{E}_{\class{m-pink}{\pi}}\big[\log \class{m-purple}{D}(s,a)\big] + \mathbb{E}_{\class{m-blue}{\pi_E}}\big[\log(1 - \class{m-purple}{D}(s,a))\big] - \class{m-orange}{\lambda}\,\class{m-orange}{H}(\pi) \tag{16} $$
+</div>
+<p>The discriminator wants this <em>large</em> (classify well), the policy wants it <em>small</em> (be hard to classify, and be random). In large environments neither can be optimized exactly, so the paper parameterizes both, \(\pi_\theta\) with weights \(\theta\) and \(D_w:\mathcal{S}\times\mathcal{A}\to(0,1)\) with weights \(w\), and alternates one small step for each.</p>
+<p><strong>The discriminator step.</strong> Sample trajectories \(\tau_i\) from the current policy. Take an Adam step on \(w\) to <em>increase</em> Eq. (16), using the gradient</p>
+<div class="keyeq">
+<span class="label">Discriminator gradient (paper Eq. 17)</span>
+$$ \hat{\mathbb{E}}_{\tau_i}\big[\nabla_w\log \class{m-purple}{D_w}(s,a)\big] + \hat{\mathbb{E}}_{\tau_E}\big[\nabla_w\log(1 - \class{m-purple}{D_w}(s,a))\big] \tag{17} $$
+</div>
+<p>This is ordinary logistic regression: learner pairs are pushed toward \(D = 1\), expert pairs toward \(D=0\). The entropy term does not depend on \(w\), so it drops out.</p>
+<p><strong>The policy step.</strong> Fix the new discriminator \(D_{w_{i+1}}\) and treat \(c(s,a) = \log D_{w_{i+1}}(s,a)\) as an ordinary RL cost. Take a TRPO step (a KL-constrained natural gradient step) on \(\theta\) with the gradient</p>
+<div class="keyeq">
+<span class="label">Policy gradient (paper Eq. 18)</span>
+$$ \begin{aligned} &\hat{\mathbb{E}}_{\tau_i}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,Q(s,a)\big] - \class{m-orange}{\lambda}\nabla_\theta \class{m-orange}{H}(\pi_\theta),\\ &\text{where}\;\; Q(\bar s,\bar a) = \hat{\mathbb{E}}_{\tau_i}\big[\log \class{m-purple}{D_{w_{i+1}}}(s,a)\,\big|\, s_0 = \bar s, a_0=\bar a\big] \end{aligned} \tag{18} $$
+</div>
+<p>Here \(Q\) is the discounted sum of future \(\log D\) costs after taking \(\bar a\) in \(\bar s\), estimated from the same rollouts. The discriminator is thus a <strong>local cost function</strong>: it is only trusted near the current policy's occupancy measure, which is exactly why the policy should only take a small step before the discriminator is refit. TRPO enforces that, and the paper names its job precisely: it "prevents the policy from changing too much due to noise in the policy gradient", as it did for the apprenticeship-learning algorithm of [11].</p>
+
+<figure class="anim">
+  <video src="media/adversarial_loop.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>One turn of Algorithm 1: roll out the policy, take an Adam step on the discriminator using learner and expert pairs, read out the cost log <em>D</em>, take a TRPO step. The bars (illustrative) show the discriminator's average output on learner and expert pairs drifting toward ½ as the policy improves.</figcaption>
+</figure>
+
+<div class="note"><span class="label">Sign convention, once more</span><p>Many later GAIL implementations flip the labels: they train \(D\) to output 1 on <em>expert</em> pairs and give the policy a reward such as \(-\log(1-D)\) or \(\log D\). That is the same game written the other way around. In this paper (v1), \(D\to 1\) means "looks like the learner", and the policy <em>minimizes</em> the cost \(\log D\). If you mix conventions you will train a policy to run away from the expert.</p></div>
+
+<h2 id="networks">Inside the Networks</h2>
+<p>The networks are deliberately plain. The paper uses one architecture for everything (Sec. 6): <strong>two hidden layers of 100 units each with tanh nonlinearities</strong>, for the policy, for the discriminator, and for a value-function baseline that it fits to reduce gradient variance with <strong>generalized advantage estimation</strong> (GAE, \(\gamma = 0.995\), \(\lambda_{\text{GAE}} = 0.97\); Appendix B). All networks are randomly initialized at the start of each trial; nothing is pretrained with behavioral cloning.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 268" role="img" aria-label="The three networks with Humanoid sizes: policy, discriminator and value function">
+    <text class="t-sm t-muted" x="10" y="20">Policy π_θ</text>
+    <rect class="f-blue" x="10" y="28" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="75" y="55" text-anchor="middle">state s: 376</text>
+    <line class="ln" x1="140" y1="50" x2="168" y2="50" marker-end="url(#ah)"/>
+    <rect class="f-green" x="170" y="28" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="235" y="55" text-anchor="middle">100, tanh</text>
+    <line class="ln" x1="300" y1="50" x2="328" y2="50" marker-end="url(#ah)"/>
+    <rect class="f-green" x="330" y="28" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="395" y="55" text-anchor="middle">100, tanh</text>
+    <line class="ln" x1="460" y1="50" x2="488" y2="50" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="490" y="28" width="220" height="44" rx="6"/>
+    <text class="t-sm" x="600" y="55" text-anchor="middle">action distribution: 17-dim</text>
+
+    <text class="t-sm t-muted" x="10" y="110">Discriminator D_w</text>
+    <rect class="f-blue" x="10" y="118" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="75" y="138" text-anchor="middle">(s, a): 376 + 17</text>
+    <text class="t-sm" x="75" y="154" text-anchor="middle">= 393</text>
+    <line class="ln" x1="140" y1="140" x2="168" y2="140" marker-end="url(#ah)"/>
+    <rect class="f-green" x="170" y="118" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="235" y="145" text-anchor="middle">100, tanh</text>
+    <line class="ln" x1="300" y1="140" x2="328" y2="140" marker-end="url(#ah)"/>
+    <rect class="f-green" x="330" y="118" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="395" y="145" text-anchor="middle">100, tanh</text>
+    <line class="ln" x1="460" y1="140" x2="488" y2="140" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="490" y="118" width="220" height="44" rx="6"/>
+    <text class="t-sm" x="600" y="138" text-anchor="middle">1 logit → sigmoid → D ∈ (0, 1)</text>
+    <text class="t-sm" x="600" y="154" text-anchor="middle">cost = log D</text>
+
+    <text class="t-sm t-muted" x="10" y="200">Value baseline V (for GAE)</text>
+    <rect class="f-blue" x="10" y="208" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="75" y="235" text-anchor="middle">state s: 376</text>
+    <line class="ln" x1="140" y1="230" x2="168" y2="230" marker-end="url(#ah)"/>
+    <rect class="f-green" x="170" y="208" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="235" y="235" text-anchor="middle">100, tanh</text>
+    <line class="ln" x1="300" y1="230" x2="328" y2="230" marker-end="url(#ah)"/>
+    <rect class="f-green" x="330" y="208" width="130" height="44" rx="6"/>
+    <text class="t-sm" x="395" y="235" text-anchor="middle">100, tanh</text>
+    <line class="ln" x1="460" y1="230" x2="488" y2="230" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="490" y="208" width="220" height="44" rx="6"/>
+    <text class="t-sm" x="600" y="235" text-anchor="middle">V(s): expected discounted cost</text>
+  </svg>
+  </div>
+  <figcaption>The three networks at Humanoid size. The 2×100 tanh trunk is from the paper; the concatenated (s, a) input and the sigmoid output head are the standard way to build a classifier <em>D</em>: S × A → (0, 1), which the paper does not spell out.</figcaption>
+</figure>
+
+<p>Two details the paper leaves implicit, which we flag rather than invent. It does not say how the policy's action distribution is parameterized for continuous actions; TRPO's continuous-control policies (the setup GAIL builds on) output the mean of a diagonal Gaussian with learned log standard deviations, and discrete tasks (Cartpole, Acrobot, Mountain Car) use a softmax over the 2 or 3 actions. And it does not give the discriminator's learning rate or number of Adam steps per iteration.</p>
+<p>Now the data shapes per iteration, using the paper's Table 2. On every MuJoCo task, each iteration collects <strong>50,000 state-action pairs</strong> from the current policy (5,000 on the classic control tasks). For Humanoid that means:</p>
+<ul>
+<li>policy rollouts: states \((50{,}000,\ 376)\), actions \((50{,}000,\ 17)\);</li>
+<li>discriminator inputs: those 50,000 learner pairs (label 1) plus the expert dataset (label 0), each a 393-dimensional vector; with 240 trajectories of about 50 pairs, the expert set is on the order of 12,000 pairs, far smaller than one iteration of learner data;</li>
+<li>discriminator outputs: one \(D\) per learner pair, \((50{,}000,)\), which become the costs \(\log D\) for that iteration's TRPO step;</li>
+<li>training length: 1,500 iterations for Humanoid, so roughly 75 million environment steps of interaction.</li>
+</ul>
+<p>That last number previews the paper's main limitation: GAIL is thrifty with <em>expert</em> data but hungry for <em>environment</em> data.</p>
+
+<div class="recap"><span class="label">Recap</span><ul>
+<li>In occupancy-measure coordinates, cost is linear and causal entropy is strictly concave, so imitation becomes a convex problem.</li>
+<li>RL after \(\psi\)-regularized IRL minimizes \(-H(\pi) + \psi^*(\rho_\pi - \rho_{\pi_E})\) (Eq. 4): the cost regularizer picks the distance between behaviors.</li>
+<li>\(\psi_{GA}\) makes \(\psi^*\) the best classifier's log loss, which is the Jensen-Shannon divergence up to a constant.</li>
+<li>Algorithm 1 alternates an Adam step on \(D_w\) (Eq. 17) with a TRPO step on \(\pi_\theta\) using cost \(\log D\) (Eq. 18).</li>
+</ul></div>
+
+<h3 id="check-2">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why does an unregularized IRL (constant \(\psi\)) fail on a large problem with finite data?</dt>
+  <dd>Its implied objective is exact occupancy matching. The empirical expert occupancy is zero on almost every pair, so the learner would be forbidden from visiting anything the expert did not happen to visit, and there would be one constraint per state-action pair, which no parameterized policy can handle.</dd>
+  <dt>Feature expectation matching reports zero distance, yet the robot behaves differently from the expert. How?</dt>
+  <dd>FEM only compares the averages \(\mathbb{E}[f(s,a)]\) of a few features. Two different occupancy measures can have the same feature averages. Eq. (4) says this happens because \(\delta_{\mathcal{C}}^*\) is not a metric on occupancy measures when \(\mathcal{C}\) is a small linear class.</dd>
+  <dt>What cost does the GAIL policy see at a state-action pair where the discriminator outputs 0.5? At 0.01?</dt>
+  <dd>\(\log 0.5 = -0.69\) and \(\log 0.01 = -4.6\). The second pair looks very expert-like and is much cheaper, so the policy is drawn toward it.</dd>
+  <dt>Why does GAIL use TRPO instead of a plain gradient step?</dt>
+  <dd>The cost \(\log D\) is only a good guide near the current policy's distribution, and the policy gradient from sampled rollouts is noisy. A KL trust region keeps each policy update small, so the discriminator stays relevant and noise does not throw the policy off.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="derive-main">Deriving the Main Characterization</h2>
+<p>Now we prove everything. We work, as the paper's Sec. 3 does, with finite \(\mathcal{S}\) and \(\mathcal{A}\), so occupancy measures and costs are finite tables and sums are finite. Here is the notation in one place.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>\(\rho_\pi(s,a)\)</td><td>occupancy measure of policy \(\pi\); total mass \(1/(1-\gamma)\)</td></tr>
+<tr><td>\(\rho(s) = \sum_a\rho(s,a)\)</td><td>discounted state visitation</td></tr>
+<tr><td>\(\mathcal{D}\)</td><td>set of valid occupancy measures (Bellman flow constraints)</td></tr>
+<tr><td>\(\pi_\rho(a\mid s) = \rho(s,a)/\rho(s)\)</td><td>the policy read off from \(\rho\)</td></tr>
+<tr><td>\(H(\pi)\), \(\bar H(\rho)\)</td><td>causal entropy of a policy; the same quantity written as a function of \(\rho\)</td></tr>
+<tr><td>\(L(\pi,c)\), \(\bar L(\rho,c)\)</td><td>\(-H(\pi) + \mathbb{E}_\pi[c]\) and \(-\bar H(\rho) + \sum\rho c\)</td></tr>
+<tr><td>\(\psi\), \(\psi^*\)</td><td>convex cost regularizer and its conjugate</td></tr>
+<tr><td>\(\rho_E\)</td><td>shorthand for \(\rho_{\pi_E}\)</td></tr>
+</tbody></table></div>
+
+<h3 id="derive-prop31">Step 1: policies and occupancy measures are interchangeable (Proposition 3.1)</h3>
+<p>The paper cites this from Syed et al.; here is a short proof so nothing is taken on faith.</p>
+<ol class="deriv">
+  <li>$$ \rho_\pi(s) = p_0(s) + \gamma\sum_{s'}\Big(\sum_{a'}P(s\mid s',a')\,\pi(a'\mid s')\Big)\rho_\pi(s') $$<p class="why">Split \(\sum_t\gamma^tP(s_t=s)\) into the \(t=0\) term, \(p_0(s)\), and the rest. Each later visit to \(s\) came from some \((s',a')\) one step earlier, and shifting the time index pulls out one factor of \(\gamma\).</p></li>
+  <li>$$ \rho_\pi = p_0 + \gamma P_\pi^\top\rho_\pi \;\;\Rightarrow\;\; \rho_\pi = (I - \gamma P_\pi^\top)^{-1}p_0 $$<p class="why">In matrix form, with \(P_\pi(s',s) = \sum_{a'}\pi(a'\mid s')P(s\mid s',a')\) a row-stochastic matrix. Since \(\gamma\lt 1\), \(I - \gamma P_\pi^\top\) is invertible, so the state visitation of a policy is the <em>unique</em> solution of this linear system.</p></li>
+  <li>$$ \rho\in\mathcal{D}:\quad \rho(s) = p_0(s) + \gamma\sum_{s',a'}P(s\mid s',a')\,\pi_\rho(a'\mid s')\,\rho(s') $$<p class="why">Take any \(\rho\) satisfying the flow constraint and substitute \(\rho(s',a') = \pi_\rho(a'\mid s')\rho(s')\), which is just the definition of \(\pi_\rho\).</p></li>
+  <li>$$ \rho(s) = \rho_{\pi_\rho}(s)\;\;\Rightarrow\;\;\rho(s,a) = \pi_\rho(a\mid s)\rho(s) = \rho_{\pi_\rho}(s,a) $$<p class="why">Step 3 is the same linear system as step 2 for the policy \(\pi_\rho\), and that system has one solution. So \(\rho\) is the occupancy measure of \(\pi_\rho\).</p></li>
+  <li>$$ \rho_\pi = \rho \;\;\Rightarrow\;\; \pi(a\mid s) = \frac{\rho_\pi(s,a)}{\rho_\pi(s)} = \pi_\rho(a\mid s) $$<p class="why">Uniqueness: any policy with occupancy \(\rho\) is forced to equal \(\pi_\rho\) at every state it visits. (At states that are never visited, \(\rho(s) = 0\) and the action choice is irrelevant to every quantity in the paper; "unique" should be read as "unique where it matters".)</p></li>
+</ol>
+
+<h3 id="derive-lemma31">Step 2: causal entropy as a strictly concave function of ρ (Lemma 3.1)</h3>
+<p>First the identity \(H(\pi) = \bar H(\rho_\pi)\) (Appendix Eqs. 23-26):</p>
+$$ H(\pi) = \mathbb{E}_\pi[-\log\pi(a\mid s)] = -\sum_{s,a}\rho_\pi(s,a)\log\pi(a\mid s) = -\sum_{s,a}\rho_\pi(s,a)\log\frac{\rho_\pi(s,a)}{\sum_{a'}\rho_\pi(s,a')} = \bar H(\rho_\pi). $$
+<p>The second equality is the "expected cost = dot product with \(\rho\)" fact, with cost \(-\log\pi(a\mid s)\); the third uses \(\pi = \pi_{\rho_\pi}\) from Step 1. Running the same chain backward gives \(\bar H(\rho) = H(\pi_\rho)\) (Eqs. 27-30). Now strict concavity, using the <strong>log-sum inequality</strong>: for nonnegative \(a_1,a_2,b_1,b_2\), \(\;a_1\log\frac{a_1}{b_1} + a_2\log\frac{a_2}{b_2} \ge (a_1+a_2)\log\frac{a_1+a_2}{b_1+b_2}\), with equality iff \(a_1/b_1 = a_2/b_2\).</p>
+<ol class="deriv">
+  <li>$$ a_1 = \lambda\rho(s,a),\quad a_2 = (1-\lambda)\rho'(s,a),\quad b_1 = \lambda\textstyle\sum_{a'}\rho(s,a'),\quad b_2 = (1-\lambda)\textstyle\sum_{a'}\rho'(s,a') $$<p class="why">Fix one \((s,a)\) and two occupancy measures \(\rho,\rho'\in\mathcal{D}\), mixed with weight \(\lambda\in[0,1]\). Then \(a_1+a_2\) is the mixture's entry at \((s,a)\) and \(b_1+b_2\) is the mixture's state total at \(s\).</p></li>
+  <li>$$ -(a_1+a_2)\log\frac{a_1+a_2}{b_1+b_2} \;\ge\; -a_1\log\frac{a_1}{b_1} - a_2\log\frac{a_2}{b_2} $$<p class="why">Multiply the log-sum inequality by \(-1\). This is the paper's Eq. (19)-(21).</p></li>
+  <li>$$ \ge\; \lambda\Big(-\rho(s,a)\log\frac{\rho(s,a)}{\sum_{a'}\rho(s,a')}\Big) + (1-\lambda)\Big(-\rho'(s,a)\log\frac{\rho'(s,a)}{\sum_{a'}\rho'(s,a')}\Big) $$<p class="why">The \(\lambda\) and \((1-\lambda)\) cancel inside each ratio \(a_i/b_i\) (Eq. 22). The left side of step 2 is the mixture's term of \(\bar H\).</p></li>
+  <li>$$ \bar H\big(\lambda\rho + (1-\lambda)\rho'\big) \;\ge\; \lambda\bar H(\rho) + (1-\lambda)\bar H(\rho') $$<p class="why">Sum over all \((s,a)\). Equality needs \(a_1/b_1 = a_2/b_2\) everywhere, that is \(\pi_\rho = \pi_{\rho'}\), and by Step 1 that means \(\rho = \rho'\). So for \(\rho\ne\rho'\) and \(0\lt\lambda\lt 1\) the inequality is strict: \(\bar H\) is strictly concave.</p></li>
+</ol>
+<p>Lemma 3.2 follows immediately: since \(H(\pi) = \bar H(\rho_\pi)\) and \(\mathbb{E}_\pi[c] = \sum\rho_\pi c\), we have \(L(\pi,c) = \bar L(\rho_\pi,c)\) for every policy and \(\bar L(\rho,c) = L(\pi_\rho,c)\) for every valid \(\rho\). Any objective built from causal entropy and expected costs can be optimized over policies or over occupancy measures, whichever is more convenient.</p>
+
+<h3 id="derive-prop32">Step 3: the proof of Proposition 3.2</h3>
+<p>Let \(\tilde c\in\mathrm{IRL}_\psi(\pi_E)\), let \(\tilde\pi\in\mathrm{RL}(\tilde c)\) be the policy RL finds on it, and let \(\pi_A\) be a minimizer of the right side of Eq. (4). We want \(\pi_A = \tilde\pi\).</p>
+<ol class="deriv">
+  <li>$$ \begin{aligned} \pi_A &\in \arg\min_\pi\; -H(\pi) + \psi^*(\rho_\pi - \rho_E)\\ &= \arg\min_\pi\max_c\; -H(\pi) - \psi(c) + \sum_{s,a}\big(\rho_\pi(s,a) - \rho_E(s,a)\big)c(s,a) \end{aligned} $$<p class="why">Expand the conjugate: \(\psi^*(x) = \sup_c x^\top c - \psi(c)\) with \(x = \rho_\pi - \rho_E\) (paper Eqs. 31-32).</p></li>
+  <li>$$ \bar L(\rho,c) = -\bar H(\rho) - \psi(c) + \sum_{s,a}\rho(s,a)c(s,a) - \sum_{s,a}\rho_E(s,a)c(s,a) $$<p class="why">Define one function of an occupancy measure and a cost (Eq. 33). It is convex in \(\rho\) (negative strictly concave entropy plus a linear term) and concave in \(c\) (negative convex \(\psi\) plus linear terms).</p></li>
+  <li>$$ \rho_A\in\arg\min_{\rho\in\mathcal{D}}\max_c\bar L(\rho,c),\qquad \tilde c\in\arg\max_c\min_{\rho\in\mathcal{D}}\bar L(\rho,c),\qquad \tilde\rho\in\arg\min_{\rho\in\mathcal{D}}\bar L(\rho,\tilde c) $$<p class="why">These are Eqs. (34)-(36), each a restatement in \(\rho\)-coordinates (Steps 1-2). The first is step 1. The second is Eq. (3): the IRL objective \(-\psi(c) + \min_\pi[-H(\pi) + \mathbb{E}_\pi c] - \mathbb{E}_{\pi_E}c\) equals \(\min_\rho\bar L(\rho,c)\). The third is RL on \(\tilde c\): the extra terms \(-\psi(\tilde c) - \sum\rho_E\tilde c\) do not depend on \(\rho\), so they do not change the minimizer.</p></li>
+  <li>$$ \min_{\rho\in\mathcal{D}}\max_c\bar L(\rho,c) = \max_c\min_{\rho\in\mathcal{D}}\bar L(\rho,c) $$<p class="why">A minimax theorem (the paper cites Millar; Sion's theorem is the familiar version): \(\mathcal{D}\) is convex and compact (closed, nonnegative, bounded total mass \(1/(1-\gamma)\)), the cost space is convex, and \(\bar L\) is convex-concave. So the order of min and max can be swapped (Eq. 37).</p></li>
+  <li>$$ \bar L(\rho_A,\tilde c)\le\max_c\bar L(\rho_A,c) = \min_\rho\max_c\bar L = \max_c\min_\rho\bar L = \min_\rho\bar L(\rho,\tilde c)\le\bar L(\rho_A,\tilde c) $$<p class="why">Chain the definitions of \(\rho_A\) and \(\tilde c\) with step 4. The chain starts and ends at the same number, so every inequality is an equality: \((\rho_A,\tilde c)\) is a saddle point.</p></li>
+  <li>$$ \rho_A\in\arg\min_{\rho\in\mathcal{D}}\bar L(\rho,\tilde c) $$<p class="why">From the last equality in step 5: \(\bar L(\rho_A,\tilde c) = \min_\rho\bar L(\rho,\tilde c)\). This is the paper's Eq. (38).</p></li>
+  <li>$$ \rho_A = \tilde\rho \;\;\Rightarrow\;\; \pi_A = \tilde\pi $$<p class="why">\(\bar L(\cdot,\tilde c)\) is strictly convex (Lemma 3.1), so it has a single minimizer, and both \(\rho_A\) and \(\tilde\rho\) are that minimizer. Policies are determined by their occupancy measures (Step 1), which proves Eq. (4).</p></li>
+</ol>
+<p>The paper summarizes the structure nicely: the optimal cost and policy form a saddle point of \(\bar L\); <strong>IRL finds one coordinate of the saddle point, and running RL on its output reveals the other.</strong> Eq. (4) simply finds the policy coordinate directly.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 236" role="img" aria-label="IRL finds the cost coordinate of the saddle point; RL recovers the policy coordinate; GAIL-style methods search for the saddle point directly">
+    <rect class="f-purple" x="20" y="30" width="200" height="64" rx="8"/>
+    <text x="120" y="56" text-anchor="middle">IRL_ψ (Eq. 3)</text>
+    <text class="t-sm" x="120" y="77" text-anchor="middle">max over c: the dual</text>
+    <rect class="f-green" x="20" y="140" width="200" height="64" rx="8"/>
+    <text x="120" y="166" text-anchor="middle">RL(c̃) (Eq. 2)</text>
+    <text class="t-sm" x="120" y="187" text-anchor="middle">min over ρ at c̃: primal recovery</text>
+    <line class="ln" x1="120" y1="94" x2="120" y2="137" marker-end="url(#ah)"/>
+    <text class="t-sm" x="128" y="120">c̃</text>
+    <circle class="f-yellow" cx="430" cy="117" r="56"/>
+    <text x="430" y="112" text-anchor="middle">saddle point</text>
+    <text class="t-sm" x="430" y="132" text-anchor="middle">(ρ_A, c̃) of L̄</text>
+    <line class="ln" x1="220" y1="62" x2="378" y2="100" marker-end="url(#ah)"/>
+    <text class="t-sm" x="300" y="66" text-anchor="middle">cost coordinate</text>
+    <line class="ln" x1="220" y1="172" x2="378" y2="134" marker-end="url(#ah)"/>
+    <text class="t-sm" x="300" y="184" text-anchor="middle">policy coordinate</text>
+    <rect class="f-pink" x="530" y="85" width="160" height="64" rx="8"/>
+    <text x="610" y="111" text-anchor="middle">Eq. (4) directly</text>
+    <text class="t-sm" x="610" y="132" text-anchor="middle">min −H + ψ*(ρ_π − ρ_E)</text>
+    <line class="ln" x1="530" y1="117" x2="489" y2="117" marker-end="url(#ah)"/>
+  </svg>
+  <figcaption>The saddle-point view of Proposition 3.2. Classic IRL climbs to the cost coordinate (running RL inside as dual ascent), then RL recovers the policy coordinate. Optimizing Eq. (4) aims at the policy coordinate without stopping at the cost.</figcaption>
+</figure>
+
+<h2 id="derive-exact">No Regularizer: Exact Occupancy Matching</h2>
+<p>Corollary 3.2.1 says that with a constant regularizer, RL after IRL reproduces the expert's occupancy measure exactly. Using Eq. (4), it takes three lines.</p>
+<ol class="deriv">
+  <li>$$ \psi(c) = k\;\;\Rightarrow\;\;\psi^*(x) = \sup_c\; x^\top c - k = \begin{cases}-k & x = 0\\ +\infty & \text{otherwise}\end{cases} $$<p class="why">If any entry \(x(s,a)\ne 0\), sending \(c(s,a)\) to \(+\infty\) or \(-\infty\) (matching the sign of \(x(s,a)\)) makes \(x^\top c\) unbounded. If \(x = 0\), the sup is just \(-k\).</p></li>
+  <li>$$ \arg\min_\pi\; -H(\pi) + \psi^*(\rho_\pi - \rho_E) = \arg\min_{\pi:\;\rho_\pi = \rho_E}\; -H(\pi) $$<p class="why">Any policy with \(\rho_\pi\ne\rho_E\) has infinite objective, so only exact matches compete.</p></li>
+  <li>$$ \rho_{\tilde\pi} = \rho_E $$<p class="why">By Step 1 exactly one policy has occupancy \(\rho_E\) (the expert's), so the feasible set has one element and it wins.</p></li>
+</ol>
+<p>The paper also gives a direct duality proof (Eqs. 5-7) that is worth reading for its interpretation. With \(\psi\) constant, the IRL problem is \(\max_c\min_{\rho\in\mathcal{D}}\bar L(\rho,c)\) with \(\bar L(\rho,c) = -\bar H(\rho) + \sum_{s,a}c(s,a)\big(\rho(s,a)-\rho_E(s,a)\big)\). That is precisely the Lagrangian dual of</p>
+$$ \min_{\rho\in\mathcal{D}}\; -\bar H(\rho)\quad\text{subject to}\quad \rho(s,a) = \rho_E(s,a)\;\;\forall\, s\in\mathcal{S}, a\in\mathcal{A}, \tag{7} $$
+<p>where the cost \(c(s,a)\) is the Lagrange multiplier of the constraint at \((s,a)\). The objective is strictly convex on a convex set with affine constraints, so strong duality holds, and the primal solution is recovered from the dual optimum by minimizing the Lagrangian at \(\tilde c\) (the primer's "find the price, then optimize freely" example), which is exactly running RL on \(\tilde c\). Two consequences, in the paper's words: <em>IRL is a dual of an occupancy measure matching problem, and the recovered cost function is the dual optimum</em>; and classic IRL algorithms that solve RL in an inner loop (like Ziebart et al.'s, with value iteration inside) are <strong>dual ascent</strong>, effective only when the inner primal problem is cheap, which for IRL it is not, because it is a full RL problem.</p>
+
+<h2 id="derive-al">Indicator Regularizer: Apprenticeship Learning</h2>
+<p>Now take \(\psi = \delta_{\mathcal{C}}\), the indicator of a convex set of costs \(\mathcal{C}\). We derive the paper's Sec. 4 claims in order.</p>
+<ol class="deriv">
+  <li>$$ \begin{aligned} \delta_{\mathcal{C}}^*(\rho_\pi - \rho_E) &= \sup_{c}\; -\delta_{\mathcal{C}}(c) + \sum_{s,a}\big(\rho_\pi(s,a) - \rho_E(s,a)\big)c(s,a)\\ &= \max_{c\in\mathcal{C}}\;\mathbb{E}_\pi[c(s,a)] - \mathbb{E}_{\pi_E}[c(s,a)] \end{aligned} $$<p class="why">Costs outside \(\mathcal{C}\) get \(-\infty\), so the sup only ranges over \(\mathcal{C}\); then turn the dot products back into expectations. Plugged into Eq. (4) this gives <strong>entropy-regularized apprenticeship learning</strong> (Eq. 11): \(\min_\pi -H(\pi) + \max_{c\in\mathcal{C}}\mathbb{E}_\pi[c] - \mathbb{E}_{\pi_E}[c]\).</p></li>
+  <li>$$ c = \sum_{i=1}^d w_i f_i \;\;\Rightarrow\;\; \mathbb{E}_\pi[c] - \mathbb{E}_{\pi_E}[c] = w^\top\big(\mathbb{E}_\pi[f] - \mathbb{E}_{\pi_E}[f]\big) $$<p class="why">For linear costs over features \(f(s,a) = [f_1,\dots,f_d]\), expectation is linear, so the gap is a dot product between the weights and the feature-expectation gap \(\mu_\pi - \mu_E\).</p></li>
+  <li>$$ \mathcal{C}_{\text{linear}} = \{\lVert w\rVert_2\le 1\}:\quad \max_{\lVert w\rVert_2\le1} w^\top(\mu_\pi - \mu_E) = \lVert\mu_\pi - \mu_E\rVert_2 $$<p class="why">Cauchy-Schwarz: \(w^\top v\le\lVert w\rVert\lVert v\rVert\), with equality at \(w = v/\lVert v\rVert\). This is <strong>feature expectation matching</strong> (Abbeel and Ng), the conjugate-of-a-ball example from the primer.</p></li>
+  <li>$$ \mathcal{C}_{\text{convex}} = \{\textstyle\sum_i w_i = 1, w_i\ge0\}:\quad \max_{w}\; w^\top(\mu_\pi - \mu_E) = \max_{i\in\{1..d\}}\; \mathbb{E}_\pi[f_i] - \mathbb{E}_{\pi_E}[f_i] $$<p class="why">A linear function on the simplex is maximized at a vertex, which puts all weight on the single worst feature. This is MWAL / LPAL, the game-theoretic version (GTAL in the experiments).</p></li>
+  <li>$$ \max_{c\in\alpha\mathcal{C}} \big(\mathbb{E}_\pi[c] - \mathbb{E}_{\pi_E}[c]\big) = \alpha\max_{c\in\mathcal{C}}\big(\mathbb{E}_\pi[c] - \mathbb{E}_{\pi_E}[c]\big) $$<p class="why">Scaling the cost set by \(\alpha \gt 0\) scales the max. So \(-H + \alpha(\cdot)\) has the same minimizer as \(-\tfrac{1}{\alpha}H + (\cdot)\): the entropy weight is \(1/\alpha\), and \(\alpha\to\infty\) recovers plain apprenticeship learning (Eq. 9).</p></li>
+  <li>$$ \nabla_\theta\max_{c\in\mathcal{C}}\big(\mathbb{E}_{\pi_\theta}[c] - \mathbb{E}_{\pi_E}[c]\big) = \nabla_\theta\mathbb{E}_{\pi_\theta}[c^*] = \mathbb{E}_{\pi_\theta}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,Q_{c^*}(s,a)\big] \tag{12} $$<p class="why">The gradient of a max is the gradient of the maximizing branch, with \(c^*\) held fixed (Danskin's theorem, or the envelope theorem); the expert term does not depend on \(\theta\). Then apply the policy gradient with cost \(c^*\). This is the algorithm of Ho et al. [11]: fit \(c^*\) in closed form for the current policy, take a TRPO step, repeat. GAIL keeps exactly this loop and swaps the cost class.</p></li>
+</ol>
+<p>Why does it fail to imitate? The distance in step 3 or 4 is zero whenever the learner matches a handful of feature averages. Unless the expert's true cost lies in \(\mathcal{C}\), "doing at least as well as the expert on every cost in \(\mathcal{C}\)" does not imply "being the expert". Through Eq. (4) the paper makes this precise: apprenticeship learning forces the expert to be encoded as an element of \(\mathcal{C}\), and a poor encoding cannot be decoded back into the expert's behavior.</p>
+
+<h2 id="derive-ga">The GAIL Regularizer and Jensen-Shannon</h2>
+<p>The paper derives Eq. (14) through a general construction (Appendix A.2). We first do the GAIL case directly, because it is short and it reveals where \(\log D\) comes from, and then show the general version.</p>
+<h3 id="derive-ga-direct">The conjugate, directly</h3>
+<ol class="deriv">
+  <li>$$ \psi_{GA}^*(\rho_\pi - \rho_E) = \sup_{c\lt 0}\;\sum_{s,a}\big(\rho_\pi(s,a)-\rho_E(s,a)\big)c(s,a) - \sum_{s,a}\rho_E(s,a)\,g\big(c(s,a)\big) $$<p class="why">Definition of the conjugate with \(\psi_{GA}(c) = \sum\rho_E\,g(c)\) from Eq. (13); costs that are not negative everywhere make \(\psi_{GA} = +\infty\) and cannot be the sup.</p></li>
+  <li>$$ = \sum_{s,a}\;\sup_{x\lt 0}\Big[\big(\rho_\pi(s,a) - \rho_E(s,a)\big)x - \rho_E(s,a)\big(-x - \log(1-e^{x})\big)\Big] $$<p class="why">The objective is a sum of terms that each involve only one entry \(x = c(s,a)\), so the sup splits into one scalar sup per state-action pair. Then substitute \(g(x) = -x - \log(1-e^x)\).</p></li>
+  <li>$$ = \sum_{s,a}\;\sup_{x\lt0}\Big[\rho_\pi(s,a)\,x + \rho_E(s,a)\log\big(1 - e^{x}\big)\Big] $$<p class="why">The \(-\rho_E x\) and \(+\rho_E x\) terms cancel. What is left is suspiciously like a log-likelihood.</p></li>
+  <li>$$ = \sum_{s,a}\;\sup_{d\in(0,1)}\Big[\rho_\pi(s,a)\log d + \rho_E(s,a)\log(1-d)\Big] $$<p class="why">Change variables \(d = e^{x}\). As \(x\) ranges over \((-\infty,0)\), \(d\) ranges over \((0,1)\), and \(x = \log d\). The cost value at \((s,a)\) <em>is</em> the log of a probability.</p></li>
+  <li>$$ = \max_{D\in(0,1)^{\mathcal{S}\times\mathcal{A}}}\;\mathbb{E}_\pi[\log D(s,a)] + \mathbb{E}_{\pi_E}[\log(1-D(s,a))] $$<p class="why">Collect the per-pair choices \(d\) into a table \(D(s,a)\) and turn the sums back into (discounted) expectations. This is Eq. (14). The maximizing cost is \(c^*(s,a) = \log D^*(s,a)\): <strong>the cost that the implicit IRL step recovers is the log of the optimal discriminator</strong>, which is why Algorithm 1 uses the cost \(\log D\).</p></li>
+</ol>
+<h3 id="derive-ga-js">From the classifier loss to Jensen-Shannon</h3>
+<ol class="deriv">
+  <li>$$ D^*(s,a) = \frac{\rho_\pi(s,a)}{\rho_\pi(s,a)+\rho_E(s,a)} $$<p class="why">Same scalar problem as in the GAN primer, \(\max_d\, a\log d + b\log(1-d)\) with \(a = \rho_\pi(s,a)\), \(b = \rho_E(s,a)\). Note the roles: in GAIL the learner's density is in the numerator.</p></li>
+  <li>$$ \psi_{GA}^*(\rho_\pi-\rho_E) = \sum_{s,a}\rho_\pi\log\frac{\rho_\pi}{\rho_\pi+\rho_E} + \rho_E\log\frac{\rho_E}{\rho_\pi+\rho_E} $$<p class="why">Substitute \(D^*\) and \(1 - D^* = \rho_E/(\rho_\pi+\rho_E)\), dropping the \((s,a)\) arguments.</p></li>
+  <li>$$ = \sum_{s,a}\rho_\pi\log\frac{\rho_\pi}{M} + \rho_E\log\frac{\rho_E}{M} \;-\; \log 2\sum_{s,a}(\rho_\pi + \rho_E),\qquad M = \tfrac12(\rho_\pi+\rho_E) $$<p class="why">Write \(\rho_\pi+\rho_E = 2M\) and split each log.</p></li>
+  <li>$$ = D_{\mathrm{KL}}(\rho_\pi\|M) + D_{\mathrm{KL}}(\rho_E\|M) - \frac{2\log 2}{1-\gamma} = D_{\mathrm{JS}}(\rho_\pi,\rho_E) - \frac{\log 4}{1-\gamma} $$<p class="why">Each occupancy measure has total mass \(1/(1-\gamma)\), and so does \(M\), so the "KL" sums are well defined and nonnegative (log-sum inequality), zero iff the measures are equal. With the paper's definition of \(D_{\mathrm{JS}}\) (no ½ factors), the constant is \(\log 4/(1-\gamma)\). For normalized distributions it would be the familiar \(\log 4\), and the value would be \(2\,\mathrm{JSD} - \log 4\).</p></li>
+</ol>
+<p>So Eq. (15) holds up to the additive constant \(-\log 4/(1-\gamma)\), and the minimizing policy is the same. Two small remarks on the paper's text. First, as noted, Eq. (15)'s "=" hides that constant; the paper does say "up to a constant shift" one sentence earlier. Second, the paper's \(D_{\mathrm{JS}}\) is twice the usual JSD; the paper describes it as "a squared metric", and it is its square root (of the usual, normalized JSD) that satisfies the triangle inequality. Neither affects the algorithm.</p>
+<p>What happens at pairs only one side visits? If \(\rho_E(s,a) = 0\lt\rho_\pi(s,a)\), the scalar sup pushes \(d\to 1\) (cost \(\to 0\), the highest allowed) and contributes 0; if \(\rho_\pi = 0\lt\rho_E\), it pushes \(d\to 0\) (cost \(\to -\infty\), irresistible to the policy) and contributes 0. With the convention \(0\log 0 = 0\) the formula covers both. This is how GAIL handles the "unseen pairs" that broke exact matching: instead of hard constraints, the learner simply pays the maximum cost there.</p>
+
+<figure class="anim">
+  <video src="media/js_shrinking.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>A 1D version of the derivation (an illustration). Top: expert density (blue) fixed, learner density (pink) sliding toward it. Bottom: the optimal discriminator <em>D</em>* = ρ<sub>π</sub> / (ρ<sub>π</sub> + ρ<sub>E</sub>) in the paper's convention. The JSD (with ½ factors, in nats) falls to 0 as <em>D</em>* flattens to ½.</figcaption>
+</figure>
+
+<h3 id="derive-ga-general">The general construction (Proposition A.1)</h3>
+<p>The appendix shows the trick works for a whole family of classifiers. Let \(\phi:\mathbb{R}\to\mathbb{R}\) be a strictly decreasing convex surrogate loss (a margin loss: \(\phi(\gamma)\) is the loss of predicting score \(\gamma\) for a positive example). Let \(T\) be the range of \(-\phi\), and define</p>
+$$ \begin{aligned} g_\phi(x) &= -x + \phi\big(-\phi^{-1}(-x)\big)\;\;\text{for } x\in T \;(+\infty \text{ otherwise}),\\ \psi_\phi(c) &= \sum_{s,a}\rho_E(s,a)\,g_\phi\big(c(s,a)\big)\;\;\text{if all } c(s,a)\in T\;(+\infty\text{ otherwise}). \end{aligned} \tag{40} $$
+<p>Then \(\psi_\phi\) is closed, proper and convex, and \(\psi_\phi^*(\rho_\pi - \rho_E) = -R_\phi(\rho_\pi,\rho_E)\), where \(R_\phi = \sum_{s,a}\min_{\gamma\in\mathbb{R}}\,\rho_\pi(s,a)\phi(\gamma) + \rho_E(s,a)\phi(-\gamma)\) is the minimum expected risk of classifying learner (positive) versus expert (negative) pairs. The proof is the same separation into scalar sups as above, followed by the change of variables \(c = -\phi(\gamma)\) (allowed because \(T\) is the range of \(-\phi\)); then \(\phi^{-1}(-c) = \gamma\), so \(\phi(-\phi^{-1}(-c)) = \phi(-\gamma)\) and each term becomes \(\max_\gamma -\rho_\pi\phi(\gamma) - \rho_E\phi(-\gamma)\) (Eqs. 41-46). Since Nguyen et al. tie minimum risks of such surrogates to \(f\)-divergences, this construction yields imitation algorithms for any \(f\)-divergence induced this way.</p>
+<p>Let's verify that the logistic loss \(\phi(\gamma) = \log(1+e^{-\gamma})\) reproduces Eq. (13). Its range is \((0,\infty)\), so \(T = (-\infty,0)\): negative costs. For \(x\lt0\), solve \(\phi(y) = -x\): \(1 + e^{-y} = e^{-x}\), so \(e^{-y} = e^{-x} - 1\). Then \(\phi(-y) = \log(1 + e^{y}) = \log\frac{e^{-x}}{e^{-x}-1} = -x - \log(e^{-x}-1)\), and</p>
+$$ g_\phi(x) = -x + \big(-x - \log(e^{-x}-1)\big) = -2x - \log\big(e^{-x}(1-e^{x})\big) = -x - \log(1 - e^{x}), $$
+<p>which is exactly the \(g\) of Eq. (13). With \(\phi(\gamma) = -\log\sigma(\gamma)\) and \(\phi(-\gamma) = -\log(1-\sigma(\gamma))\), the risk \(-R_\phi\) is \(\sum\max_\gamma\rho_\pi\log\sigma(\gamma) + \rho_E\log(1-\sigma(\gamma))\), and setting \(D = \sigma(\gamma)\in(0,1)\) gives Eq. (14) again (Eqs. 48-53). Our direct derivation and the appendix agree.</p>
+
+<h2 id="derive-gradients">Gradients for the Two Players</h2>
+<p>Finally, the two update directions in Algorithm 1.</p>
+<h3 id="derive-grad-d">The discriminator: logistic regression</h3>
+<p>Write the discriminator as \(D_w(s,a) = \sigma(z_w(s,a))\), with \(z_w\) the network's logit (our notation). Differentiating the sample version of Eq. (16) with respect to \(w\) gives Eq. (17), and with \(\nabla\log\sigma(z) = (1-\sigma(z))\nabla z\) and \(\nabla\log(1-\sigma(z)) = -\sigma(z)\nabla z\) it becomes</p>
+$$ \hat{\mathbb{E}}_{\tau_i}\big[(1 - D_w(s,a))\,\nabla_w z_w(s,a)\big] - \hat{\mathbb{E}}_{\tau_E}\big[D_w(s,a)\,\nabla_w z_w(s,a)\big]. $$
+<p>Learner pairs push the logit up in proportion to how wrong \(D\) still is \((1-D)\), expert pairs push it down in proportion to \(D\). It is the gradient ascent direction for the log-likelihood of logistic regression with learner = 1 and expert = 0. The entropy term has no \(w\) in it. (The paper does not discuss whether the sampled pairs inside \(\hat{\mathbb{E}}\) are weighted by \(\gamma^t\); a plain average over pairs is the usual practice.)</p>
+<h3 id="derive-grad-pi">The policy: a policy gradient on cost log D, plus entropy</h3>
+<ol class="deriv">
+  <li>$$ \begin{aligned} \nabla_\theta\,\mathbb{E}_{\pi_\theta}[\log D(s,a)] &= \mathbb{E}_{\pi_\theta}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,Q(s,a)\big],\\ Q(\bar s,\bar a) &= \mathbb{E}_{\pi_\theta}[\log D(s,a)\mid s_0=\bar s, a_0 = \bar a] \end{aligned} $$<p class="why">With \(D = D_{w_{i+1}}\) frozen, \(\log D\) is an ordinary fixed cost, and this is the policy gradient from the primer. The \(\mathbb{E}_{\pi_E}[\log(1-D)]\) term does not depend on \(\theta\).</p></li>
+  <li>$$ \begin{aligned} \nabla_\theta\,\mathbb{E}_{\pi_\theta}[-\log\pi_\theta(a\mid s)] = &-\sum_{s,a}\big(\nabla_\theta\rho_{\pi_\theta}(s,a)\big)\log\pi_\theta(a\mid s)\\ &- \sum_{s,a}\rho_{\pi_\theta}(s,a)\,\nabla_\theta\log\pi_\theta(a\mid s) \end{aligned} $$<p class="why">Lemma A.1: write causal entropy as \(-\sum\rho_{\pi_\theta}\log\pi_\theta\) and use the product rule. Unlike a fixed cost, \(-\log\pi_\theta\) also depends on \(\theta\), so there are two terms.</p></li>
+  <li>$$ \sum_{s,a}\rho_{\pi_\theta}(s,a)\nabla_\theta\log\pi_\theta(a\mid s) = \sum_s\rho_{\pi_\theta}(s)\sum_a\nabla_\theta\pi_\theta(a\mid s) = \sum_s\rho_{\pi_\theta}(s)\,\nabla_\theta 1 = 0 $$<p class="why">Use \(\rho(s,a) = \rho(s)\pi(a\mid s)\) and \(\pi\nabla\log\pi = \nabla\pi\); the action probabilities always sum to 1, so their gradients sum to 0.</p></li>
+  <li>$$ \begin{aligned} \nabla_\theta H(\pi_\theta) &= \mathbb{E}_{\pi_\theta}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,Q_{\log}(s,a)\big],\\ Q_{\log}(\bar s,\bar a) &= \mathbb{E}_{\pi_\theta}[-\log\pi_\theta(a\mid s)\mid s_0 = \bar s, a_0=\bar a] \end{aligned} \tag{54} $$<p class="why">The surviving term is the policy gradient for the <em>fixed</em> cost \(c_{\log}(s,a) = -\log\pi_\theta(a\mid s)\) (frozen at the current \(\theta\)), so the standard formula applies with that cost's \(Q\).</p></li>
+  <li>$$ \nabla_\theta\Big(\mathbb{E}_{\pi_\theta}[\log D] - \lambda H(\pi_\theta)\Big) = \mathbb{E}_{\pi_\theta}\Big[\nabla_\theta\log\pi_\theta(a\mid s)\,\big(Q(s,a) - \lambda Q_{\log}(s,a)\big)\Big] $$<p class="why">Combine steps 1 and 4. This is Eq. (18) with the entropy gradient written out: the policy solves an ordinary RL problem with per-step cost \(\log D(s,a) + \lambda\log\pi_\theta(a\mid s)\).</p></li>
+</ol>
+<p>In practice \(Q\) is replaced by GAE advantages computed from the \(\log D\) costs and the fitted value baseline, and the direction is used inside the TRPO constrained step rather than as a raw gradient. The paper uses \(\lambda = 0\) on every task except Reacher.</p>
+
+<h3 id="check-3">Check your understanding</h3>
+<dl class="qa">
+  <dt>In the proof of Proposition 3.2, which property makes the RL-after-IRL policy unique?</dt>
+  <dd>Strict convexity of \(\bar L(\cdot,\tilde c)\) in \(\rho\), which comes from the strict concavity of \(\bar H\) (Lemma 3.1). Without the entropy term, RL on the recovered cost could have many optimal policies, and the saddle-point argument would not pin down which one you get.</dd>
+  <dt>Compute \(\psi_{GA}^*\)'s contribution at a single pair with \(\rho_\pi = \rho_E = 1\).</dt>
+  <dd>\(D^* = 1/2\), so the term is \(\log\tfrac12 + \log\tfrac12 = -\log 4 \approx -1.386\), the smallest value possible for a pair with total mass 2, reached exactly because the two densities agree. The cost there is \(\log\tfrac12 = -\log 2\), exactly where \(g\) is smallest.</dd>
+  <dt>Why is the cost \(\log D\) and not, say, \(D\) or \(-\log(1-D)\)?</dt>
+  <dd>Because the cost that achieves the sup in \(\psi_{GA}^*\) is \(c^* = \log D^*\) (the change of variables \(d = e^{c}\)). Other choices correspond to different regularizers and divergences; GAIL's derivation specifically gives \(\log D\).</dd>
+  <dt>Does adding \(\lambda H\) change the discriminator update?</dt>
+  <dd>No. The entropy depends only on \(\theta\), so Eq. (17) is unchanged; the entropy only enters the policy update, as an extra cost \(\lambda\log\pi_\theta(a\mid s)\).</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training GAIL</h2>
+<p>Here is Algorithm 1 written out with the pieces the paper describes in Sec. 5, Sec. 6 and Appendix B (value baseline, GAE, Adam, TRPO). Lines marked "not specified" are details the paper leaves open.</p>
+<pre class="algo"><code>Algorithm 1  GAIL training (paper Alg. 1, with Appendix B details)
+Input: expert trajectories tau_E ~ pi_E (only (s, a) pairs, no costs)
+       random init: policy theta_0, discriminator w_0, value baseline V
+       entropy weight lambda (0 on all tasks except Reacher)
+ 1: for i = 0, 1, 2, ... (300 / 200 / 500 / 1500 iterations, Table 2) do
+ 2:     roll out pi_theta_i until N pairs are collected
+            (N = 5,000 classic control, 50,000 MuJoCo)          -> tau_i
+ 3:     discriminator step(s) with Adam on w, ASCENDING Eq. 17:
+            learner pairs from tau_i  -> push D_w toward 1
+            expert pairs from tau_E   -> push D_w toward 0
+            (number of Adam steps and learning rate: not specified)
+ 4:     cost for every learner pair: c(s, a) = log D_{w_{i+1}}(s, a)
+            (+ lambda * log pi_theta(a|s) if lambda > 0)
+ 5:     fit the value baseline V on these costs;
+        advantages A by GAE (gamma = 0.995, lambda_GAE = 0.97)
+ 6:     TRPO step on theta: minimize the importance-weighted surrogate
+            E[ pi_theta(a|s) / pi_theta_i(a|s) * A(s, a) ]
+        subject to mean KL(pi_theta_i || pi_theta) &lt;= delta
+            (conjugate gradient + line search; delta not specified)
+ 7: end for
+</code></pre>
+<p><strong>Inference</strong> is just running the policy; the discriminator and the value network are thrown away. The paper evaluates every learned policy by its average true task cost over 50 trajectories (and, on the classic tasks and Reacher, also over 7 policies trained from different random seeds).</p>
+<pre class="algo"><code>Inference  (deploying the learned policy)
+1: observe s_t
+2: a_t ~ pi_theta(. | s_t)        # the only network used at test time
+3: send a_t to the robot / simulator, repeat
+</code></pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Value (paper source)</th></tr></thead>
+<tbody>
+<tr><td>Policy, discriminator, value nets</td><td>2 hidden layers × 100 units, tanh; random init each trial (Sec. 6, App. B)</td></tr>
+<tr><td>Discriminator optimizer</td><td>Adam (Sec. 5)</td></tr>
+<tr><td>Policy optimizer</td><td>TRPO, KL-constrained natural gradient (Sec. 5)</td></tr>
+<tr><td>Advantage estimation</td><td>GAE with \(\gamma = 0.995\), \(\lambda = 0.97\) (App. B)</td></tr>
+<tr><td>Iterations</td><td>Cartpole, Mountain Car, Acrobot 300; Reacher 200; HalfCheetah, Hopper, Walker, Ant 500; Humanoid 1500 (Table 2)</td></tr>
+<tr><td>State-action pairs per iteration</td><td>5,000 (classic control); 50,000 (Reacher and all MuJoCo locomotion) (Table 2)</td></tr>
+<tr><td>Causal entropy weight \(\lambda\)</td><td>0 on all tasks except Reacher, where \(10^{-3}\) and \(10^{-2}\) are also tested (Sec. 6)</td></tr>
+<tr><td>Expert</td><td>TRPO on the true Gym cost (Sec. 6)</td></tr>
+<tr><td>Dataset sizes (trajectories)</td><td>classic: 1, 4, 7, 10; MuJoCo: 4, 11, 18, 25; Humanoid: 80, 160, 240 (Table 3)</td></tr>
+<tr><td>Trajectory length in datasets</td><td>"about 50 state-action pairs" each (Sec. 6)</td></tr>
+<tr><td>BC baseline</td><td>70/30 train/validation split, Adam, minibatch 128, stop when validation error stops decreasing (Sec. 6)</td></tr>
+<tr><td>FEM, GTAL baselines</td><td>algorithm of [11] with \(\mathcal{C}_{\text{linear}}\) / \(\mathcal{C}_{\text{convex}}\), same networks, same environment interaction as GAIL (Sec. 6)</td></tr>
+</tbody></table></div>
+
+<h2 id="results">Results</h2>
+<p>The paper evaluates on 9 tasks from OpenAI Gym (Table 1): three classic control tasks with discrete actions, and six MuJoCo tasks with continuous actions. Performance is reported in the true Gym cost the expert was trained on, which none of the imitation methods ever sees.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Task</th><th class="num">Obs. dim</th><th class="num">Action</th><th class="num">Random policy</th><th class="num">Expert</th></tr></thead>
+<tbody>
+<tr><td>Cartpole-v0</td><td class="num">4</td><td class="num">2 (discrete)</td><td class="num">18.64 ± 7.45</td><td class="num">200.00 ± 0.00</td></tr>
+<tr><td>Acrobot-v0</td><td class="num">4</td><td class="num">3 (discrete)</td><td class="num">−200.00 ± 0.00</td><td class="num">−75.25 ± 10.94</td></tr>
+<tr><td>Mountain Car-v0</td><td class="num">2</td><td class="num">3 (discrete)</td><td class="num">−200.00 ± 0.00</td><td class="num">−98.75 ± 8.71</td></tr>
+<tr><td>Reacher-v1</td><td class="num">11</td><td class="num">2</td><td class="num">−43.21 ± 4.32</td><td class="num">−4.09 ± 1.70</td></tr>
+<tr><td>HalfCheetah-v1</td><td class="num">17</td><td class="num">6</td><td class="num">−282.43 ± 79.53</td><td class="num">4463.46 ± 105.83</td></tr>
+<tr><td>Hopper-v1</td><td class="num">11</td><td class="num">3</td><td class="num">14.47 ± 7.96</td><td class="num">3571.38 ± 184.20</td></tr>
+<tr><td>Walker-v1</td><td class="num">17</td><td class="num">6</td><td class="num">0.57 ± 4.59</td><td class="num">6717.08 ± 845.62</td></tr>
+<tr><td>Ant-v1</td><td class="num">111</td><td class="num">8</td><td class="num">−69.68 ± 111.10</td><td class="num">4228.37 ± 424.16</td></tr>
+<tr><td>Humanoid-v1</td><td class="num">376</td><td class="num">17</td><td class="num">122.87 ± 35.11</td><td class="num">9575.40 ± 1750.80</td></tr>
+</tbody></table></div>
+<p>The paper's Figure 1 rescales every score so that a random policy gets 0 and the expert gets 1. We computed the same rescaling from the raw numbers in Table 3 for the smallest dataset on each MuJoCo locomotion task:</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="-40 0 740 340" role="img" aria-label="Scaled performance of BC, FEM, GTAL and GAIL on five MuJoCo tasks with the smallest datasets">
+    <line class="ln" x1="60" y1="160" x2="690" y2="160"/>
+    <line class="ln-muted" x1="60" y1="60" x2="690" y2="60"/>
+    <text class="t-sm t-muted" x="54" y="64" text-anchor="end">1 = expert</text>
+    <text class="t-sm t-muted" x="54" y="164" text-anchor="end">0 = random</text>
+    <text class="t-sm t-muted" x="54" y="264" text-anchor="end">−1</text>
+    <line class="ln-muted" x1="60" y1="260" x2="690" y2="260"/>
+    <rect class="f-orange" x="73" y="160.0" width="22" height="4.0"/>
+    <rect class="f-yellow" x="99" y="139.0" width="22" height="21.0"/>
+    <rect class="f-gray" x="125" y="133.0" width="22" height="27.0"/>
+    <rect class="f-pink" x="151" y="59.0" width="22" height="101.0"/>
+    <text class="t-sm" x="123" y="312" text-anchor="middle">HalfCheetah</text>
+    <text class="t-sm t-muted" x="123" y="328" text-anchor="middle">4 traj</text>
+    <text class="t-sm" x="162" y="53" text-anchor="middle">1.01</text>
+    <rect class="f-orange" x="199" y="159.0" width="22" height="1.5"/>
+    <rect class="f-yellow" x="225" y="60.0" width="22" height="100.0"/>
+    <rect class="f-gray" x="251" y="74.0" width="22" height="86.0"/>
+    <rect class="f-pink" x="277" y="59.0" width="22" height="101.0"/>
+    <text class="t-sm" x="249" y="312" text-anchor="middle">Hopper</text>
+    <text class="t-sm t-muted" x="249" y="328" text-anchor="middle">4 traj</text>
+    <text class="t-sm" x="288" y="53" text-anchor="middle">1.01</text>
+    <rect class="f-orange" x="325" y="160.0" width="22" height="1.5"/>
+    <rect class="f-yellow" x="351" y="106.0" width="22" height="54.0"/>
+    <rect class="f-gray" x="377" y="86.0" width="22" height="74.0"/>
+    <rect class="f-pink" x="403" y="87.0" width="22" height="73.0"/>
+    <text class="t-sm" x="375" y="312" text-anchor="middle">Walker</text>
+    <text class="t-sm t-muted" x="375" y="328" text-anchor="middle">4 traj</text>
+    <text class="t-sm" x="414" y="81" text-anchor="middle">0.73</text>
+    <rect class="f-orange" x="451" y="121.0" width="22" height="39.0"/>
+    <rect class="f-yellow" x="477" y="160.0" width="22" height="46.0"/>
+    <rect class="f-gray" x="503" y="160.0" width="22" height="132.0"/>
+    <rect class="f-pink" x="529" y="84.0" width="22" height="76.0"/>
+    <text class="t-sm" x="501" y="312" text-anchor="middle">Ant</text>
+    <text class="t-sm t-muted" x="501" y="328" text-anchor="middle">4 traj</text>
+    <text class="t-sm" x="540" y="78" text-anchor="middle">0.76</text>
+    <rect class="f-orange" x="577" y="147.0" width="22" height="13.0"/>
+    <rect class="f-yellow" x="603" y="107.0" width="22" height="53.0"/>
+    <rect class="f-gray" x="629" y="107.0" width="22" height="53.0"/>
+    <rect class="f-pink" x="655" y="53.0" width="22" height="107.0"/>
+    <text class="t-sm" x="627" y="312" text-anchor="middle">Humanoid</text>
+    <text class="t-sm t-muted" x="627" y="328" text-anchor="middle">80 traj</text>
+    <text class="t-sm" x="666" y="47" text-anchor="middle">1.07</text>
+    <rect class="f-orange" x="200" y="8" width="16" height="14"/>
+    <text class="t-sm" x="222" y="20">BC</text>
+    <rect class="f-yellow" x="310" y="8" width="16" height="14"/>
+    <text class="t-sm" x="332" y="20">FEM</text>
+    <rect class="f-gray" x="420" y="8" width="16" height="14"/>
+    <text class="t-sm" x="442" y="20">GTAL</text>
+    <rect class="f-pink" x="530" y="8" width="16" height="14"/>
+    <text class="t-sm" x="552" y="20">GAIL</text>
+  </svg>
+  </div>
+  <figcaption>Scaled performance, (score − random) / (expert − random), computed by us from Tables 1 and 3, at the smallest dataset size for each task. GAIL (pink) is at or above expert level everywhere except Walker (0.73) and Ant (0.76). FEM and GTAL fall below random on Ant.</figcaption>
+</figure>
+
+<p>Here are the raw numbers behind it, for every dataset size on the locomotion tasks (Table 3; mean ± std over 50 trajectories):</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Task</th><th class="num">Trajs</th><th class="num">BC</th><th class="num">FEM</th><th class="num">GTAL</th><th class="num">GAIL</th></tr></thead>
+<tbody>
+<tr><td>HalfCheetah</td><td class="num">4</td><td class="num">−493.62 ± 246.58</td><td class="num">734.01 ± 84.59</td><td class="num">1008.14 ± 280.42</td><td class="num"><strong>4515.70 ± 549.49</strong></td></tr>
+<tr><td></td><td class="num">11</td><td class="num">637.57 ± 1708.10</td><td class="num">−375.22 ± 291.13</td><td class="num">226.06 ± 307.87</td><td class="num"><strong>4280.65 ± 1119.93</strong></td></tr>
+<tr><td></td><td class="num">18</td><td class="num">2705.01 ± 2273.00</td><td class="num">343.58 ± 159.66</td><td class="num">1084.26 ± 317.02</td><td class="num"><strong>4749.43 ± 149.04</strong></td></tr>
+<tr><td></td><td class="num">25</td><td class="num">3718.58 ± 1856.22</td><td class="num">502.29 ± 375.78</td><td class="num">869.55 ± 447.90</td><td class="num"><strong>4840.07 ± 95.36</strong></td></tr>
+<tr><td>Hopper</td><td class="num">4</td><td class="num">50.57 ± 0.95</td><td class="num">3571.98 ± 6.35</td><td class="num">3065.21 ± 147.79</td><td class="num"><strong>3614.22 ± 7.17</strong></td></tr>
+<tr><td></td><td class="num">11</td><td class="num">1025.84 ± 266.86</td><td class="num">3572.30 ± 12.03</td><td class="num">3502.71 ± 14.54</td><td class="num"><strong>3615.00 ± 4.32</strong></td></tr>
+<tr><td></td><td class="num">18</td><td class="num">1949.09 ± 500.61</td><td class="num">3230.68 ± 4.58</td><td class="num">3201.05 ± 6.74</td><td class="num"><strong>3600.70 ± 4.24</strong></td></tr>
+<tr><td></td><td class="num">25</td><td class="num">3383.96 ± 657.61</td><td class="num">3331.05 ± 3.55</td><td class="num">3458.82 ± 5.40</td><td class="num"><strong>3560.85 ± 3.09</strong></td></tr>
+<tr><td>Walker</td><td class="num">4</td><td class="num">32.18 ± 1.25</td><td class="num">3648.17 ± 327.41</td><td class="num"><strong>4945.90 ± 65.97</strong></td><td class="num">4877.98 ± 2848.37</td></tr>
+<tr><td></td><td class="num">11</td><td class="num">5946.81 ± 1733.73</td><td class="num">4723.44 ± 117.18</td><td class="num">6139.29 ± 91.48</td><td class="num"><strong>6850.27 ± 39.19</strong></td></tr>
+<tr><td></td><td class="num">18</td><td class="num">1263.82 ± 1347.74</td><td class="num">4184.34 ± 485.54</td><td class="num">5288.68 ± 37.29</td><td class="num"><strong>6964.68 ± 46.30</strong></td></tr>
+<tr><td></td><td class="num">25</td><td class="num">1599.36 ± 1456.59</td><td class="num">4368.15 ± 267.17</td><td class="num">4687.80 ± 186.22</td><td class="num"><strong>6832.01 ± 254.64</strong></td></tr>
+<tr><td>Ant</td><td class="num">4</td><td class="num">1611.75 ± 359.54</td><td class="num">−2052.51 ± 49.41</td><td class="num">−5743.81 ± 723.48</td><td class="num"><strong>3186.80 ± 903.57</strong></td></tr>
+<tr><td></td><td class="num">11</td><td class="num">3065.59 ± 635.19</td><td class="num">−4462.70 ± 53.84</td><td class="num">−6252.19 ± 409.42</td><td class="num"><strong>3306.67 ± 988.39</strong></td></tr>
+<tr><td></td><td class="num">18</td><td class="num">2597.22 ± 1366.57</td><td class="num">−5148.62 ± 37.80</td><td class="num">−3067.07 ± 177.20</td><td class="num"><strong>3033.87 ± 1460.96</strong></td></tr>
+<tr><td></td><td class="num">25</td><td class="num">3235.73 ± 1186.38</td><td class="num">−5122.12 ± 703.19</td><td class="num">−3271.37 ± 226.66</td><td class="num"><strong>4132.90 ± 878.67</strong></td></tr>
+<tr><td>Humanoid</td><td class="num">80</td><td class="num">1397.06 ± 1057.84</td><td class="num">5093.12 ± 583.11</td><td class="num">5096.43 ± 24.96</td><td class="num"><strong>10200.73 ± 1324.47</strong></td></tr>
+<tr><td></td><td class="num">160</td><td class="num">3655.14 ± 3714.28</td><td class="num">5120.52 ± 17.07</td><td class="num">5412.47 ± 19.53</td><td class="num"><strong>10119.80 ± 1254.73</strong></td></tr>
+<tr><td></td><td class="num">240</td><td class="num">5660.53 ± 3600.70</td><td class="num">5192.34 ± 24.59</td><td class="num">5145.94 ± 21.13</td><td class="num"><strong>10361.94 ± 61.28</strong></td></tr>
+</tbody></table></div>
+
+<p>What the numbers teach:</p>
+<ul>
+<li><strong>Few trajectories are enough on the hard tasks.</strong> On Humanoid, GAIL scores above the expert's own average (9575.40) with every dataset size, while BC never exceeds about 60% of expert performance (the paper's summary; 5660.53 is 0.59 on the scaled axis). On HalfCheetah, 4 trajectories already give 4515.70 against the expert's 4463.46.</li>
+<li><strong>Linear apprenticeship learning hits its ceiling.</strong> FEM and GTAL plateau near 5,100 to 5,400 on Humanoid regardless of data, and on Ant they produce policies consistently worse than a uniformly random one. This is the failure Eq. (4) predicts when the cost class is too small.</li>
+<li><strong>BC needs data and is erratic.</strong> Its standard deviations are huge on HalfCheetah and Walker (Walker at 18 trajectories: 1263.82 ± 1347.74), the signature of compounding error. It does reach good performance with enough data on HalfCheetah, Hopper, Walker and Ant, as the paper notes.</li>
+<li><strong>Not a clean sweep.</strong> On Walker with 4 trajectories GTAL's mean is slightly higher (4945.90 vs 4877.98, with GAIL's std 2848.37), and the paper's phrasing is accordingly "nearly always dominating all the baselines". GAIL "almost always achieved at least 70% of expert performance for all dataset sizes" on these tasks.</li>
+</ul>
+<p>On the classic control tasks (Table 3, top), the paper says GAIL "always produced policies performing better than" BC, FEM and GTAL. The table supports "at least as good, within the error bars": FEM's mean is slightly ahead on Mountain Car (−99.29 ± 8.33 vs −101.35 ± 10.63 at 4 trajectories) and on Acrobot at 10 trajectories (−77.22 vs −78.91). Cartpole is solved perfectly (200.00 ± 0.00) by FEM, GTAL and GAIL even from 1 trajectory, while BC gets 72.02 ± 35.82 from 1 trajectory. On Acrobot with 1 trajectory, GAIL gets −77.26 ± 18.03 against BC's −130.60 ± 55.08 (the expert is −75.25).</p>
+
+<h3 id="results-reacher">The one task where cloning wins: Reacher and the entropy weight</h3>
+<p>Reacher is a 2-joint arm that must touch a target, the task closest to tabletop manipulation. Here behavioral cloning was more sample efficient than GAIL, and this is the one place the paper turned on the causal entropy term (Table 3, bottom):</p>
+<div class="table-wrap"><table>
+<thead><tr><th class="num">Trajs</th><th class="num">BC</th><th class="num">GAIL λ = 0</th><th class="num">GAIL λ = 10⁻³</th><th class="num">GAIL λ = 10⁻²</th></tr></thead>
+<tbody>
+<tr><td class="num">4</td><td class="num"><strong>−10.97 ± 7.07</strong></td><td class="num">−67.23 ± 88.99</td><td class="num">−32.37 ± 39.81</td><td class="num">−46.72 ± 82.88</td></tr>
+<tr><td class="num">11</td><td class="num">−6.23 ± 3.29</td><td class="num"><strong>−6.06 ± 5.36</strong></td><td class="num">−6.61 ± 5.11</td><td class="num">−9.26 ± 21.88</td></tr>
+<tr><td class="num">18</td><td class="num"><strong>−4.76 ± 2.31</strong></td><td class="num">−8.25 ± 21.99</td><td class="num">−5.66 ± 3.15</td><td class="num">−5.04 ± 2.22</td></tr>
+</tbody></table></div>
+<p>With 4 trajectories, going from \(\lambda = 0\) to \(\lambda = 10^{-3}\) improved GAIL from −67.23 to −32.37, which the paper reports as statistically significant over training reruns (one-sided Wilcoxon rank-sum test, \(p = 0.05\)). It still trails BC (−10.97) at that size. A plausible reading (ours, not the paper's): Reacher episodes are short and the target makes the task more like a supervised mapping from observation to motion, where covariate shift hurts less and BC's data efficiency shines.</p>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<ul>
+<li><strong>Environment sample cost.</strong> The paper says plainly that GAIL is "not particularly sample efficient in terms of environment interaction": the number of samples needed was comparable to what TRPO needed to train the expert from the true reward. For Humanoid that is 1,500 iterations × 50,000 pairs. On a real robot that is far out of reach; this is a simulation-first method. The authors suggest initializing the policy with behavioral cloning to speed it up.</li>
+<li><strong>Model-free by design.</strong> Model-based alternatives such as guided cost learning (Finn et al.) inherit the sample efficiency of guided policy search, along with its assumption that the dynamics are well approximated by iteratively fitted time-varying linear models. Interestingly, both alternate policy optimization and cost (discriminator) fitting, though they are derived very differently.</li>
+<li><strong>No expert interaction.</strong> GAIL explores randomly to find which actions move its occupancy measure toward the expert's, while interactive methods like DAgger can simply ask the expert. The authors expect the best sample complexity from combining well-chosen environment models with expert interaction.</li>
+<li><strong>Theory versus practice.</strong> The characterization (Prop. 3.2) assumes finite state and action spaces, exact optimization of both players, and the full cost class. The algorithm uses continuous spaces, small neural networks, and one gradient step per player per iteration, so it finds an approximate saddle point at best. GAN-style training instabilities (a discriminator that wins too easily, oscillation) are not discussed in the paper.</li>
+<li><strong>No recovered cost.</strong> GAIL deliberately does not output a reusable cost function; the discriminator is only a local cost near the current policy. If you want a transferable reward, you need follow-up work (see below).</li>
+</ul>
+
+<h2 id="connects">How It Connects</h2>
+<p><strong>An Invitation to Imitation</strong> (post 16) frames the whole imitation landscape that GAIL sits in: behavioral cloning, interactive methods like DAgger, and inverse RL. GAIL is the canonical "distribution matching" answer from that map. On the cloning side, <strong>Diffusion Policy</strong> (01), <strong>ACT / ALOHA</strong> (02), <strong>π0</strong> (03), <strong>3D Diffusion Policy</strong> (06) and <strong>Imitating Human Behaviour with Diffusion Models</strong> (26) show how far behavioral cloning has come with expressive generative policies and much more data; GAIL instead attacks compounding error through environment interaction. <strong>DPPO</strong> (05) and <strong>RLDG</strong> (12) connect the two worlds by using RL to improve or distill policies that start from demonstrations, and <strong>HIL-SERL</strong> (11) does real-robot RL with demonstrations and human interventions, where GAIL's environment sample cost would be prohibitive. GAIL's policy step is plain model-free RL on simulator rollouts, the same ingredient that <strong>Dynamics Randomization</strong> (08) and <strong>Asymmetric Actor-Critic</strong> (09) rely on to train in simulation before transferring to hardware (they use off-policy actor-critic learners rather than TRPO), and a simulation-hungry imitator like GAIL fits naturally with the GPU-simulation and sim-to-real pipelines of <strong>RialTo</strong> (07), <strong>Overcoming the Sim-to-Real Gap</strong> (10) and <strong>RMA</strong> (18). Finally, the model-based posts (<strong>PETS</strong> 19, <strong>World Models</strong> 21, <strong>TD-MPC</strong> 22, <strong>DreamerV3</strong> 15) are the direction the authors themselves point to for cutting environment interaction.</p>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+<li>A policy is equivalent to its occupancy measure \(\rho_\pi\); in those coordinates cost is linear and causal entropy is strictly concave.</li>
+<li>RL after \(\psi\)-regularized max-causal-entropy IRL equals \(\arg\min_\pi -H(\pi) + \psi^*(\rho_\pi - \rho_{\pi_E})\) (Eq. 4). IRL finds the cost coordinate of a saddle point; RL finds the policy coordinate.</li>
+<li>Constant \(\psi\): exact occupancy matching (IRL is its Lagrangian dual). Indicator \(\delta_{\mathcal{C}}\): apprenticeship learning (FEM, GTAL), which fails when \(\mathcal{C}\) is too small.</li>
+<li>\(\psi_{GA}\) makes \(\psi^*\) the optimal logistic-regression log loss between learner and expert pairs, which is the Jensen-Shannon divergence minus \(\log 4/(1-\gamma)\); the implied IRL cost is \(\log D\).</li>
+<li>GAIL alternates an Adam step on \(D_w\) (learner → 1, expert → 0) with a TRPO step on cost \(\log D\). It reaches expert performance on Humanoid and HalfCheetah from a handful of trajectories, at the price of RL-scale environment interaction.</li>
+</ul></div>
+<p><strong>Where to go next.</strong> Adversarial Inverse RL (AIRL, Fu, Luo and Levine, 2018) restructures the discriminator so that a transferable reward can be recovered. InfoGAIL (Li, Song and Ermon, 2017) adds an information-theoretic latent code to separate the modes of multimodal demonstrations. The "divergence minimization" view (Ghasemipour, Zemel and Gu, 2019) replaces Jensen-Shannon with other f-divergences, just as Proposition A.1 suggests. Discriminator-Actor-Critic (Kostrikov et al., 2019) makes adversarial imitation off-policy and far more sample efficient, and Adversarial Motion Priors (Peng et al., 2021) use a GAIL-style discriminator as a style reward for physics-based characters, an idea later carried over to legged robots. Generative Adversarial Networks themselves (Goodfellow et al., 2014) and TRPO (Schulman et al., 2015) are the two building blocks worth reading in the original.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>J. Ho and S. Ermon. Generative Adversarial Imitation Learning. NeurIPS 2016. <a href="https://arxiv.org/abs/1606.03476">arXiv:1606.03476</a></li>
+  <li>J. Ho, J. K. Gupta and S. Ermon. Model-Free Imitation Learning with Policy Optimization. ICML 2016. <a href="https://arxiv.org/abs/1605.08478">arXiv:1605.08478</a></li>
+  <li>I. Goodfellow et al. Generative Adversarial Nets. NIPS 2014. <a href="https://arxiv.org/abs/1406.2661">arXiv:1406.2661</a></li>
+  <li>J. Schulman, S. Levine, P. Abbeel, M. Jordan and P. Moritz. Trust Region Policy Optimization. ICML 2015. <a href="https://arxiv.org/abs/1502.05477">arXiv:1502.05477</a></li>
+  <li>J. Schulman, P. Moritz, S. Levine, M. Jordan and P. Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. 2015. <a href="https://arxiv.org/abs/1506.02438">arXiv:1506.02438</a></li>
+  <li>B. D. Ziebart, A. Maas, J. A. Bagnell and A. K. Dey. Maximum Entropy Inverse Reinforcement Learning. AAAI 2008.</li>
+  <li>B. D. Ziebart, J. A. Bagnell and A. K. Dey. Modeling Interaction via the Principle of Maximum Causal Entropy. ICML 2010.</li>
+  <li>P. Abbeel and A. Y. Ng. Apprenticeship Learning via Inverse Reinforcement Learning. ICML 2004.</li>
+  <li>U. Syed and R. E. Schapire. A Game-Theoretic Approach to Apprenticeship Learning. NIPS 2007.</li>
+  <li>U. Syed, M. Bowling and R. E. Schapire. Apprenticeship Learning Using Linear Programming. ICML 2008.</li>
+  <li>C. Finn, S. Levine and P. Abbeel. Guided Cost Learning: Deep Inverse Optimal Control via Policy Optimization. ICML 2016. <a href="https://arxiv.org/abs/1603.00448">arXiv:1603.00448</a></li>
+  <li>S. Ross and J. A. Bagnell. Efficient Reductions for Imitation Learning. AISTATS 2010.</li>
+  <li>S. Ross, G. J. Gordon and J. A. Bagnell. A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning (DAgger). AISTATS 2011. <a href="https://arxiv.org/abs/1011.0686">arXiv:1011.0686</a></li>
+  <li>X. Nguyen, M. J. Wainwright and M. I. Jordan. On Surrogate Loss Functions and f-Divergences. Annals of Statistics, 2009.</li>
+  <li>S. Boyd and L. Vandenberghe. Convex Optimization. Cambridge University Press, 2004 (Sec. 5.5.5 on recovering primal solutions from the dual).</li>
+  <li>M. L. Puterman. Markov Decision Processes: Discrete Stochastic Dynamic Programming. Wiley, 1994.</li>
+  <li>J. Fu, K. Luo and S. Levine. Learning Robust Rewards with Adversarial Inverse Reinforcement Learning. ICLR 2018. <a href="https://arxiv.org/abs/1710.11248">arXiv:1710.11248</a></li>
+  <li>Y. Li, J. Song and S. Ermon. InfoGAIL: Interpretable Imitation Learning from Visual Demonstrations. NeurIPS 2017. <a href="https://arxiv.org/abs/1703.08840">arXiv:1703.08840</a></li>
+  <li>S. K. S. Ghasemipour, R. Zemel and S. Gu. A Divergence Minimization Perspective on Imitation Learning Methods. CoRL 2019. <a href="https://arxiv.org/abs/1911.02256">arXiv:1911.02256</a></li>
+  <li>I. Kostrikov et al. Discriminator-Actor-Critic: Addressing Sample Inefficiency and Reward Bias in Adversarial Imitation Learning. ICLR 2019. <a href="https://arxiv.org/abs/1809.02925">arXiv:1809.02925</a></li>
+  <li>X. B. Peng et al. AMP: Adversarial Motion Priors for Stylized Physics-Based Character Control. SIGGRAPH 2021. <a href="https://arxiv.org/abs/2104.02180">arXiv:2104.02180</a></li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

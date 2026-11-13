@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated Sim-to-Real Exploration</title>
+<meta name="description" content="How a simulator too inaccurate to hand over a working policy can still teach a robot where to explore, turning an exponential real-world sample cost into a polynomial one.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated Sim-to-Real Exploration</h1>
+<p class="post-date">Paper: Andrew Wagenmaker, Kevin Huang, Liyiming Ke, Byron Boots, Kevin Jamieson, Abhishek Gupta, "Overcoming the Sim-to-Real Gap: Leveraging Simulation to Learn to Explore for Real-World RL" (NeurIPS 2024) · <a href="https://arxiv.org/abs/2410.20254">arXiv</a></p>
+
+<p>Anyone who has trained a manipulation policy in a GPU simulator knows the moment. The policy pushes the puck perfectly ten thousand times in sim. On the real table, the friction is a little different, the puck slides a little further, and the policy that was perfect in sim now misses every time. The usual fixes are domain randomization (train on many sims and hope reality is one of them) or fine-tuning (run RL on the real robot starting from the sim policy). Both often work. But when they fail, they fail quietly: the fine-tuning run collects data near the same wrong path, never sees a reward, and never improves.</p>
+
+<p>This paper asks a sharp question: <em>if the simulator is too wrong to hand us a working policy, is it still good for anything?</em> Its answer is yes, and its one big idea fits in a sentence: <strong>use the simulator to learn how to explore, not how to solve the task.</strong> Solving a task needs precision that a slightly wrong simulator cannot give. Exploring, meaning reaching many different parts of the state space so that the real-world learner gets informative data, needs much less precision, so it survives the sim-to-real gap.</p>
+
+<p>The paper backs this with theory and with robots. On the theory side it proves that, in a class of structured environments (low-rank MDPs), transferring the sim-optimal policy and fine-tuning it with random exploration can need a number of real episodes that grows <em>exponentially</em> with the horizon, while transferring a set of exploration policies and fitting Q-functions by least squares needs only a <em>polynomial</em> number. On the practical side it shows the same pattern on a Tycho reaching task and a Franka hammering task (both sim-to-sim) and on a real Franka puck-pushing task, where exploration transfer solved the task in 6 of 6 runs and direct transfer with fine-tuning in 0 of 6.</p>
+
+<p>We will build all of this from the ground up: the probability and linear algebra the theory uses, the big picture with an analogy, the mechanics of both the theoretical and the practical algorithm, every theorem with every symbol explained and its proof walked through, and finally the experiments with the paper's numbers.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need (no RL theory background assumed). Parts 1-2 build the idea from an analogy up. Part 3 derives the main theorems step by step. Part 4 covers the practical algorithm, the experiments and the results. If you only want the intuition, read Parts 1, 2 and the results.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">A high-level look</a></li>
+    <li><a href="#three-stages">Opening the box: three stages</a></li>
+    <li><a href="#two-ways-to-fail">Two ways to fail</a></li>
+    <li><a href="#learn-to-explore">Learning to explore instead</a></li>
+    <li><a href="#random-tail">Why the random tail matters</a></li>
+    <li><a href="#sim-lemma">The simulation lemma and its ceiling</a></li>
+    <li><a href="#lower-bound">The two-world lower bound</a></li>
+    <li><a href="#coverage-to-policy">From coverage to a good policy</a></li>
+    <li><a href="#key-lemma">The key lemma: sim coverage reaches real states</a></li>
+    <li><a href="#assemble">Assembling Theorem 1</a></li>
+    <li><a href="#practical">Making it practical</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#limits">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>This is a theory paper with experiments attached, so the toolkit is longer than usual. Each concept below comes with an analogy, the definition with every symbol named, a tiny example you can check by hand, and a pointer to where the paper uses it. We start with probability, then build the reinforcement learning objects (MDPs and value functions), then the language of guarantees (big-O, PAC, concentration), and finish with the linear algebra of coverage and the structured MDPs the theorems live in.</p>
+<p>Throughout, four colors mean the same thing everywhere in the post: <span class="w-orange">orange</span> is the sim-to-real gap \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\), <span class="w-pink">pink</span> is the sim-optimal policy \(\class{m-pink}{\pi^{\mathrm{sim},\star}}\), <span class="w-green">green</span> is the set of exploration policies \(\class{m-green}{\Pi_{\mathrm{exp}}}\), and <span class="w-blue">blue</span> is data coverage, the matrix \(\class{m-blue}{\Lambda}\) and its smallest eigenvalue. Values (expected returns) are <span class="w-purple">purple</span>.</p>
+
+<h3 id="primer-expectation">1. Expectation and conditional probability</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Push a puck 100 times. Sometimes it slides 2 cm, sometimes 5 cm. The <em>expectation</em> is the long-run average slide. If you only look at the pushes made on the slippery half of the table, you get a <em>conditional</em> average.</p></div>
+<p>For a random variable \(X\) taking value \(x\) with probability \(p(x)\), the <strong>expectation</strong> is \(\mathbb{E}[X] = \sum_x p(x)\,x\). For events \(A\) and \(B\) with \(P(B)\gt 0\), the <strong>conditional probability</strong> is \(P(A \mid B) = P(A\cap B)/P(B)\), and the conditional expectation \(\mathbb{E}[X\mid Y=y]\) is the average of \(X\) over the outcomes where \(Y=y\). Two facts get used constantly. The <strong>tower rule</strong> says \(\mathbb{E}\big[\mathbb{E}[X\mid Y]\big] = \mathbb{E}[X]\): averaging the conditional averages gives the overall average. And the <strong>indicator trick</strong> says that for the indicator \(\mathbb{I}\{A\}\) (1 if \(A\) happens, 0 otherwise), \(\mathbb{E}[\mathbb{I}\{A\}] = P(A)\).</p>
+<p><strong>Tiny example.</strong> The table is slippery with probability 0.7 (the puck slides 5 cm) and sticky with probability 0.3 (it slides 2 cm). Then \(\mathbb{E}[X] = 0.7\cdot 5 + 0.3\cdot 2 = 4.1\) cm, and \(\mathbb{E}[X\mid \text{sticky}] = 2\) cm. Tower rule check: \(0.7\cdot 5 + 0.3 \cdot 2 = 4.1\). Same number.</p>
+<p><strong>Where it shows up here.</strong> Every value function is an expectation. The paper writes \(\mathbb{E}^{M,\pi}[\cdot]\) for "expectation when playing policy \(\pi\) in MDP \(M\)". The appendix's <strong>occupancy</strong> \(w^{\pi}_h(Z) = P^{\pi}[(s_h,a_h)\in Z]\), the probability that at step \(h\) the robot is in a set \(Z\) of state-action pairs, is an indicator expectation.</p>
+
+<h3 id="primer-tv">2. Total variation distance: how different two dynamics are</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Two dice, one slightly loaded. Imagine a gambler who may pick any single bet ("the roll is a 6", "the roll is even", ...) and wins the difference between how often it pays on the loaded die and on the fair one. The <strong>total variation (TV) distance</strong> is the most that gambler can win: the largest gap in probability over all possible events.</p></div>
+<p>For two distributions \(P\) and \(Q\) over the same outcomes,</p>
+$$ \lVert P - Q\rVert_{\mathrm{TV}} \;=\; \sup_{A}\,\big|P(A) - Q(A)\big| \;=\; \tfrac12 \sum_x \big|p(x) - q(x)\big|, $$
+<p>where the supremum (the "largest value") is over all events \(A\). TV is between 0 (identical) and 1 (no overlap at all). The paper's sim-to-real gap is a TV bound that holds at every state, action and step:</p>
+<div class="keyeq"><span class="label">Assumption 1: the sim-to-real gap</span>
+$$ \big\lVert P^{\mathrm{real}}_h(\cdot\mid s,a) - P^{\mathrm{sim}}_h(\cdot\mid s,a)\big\rVert_{\mathrm{TV}} \;\le\; \class{m-orange}{\epsilon_{\mathrm{sim}}} \qquad \forall\,(s,a,h). \tag{1}$$
+</div>
+<p>Here \(P_h(\cdot\mid s,a)\) is the distribution of the next state when the robot takes action \(a\) in state \(s\) at step \(h\). The algorithm is <em>not</em> told the value of \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\); it only exists. The sim and real MDPs share states, actions, rewards and start state; only the transitions differ (the paper focuses on dynamics shift, not visual shift).</p>
+<p>The property we will use again and again: if a function \(f\) takes values in \([0,R]\), then</p>
+$$ \big|\mathbb{E}_{P}[f] - \mathbb{E}_{Q}[f]\big| \;\le\; R\,\lVert P-Q\rVert_{\mathrm{TV}}. $$
+<p>Proof in one line: because \(\sum_x (p(x)-q(x)) = 0\) we may subtract the midpoint \(R/2\) for free, so \(\big|\sum_x (p-q)(f - R/2)\big| \le \tfrac{R}{2}\sum_x|p-q| = R\,\lVert P-Q\rVert_{\mathrm{TV}}\), using \(|f-R/2|\le R/2\).</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 680 260" role="img" aria-label="Bar chart comparing sim and real next-state distributions over three outcomes, with the largest gap marked">
+    <line class="ln" x1="70" y1="210" x2="640" y2="210"/>
+    <rect class="f-blue" x="100" y="160" width="50" height="50"/>
+    <rect class="f-gray" x="156" y="185" width="50" height="25"/>
+    <rect class="f-blue" x="280" y="60" width="50" height="150"/>
+    <rect class="f-gray" x="336" y="85" width="50" height="125"/>
+    <rect class="f-blue" x="460" y="160" width="50" height="50"/>
+    <rect class="f-gray" x="516" y="110" width="50" height="100"/>
+    <text x="125" y="153" text-anchor="middle" class="t-sm">0.2</text>
+    <text x="181" y="178" text-anchor="middle" class="t-sm">0.1</text>
+    <text x="305" y="53" text-anchor="middle" class="t-sm">0.6</text>
+    <text x="361" y="78" text-anchor="middle" class="t-sm">0.5</text>
+    <text x="485" y="153" text-anchor="middle" class="t-sm">0.2</text>
+    <text x="541" y="103" text-anchor="middle" class="t-sm">0.4</text>
+    <text x="153" y="232" text-anchor="middle">puck left</text>
+    <text x="333" y="232" text-anchor="middle">puck center</text>
+    <text x="513" y="232" text-anchor="middle">puck right</text>
+    <line class="s-orange" x1="585" y1="110" x2="585" y2="160"/>
+    <line class="s-orange" x1="578" y1="110" x2="592" y2="110"/>
+    <line class="s-orange" x1="578" y1="160" x2="592" y2="160"/>
+    <text x="598" y="140" class="t-sm">gap 0.2</text>
+    <rect class="f-blue" x="430" y="16" width="16" height="16"/>
+    <text x="452" y="29" class="t-sm">sim</text>
+    <rect class="f-gray" x="500" y="16" width="16" height="16"/>
+    <text x="522" y="29" class="t-sm">real</text>
+  </svg></div>
+  <figcaption>Where the puck ends up after one push, in sim (blue) and real (gray). The TV distance is half the summed bar differences, ½(0.1 + 0.1 + 0.2) = 0.2, which equals the biggest single-event gap ("puck right").</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> Read it off the figure: the TV distance is 0.2. Take \(f = \) "reward 1 if the puck ends right, else 0" (so \(R=1\)). Then \(|\mathbb{E}_{\mathrm{sim}}f - \mathbb{E}_{\mathrm{real}}f| = |0.2 - 0.4| = 0.2 \le 1\cdot 0.2\). The bound is tight here.</p>
+<p><strong>Where it shows up here.</strong> Assumption 1 (Eq. 1), the simulation lemma (Proposition 2), the occupancy transfer (Lemma A.2) and the key step of the main lemma (Lemma B.4).</p>
+
+<h3 id="primer-mdp">3. Episodic MDPs with horizon H</h3>
+<div class="analogy"><span class="label">Analogy</span><p>One attempt at a peg insertion: the robot sees the state, moves, sees the new state, moves again, for a fixed number of control steps. Then the episode ends and the scene is reset. That is an <strong>episode</strong>; the number of steps is the <strong>horizon</strong>.</p></div>
+<p>An episodic Markov decision process is \(M = (\mathcal{S},\mathcal{A},\{P_h\}_{h=1}^H,\{r_h\}_{h=1}^H, s_1, H)\): states \(\mathcal{S}\), a finite set of actions \(\mathcal{A}\) with \(A := |\mathcal{A}|\) of them, transitions \(P_h:\mathcal{S}\times\mathcal{A}\to\triangle_{\mathcal{S}}\) (a distribution over next states for every state-action pair; \(\triangle_{\mathcal{X}}\) means "distributions over \(\mathcal{X}\)"), deterministic known rewards \(r_h:\mathcal{S}\times\mathcal{A}\to[0,1]\), a fixed start state \(s_1\) and horizon \(H\). A policy \(\pi = \{\pi_h\}_{h=1}^H\) picks a distribution over actions for each state and step, \(\pi_h:\mathcal{S}\to\triangle_{\mathcal{A}}\). The notation \([H] := \{1,\dots,H\}\).</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 170" role="img" aria-label="Timeline of an episode: states, actions and rewards for H steps, then reset">
+    <circle class="f-blue" cx="60" cy="70" r="26"/><text x="60" y="75" text-anchor="middle">s₁</text>
+    <circle class="f-blue" cx="200" cy="70" r="26"/><text x="200" y="75" text-anchor="middle">s₂</text>
+    <circle class="f-blue" cx="340" cy="70" r="26"/><text x="340" y="75" text-anchor="middle">s₃</text>
+    <text x="440" y="75" text-anchor="middle" class="t-lg">· · ·</text>
+    <circle class="f-blue" cx="560" cy="70" r="26"/><text x="560" y="75" text-anchor="middle">s<tspan baseline-shift="sub" style="font-size:0.72em">H</tspan></text>
+    <line class="ln" x1="86" y1="70" x2="172" y2="70" marker-end="url(#ah)"/>
+    <line class="ln" x1="226" y1="70" x2="312" y2="70" marker-end="url(#ah)"/>
+    <line class="ln" x1="366" y1="70" x2="410" y2="70" marker-end="url(#ah)"/>
+    <line class="ln" x1="470" y1="70" x2="532" y2="70" marker-end="url(#ah)"/>
+    <text x="129" y="58" text-anchor="middle" class="t-sm">a₁ ~ π₁</text>
+    <text x="269" y="58" text-anchor="middle" class="t-sm">a₂ ~ π₂</text>
+    <text x="129" y="96" text-anchor="middle" class="t-sm t-muted">P₁(· | s₁,a₁)</text>
+    <text x="269" y="96" text-anchor="middle" class="t-sm t-muted">P₂(· | s₂,a₂)</text>
+    <rect class="f-purple" x="98" y="112" width="62" height="24" rx="5"/><text x="129" y="129" text-anchor="middle" class="t-sm">r₁</text>
+    <rect class="f-purple" x="238" y="112" width="62" height="24" rx="5"/><text x="269" y="129" text-anchor="middle" class="t-sm">r₂</text>
+    <rect class="f-purple" x="529" y="112" width="62" height="24" rx="5"/><text x="560" y="129" text-anchor="middle" class="t-sm">r<tspan baseline-shift="sub" style="font-size:0.72em">H</tspan></text>
+    <path class="ln-muted" d="M 586 70 C 660 70, 660 160, 360 160 C 80 160, 40 130, 50 98" marker-end="url(#ah-muted)"/>
+    <text x="640" y="40" text-anchor="middle" class="t-sm t-muted">reset</text>
+  </svg></div>
+  <figcaption>One episode. At each step <em>h</em> the policy picks <em>a<sub>h</sub></em>, the robot earns <em>r<sub>h</sub></em>(<em>s<sub>h</sub></em>, <em>a<sub>h</sub></em>), and the next state is drawn from <em>P<sub>h</sub></em>(· | <em>s<sub>h</sub></em>, <em>a<sub>h</sub></em>). After <em>H</em> steps the episode resets to <em>s</em><sub>1</sub>.</figcaption>
+</figure>
+<p>Two more objects. The <strong>occupancy</strong> \(w^{\pi}_h(Z)\) from concept 1 is the probability that the step-\(h\) pair \((s_h,a_h)\) lands in a set \(Z\). And a <strong>uniform mixture</strong> of policies, written \(\mathrm{unif}(\Pi)\), means: at the start of each episode, pick one policy from the set \(\Pi\) uniformly at random and follow it for the whole episode. Its occupancy is the average of the members' occupancies.</p>
+<p><strong>Tiny example.</strong> With \(A = 2\) actions and \(H = 3\) steps there are \(2^3 = 8\) fixed action sequences. A policy that picks uniformly at random plays any particular sequence with probability \(1/8\). In the paper's real puck task the policy runs at 8 Hz for 45 steps per episode (Table 2), about 5.6 seconds of pushing.</p>
+<p><strong>Where it shows up here.</strong> Everything. The horizon \(H\) is the main character of the story: the bad methods cost \(2^{H}\)-ish episodes, the good one costs a polynomial in \(H\).</p>
+
+<h3 id="primer-values">4. Values, Q-functions, the Bellman operator and optimal policies</h3>
+<div class="analogy"><span class="label">Analogy</span><p>\(Q\) answers: "If I take this action now and then behave as usual, what total score should I expect?" \(V\) answers the same question without fixing the first action.</p></div>
+<p>The paper's definitions (Sec. 3):</p>
+$$ \class{m-purple}{Q^{\pi}_h(s,a)} := \mathbb{E}\Big[\textstyle\sum_{h'=h}^{H} r_{h'}(s_{h'},a_{h'}) \,\Big|\, s_h=s,\,a_h=a\Big],\qquad \class{m-purple}{V^{\pi}_h(s)} := \mathbb{E}_{a\sim\pi_h(\cdot\mid s)}\big[\class{m-purple}{Q^{\pi}_h(s,a)}\big]. $$
+<p>The value of a policy is \(\class{m-purple}{V^{\pi}_0} := V^{\pi}_1(s_1)\), its expected total reward from the start, and the optimal value is \(\class{m-purple}{V^{\star}_0} := \sup_\pi V^{\pi}_0\). In sim and real we write \(V^{\mathrm{sim},\pi}_0\) and \(V^{\mathrm{real},\pi}_0\). Splitting off the first reward gives the <strong>Bellman equation</strong> \(Q^{\pi}_h(s,a) = r_h(s,a) + \mathbb{E}_{s'\sim P_h(\cdot\mid s,a)}[V^{\pi}_{h+1}(s')]\). For any function \(f_{h+1}\) on state-action pairs, the <strong>Bellman operator</strong> is</p>
+$$ \mathcal{T} f_{h+1}(s,a) := r_h(s,a) + \mathbb{E}_{s'\sim P_h(\cdot\mid s,a)}\Big[\max_{a'} f_{h+1}(s',a')\Big], $$
+<p>and the optimal Q-function satisfies \(Q^\star_h = \mathcal{T}Q^\star_{h+1}\) with \(Q^\star_{H+1} = 0\). Given any \(f\), the <strong>greedy policy</strong> is \(\pi^f_h(s) := \arg\max_a f_h(s,a)\); the greedy policy of \(Q^\star\) is optimal. The paper writes \(\mathcal{T}^{\mathrm{sim}}\) and \(\mathcal{T}^{\mathrm{real}}\) for the operators built with \(P^{\mathrm{sim}}\) and \(P^{\mathrm{real}}\). The quantity \(f_h - \mathcal{T}f_{h+1}\) is the <strong>Bellman residual</strong>: zero everywhere means \(f = Q^\star\).</p>
+<p><strong>Tiny example (a sim-to-real flip in miniature).</strong> Two steps. At step 2, action \(a_1\) earns 1 in a "good" state and 0 in a "bad" state, so \(V^\star_2(\text{good}) = 1\), \(V^\star_2(\text{bad})=0\). At step 1 in \(s_1\): action \(a_1\) earns 0 and reaches "good" with probability \(p\); action \(a_2\) earns 0.5 and goes to "bad". Then \(Q^\star_1(s_1,a_1) = p\) and \(Q^\star_1(s_1,a_2) = 0.5\). In sim \(p = 0.8\), so \(a_1\) is optimal (0.8 vs 0.5). If in real \(p = 0.4\), then \(a_2\) becomes optimal (0.5 vs 0.4). The TV gap between the two transitions is \(0.4\), and it flipped the optimal action. The paper's lower-bound constructions are elaborate versions of this flip.</p>
+<p><strong>Where it shows up here.</strong> The goal \(V^{\mathrm{real},\star}_0\), the simulation lemma, the regression targets of fitted Q-iteration (concept 12), and Lemma A.4, which bounds suboptimality by Bellman residuals.</p>
+
+<h3 id="primer-bigo">5. Big-O, Big-Omega, polynomial versus exponential</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Big-O is about the <em>shape</em> of growth, not the exact count. A recipe that doubles in work with every extra guest (exponential) is hopeless for a wedding, even if it is faster than the recipe whose work grows like guests to the fourth power (polynomial) at a dinner for four.</p></div>
+<p>We write \(f(n) = O(g(n))\) if there is a constant \(c\) with \(f(n)\le c\,g(n)\) for all large \(n\) (an upper bound up to constants), and \(f(n) = \Omega(g(n))\) if \(f(n)\ge c\,g(n)\) (a lower bound up to constants). \(\mathrm{poly}(d,H,\epsilon^{-1})\) means "bounded by some polynomial in these quantities". A tilde, \(\tilde O\), hides logarithmic factors. <strong>Exponential</strong> means something like \(2^H\): every extra step multiplies the cost. <strong>Polynomial</strong> means something like \(H^k\) for a fixed \(k\): every extra step adds a bounded fraction.</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 260" role="img" aria-label="Log-scale plot: 2 to the H grows as a straight line, H squared and H to the fourth flatten out">
+    <line class="ln" x1="60" y1="220" x2="665" y2="220"/>
+    <line class="ln" x1="60" y1="220" x2="60" y2="15"/>
+    <line class="ln-muted" x1="60" y1="154" x2="660" y2="154"/>
+    <line class="ln-muted" x1="60" y1="88" x2="660" y2="88"/>
+    <line class="ln-muted" x1="60" y1="22" x2="660" y2="22"/>
+    <text x="52" y="224" text-anchor="end" class="t-sm">1</text>
+    <text x="52" y="158" text-anchor="end" class="t-sm">10⁶</text>
+    <text x="52" y="92" text-anchor="end" class="t-sm">10¹²</text>
+    <text x="52" y="26" text-anchor="end" class="t-sm">10¹⁸</text>
+    <text x="60" y="240" text-anchor="middle" class="t-sm">0</text>
+    <text x="260" y="240" text-anchor="middle" class="t-sm">20</text>
+    <text x="460" y="240" text-anchor="middle" class="t-sm">40</text>
+    <text x="660" y="240" text-anchor="middle" class="t-sm">60</text>
+    <text x="360" y="256" text-anchor="middle" class="t-sm">horizon H</text>
+    <polyline class="s-orange" points="60,220 160,186.9 260,153.8 360,120.7 460,87.6 560,54.4 660,21.3"/>
+    <polyline class="s-green" points="70,220 80,206.8 110,189.2 160,176 260,162.8 360,155 460,149.5 560,145.2 660,141.8"/>
+    <polyline class="s-blue" points="70,220 80,213.4 110,204.6 160,198 260,191.4 360,187.5 460,184.8 560,182.6 660,180.9"/>
+    <text x="560" y="44" class="t-sm">2<tspan baseline-shift="super" style="font-size:0.72em">H</tspan> (exponential)</text>
+    <text x="560" y="135" class="t-sm">H⁴</text>
+    <text x="560" y="175" class="t-sm">H²</text>
+  </svg></div>
+  <figcaption>On a log scale an exponential is a straight line that keeps climbing, while polynomials bend over. At <em>H</em> = 60, 2<sup><em>H</em></sup> ≈ 10<sup>18</sup> while <em>H</em><sup>4</sup> ≈ 1.3 × 10<sup>7</sup>.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> \(H=10, 20, 40\): \(2^H = 1024,\ 1{,}048{,}576,\ \approx 1.1\times 10^{12}\), while \(H^3 = 1000,\ 8000,\ 64{,}000\). One caution we will come back to: the paper's upper bound has \(H^{16}\), and \(H^{16}\) only drops below \(2^{H}\) for \(H\) above roughly 108. "Polynomial" is a statement about scaling, and the exponents in these bounds are artifacts of a worst-case proof, not predictions.</p>
+<p><strong>Where it shows up here.</strong> Propositions 1 and 3 say naive methods need \(\Omega(2^{H/2})\) or \(\Omega(2^{H})\) real episodes; Theorem 1 says exploration transfer needs \(\mathrm{poly}(d,H,\epsilon^{-1})\).</p>
+
+<h3 id="primer-pac">6. PAC guarantees and sample complexity</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A quality inspector says: "With 99% confidence, at most 1% of this batch is defective." Two knobs: how good (1%) and how sure (99%). The question is how many items they must inspect to say that.</p></div>
+<p>The paper uses the <strong>PAC</strong> (probably approximately correct) criterion, Definition 3.2: given accuracy \(\epsilon\gt 0\) and failure probability \(\delta\gt 0\), with probability at least \(1-\delta\) output a policy \(\hat\pi\) with</p>
+$$ \class{m-purple}{V^{\mathrm{real},\hat\pi}_0} \;\ge\; \class{m-purple}{V^{\mathrm{real},\star}_0} - \epsilon . $$
+<p>The probability is over the randomness of the data the algorithm collects. The <strong>sample complexity</strong> is the number of real episodes \(T\) that suffices for this, as a function of \(\epsilon,\delta\) and problem sizes (feature dimension \(d\), horizon \(H\), number of actions \(A\)). Sim samples are treated as free; only real episodes are counted.</p>
+<p><strong>Tiny example.</strong> If rewards sum to at most 1 per episode, \(\epsilon = 0.05\) means "within 5% of the best achievable success rate", and \(\delta = 0.01\) means "this holds in 99 of 100 runs of the whole procedure".</p>
+<p><strong>Where it shows up here.</strong> All theorems are PAC statements. The crucial regime is \(\epsilon \ll \class{m-orange}{\epsilon_{\mathrm{sim}}}\): we want a real policy much better than what the simulator's accuracy alone can certify.</p>
+
+<h3 id="primer-hoeffding">7. Concentration: Hoeffding's inequality and the union bound</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Average 200 grasp attempts and you get a success rate close to the true one. Hoeffding's inequality says <em>how</em> close, with a guarantee, using only the fact that each outcome is bounded.</p></div>
+<p>If \(X_1,\dots,X_n\) are independent, each in \([a,b]\), with mean \(\mu\), and \(\bar X\) is their average, then</p>
+$$ P\big(|\bar X - \mu| \ge t\big) \le 2\exp\!\Big(-\frac{2nt^2}{(b-a)^2}\Big) \quad\Longleftrightarrow\quad \text{w.p. } \ge 1-\delta:\ \ |\bar X-\mu| \le (b-a)\sqrt{\frac{\log(2/\delta)}{2n}}. $$
+<p>The error shrinks like \(1/\sqrt{n}\), and the confidence enters only through \(\log(1/\delta)\), so being very sure is cheap. The <strong>union bound</strong> \(P(A_1\cup\dots\cup A_k) \le \sum_i P(A_i)\) lets us make \(k\) statements hold simultaneously by giving each failure probability \(\delta/k\); this is where the \(\log|\mathcal{F}|\) and \(\log H\) terms in the theorems come from.</p>
+<p><strong>Tiny example.</strong> Episode returns in \([0,1]\), \(n = 200\) episodes, \(\delta = 0.05\): \(\sqrt{\log(40)/400} = \sqrt{3.69/400} \approx 0.096\). So the empirical return is within about \(\pm 0.1\) of the true value, 95% of the time.</p>
+<p><strong>Where it shows up here.</strong> The last step of Algorithm 1, which runs two candidate policies and keeps the one with the higher average return; and inside the regression guarantees (via a sharper cousin, Bernstein's inequality).</p>
+
+<h3 id="primer-kl">8. KL divergence and Pinsker's inequality</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You are handed a coin that is either 60/40 or 40/60. Each flip gives you a little evidence. KL divergence measures the evidence per flip; to tell the coins apart reliably you need enough flips that the total evidence is large.</p></div>
+<p>The <strong>Kullback-Leibler divergence</strong> is \(\mathrm{KL}(P\Vert Q) = \sum_x p(x)\log\frac{p(x)}{q(x)} \ge 0\). <strong>Pinsker's inequality</strong> links it to TV: \(\lVert P-Q\rVert_{\mathrm{TV}} \le \sqrt{\tfrac12\mathrm{KL}(P\Vert Q)}\). For whole trajectories collected by a learner, the <strong>chain rule</strong> says the KL between the two worlds' data distributions is a sum over places where the worlds differ: (expected number of visits there) times (KL of the transition there). If the learner rarely visits the place where the worlds differ, the data cannot tell them apart.</p>
+<p><strong>Tiny example.</strong> \(\mathrm{KL}(0.6/0.4 \,\Vert\, 0.4/0.6) = 0.6\log 1.5 + 0.4 \log(2/3) = 0.2\cdot\log 1.5 \approx 0.081\). Pinsker: \(\sqrt{0.081/2} \approx 0.20 \ge 0.2\), the true TV. With 50 flips the total KL is about 4, which is enough to tell the coins apart most of the time.</p>
+<p><strong>Where it shows up here.</strong> The proofs of the lower bounds (Propositions 1 and 3) in Appendix D.1.</p>
+
+<h3 id="primer-explore">9. Exploration, ζ-greedy, and the combination lock</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A bike lock with \(H\) dials, each with \(A\) positions. Only one combination opens it. Spinning dials at random, you need about \(A^H\) tries. No amount of cleverness <em>after</em> the fact helps if you never saw the lock open.</p></div>
+<p><strong>Exploration</strong> means choosing actions to gather information; <strong>exploitation</strong> means choosing the action that currently looks best. The most common recipe in practice is "act greedily, add noise". The paper calls it <strong>ζ-greedy</strong> (the usual name is ε-greedy, but \(\epsilon\) is taken): at each step, play the greedy action with probability \(1-\zeta\) and a uniformly random action with probability \(\zeta\). SAC's entropy bonus and Gaussian action noise are continuous cousins. The weakness: if the greedy action is the wrong one at every step, ζ-greedy plays the right one only with probability \(\zeta/A\) per step, so a specific sequence of \(k\) right actions happens with probability \((\zeta/A)^k\). Even a fully random policy (\(\zeta = 1\)) only gets \(A^{-k}\).</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 210" role="img" aria-label="Combination lock: a chain of good states connected by action a1, with action a2 dropping into a dead row of states">
+    <circle class="f-blue" cx="60" cy="60" r="22"/><text x="60" y="65" text-anchor="middle">s₁</text>
+    <circle class="f-blue" cx="170" cy="60" r="22"/><text x="170" y="65" text-anchor="middle">s₁</text>
+    <circle class="f-blue" cx="280" cy="60" r="22"/><text x="280" y="65" text-anchor="middle">s₁</text>
+    <text x="345" y="65" text-anchor="middle" class="t-lg">· · ·</text>
+    <circle class="f-blue" cx="410" cy="60" r="22"/><text x="410" y="65" text-anchor="middle">s₁</text>
+    <circle class="f-blue" cx="520" cy="60" r="22"/><text x="520" y="65" text-anchor="middle">s₁</text>
+    <rect class="f-purple" x="598" y="38" width="86" height="44" rx="8"/><text x="641" y="58" text-anchor="middle" class="t-sm">lock</text><text x="641" y="74" text-anchor="middle" class="t-sm">opens</text>
+    <circle class="f-gray" cx="170" cy="160" r="22"/><text x="170" y="165" text-anchor="middle">s₂</text>
+    <circle class="f-gray" cx="280" cy="160" r="22"/><text x="280" y="165" text-anchor="middle">s₂</text>
+    <circle class="f-gray" cx="410" cy="160" r="22"/><text x="410" y="165" text-anchor="middle">s₂</text>
+    <circle class="f-gray" cx="520" cy="160" r="22"/><text x="520" y="165" text-anchor="middle">s₂</text>
+    <line class="ln" x1="82" y1="60" x2="146" y2="60" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+    <line class="ln" x1="192" y1="60" x2="256" y2="60" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+    <line class="ln" x1="432" y1="60" x2="496" y2="60" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+    <line class="ln" x1="542" y1="60" x2="596" y2="60" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+    <line class="s-blue" x1="76" y1="76" x2="152" y2="146" marker-end="url(#ah)"/>
+    <line class="s-blue" x1="186" y1="76" x2="262" y2="146" marker-end="url(#ah)"/>
+    <line class="s-blue" x1="426" y1="76" x2="502" y2="146" marker-end="url(#ah)"/>
+    <line class="ln" x1="192" y1="160" x2="256" y2="160" marker-end="url(#ah)"/>
+    <line class="ln" x1="432" y1="160" x2="496" y2="160" marker-end="url(#ah)"/>
+    <text x="114" y="50" text-anchor="middle" class="t-sm">a₁</text>
+    <text x="224" y="50" text-anchor="middle" class="t-sm">a₁</text>
+    <text x="100" y="125" text-anchor="middle" class="t-sm">a₂</text>
+    <text x="210" y="125" text-anchor="middle" class="t-sm">a₂</text>
+    <text x="345" y="200" text-anchor="middle" class="t-sm t-muted">dead row: once you play a₂ you never get back</text>
+  </svg></div>
+  <figcaption>A combination lock MDP. Only the dashed path (<em>a</em><sub>1</sub> at every step) reaches the informative state at the end; any <em>a</em><sub>2</sub> drops into a dead row. Random exploration reaches the end with probability about 2<sup>−<em>H</em></sup> per episode.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> \(A=2\), \(H=20\): a uniformly random policy reaches the end with probability \(2^{-20}\approx 10^{-6}\), so about a million episodes per visit. A ζ-greedy policy whose greedy action is \(a_2\) with \(\zeta = 0.2\) gets there with probability \(0.1^{20} = 10^{-20}\).</p>
+<p><strong>Where it shows up here.</strong> The lower-bound constructions for Propositions 1 and 3 and the didactic experiment in Sec. 5.2 are combination locks.</p>
+
+<h3 id="primer-coverage">10. Vectors, covariance matrices, eigenvalues: coverage as linear algebra</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A flashlight sweeping a dark room. If you only ever point it along one wall, you learn nothing about the others. "Good coverage" means that whichever direction you ask about, some light went there.</p></div>
+<p>Represent each state-action pair by a feature vector \(\phi(s,a)\in\mathbb{R}^d\). For a data distribution (say, the step-\(h\) pairs visited by policy \(\pi\)), the <strong>coverage matrix</strong> (second-moment or covariance matrix) is</p>
+$$ \class{m-blue}{\Lambda_{\pi,h}} := \mathbb{E}^{\pi}\big[\phi(s_h,a_h)\,\phi(s_h,a_h)^\top\big] \in \mathbb{R}^{d\times d}. $$
+<p>For a unit direction \(v\), \(v^\top \Lambda v = \mathbb{E}[(v^\top\phi)^2]\) is how strongly the data "probes" direction \(v\). The smallest such value is the smallest eigenvalue, \(\class{m-blue}{\lambda_{\min}(\Lambda)} = \min_{\lVert v\rVert=1} v^\top\Lambda v\). A large \(\lambda_{\min}\) means <em>every</em> direction is probed. We also need two tools. The weighted norm \(\lVert x\rVert_\Lambda := \sqrt{x^\top\Lambda x}\) and <strong>Cauchy-Schwarz</strong> in that norm: \(x^\top y \le \lVert x\rVert_\Lambda\,\lVert y\rVert_{\Lambda^{-1}}\). And the <strong>trace trick</strong>: if \(\phi\) is drawn from the same distribution that defines \(\Lambda\), then \(\mathbb{E}[\phi^\top\Lambda^{-1}\phi] = \mathrm{tr}(\Lambda^{-1}\mathbb{E}[\phi\phi^\top]) = \mathrm{tr}(I_d) = d\). Combined with <strong>Markov's inequality</strong> (\(P(X\gt\gamma)\le \mathbb{E}[X]/\gamma\) for \(X\ge 0\)) this says: the probability of seeing a feature with \(\phi^\top\Lambda^{-1}\phi \gt \gamma\), a "poorly covered" feature, is at most \(d/\gamma\).</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 680 270" role="img" aria-label="Two coverage ellipses: a flat one from data along one direction and a round one from data in many directions">
+    <line class="ln-muted" x1="60" y1="130" x2="280" y2="130"/><line class="ln-muted" x1="170" y1="20" x2="170" y2="240"/>
+    <line class="ln-muted" x1="400" y1="130" x2="620" y2="130"/><line class="ln-muted" x1="510" y1="20" x2="510" y2="240"/>
+    <ellipse class="f-blue" cx="170" cy="130" rx="92" ry="10" transform="rotate(-20 170 130)" fill-opacity="0.6"/>
+    <ellipse class="f-blue" cx="510" cy="130" rx="78" ry="66" transform="rotate(-20 510 130)" fill-opacity="0.6"/>
+    <circle class="d-pink" cx="245" cy="103" r="4"/><circle class="d-pink" cx="225" cy="111" r="4"/><circle class="d-pink" cx="210" cy="115" r="4"/>
+    <circle class="d-pink" cx="95" cy="157" r="4"/><circle class="d-pink" cx="115" cy="149" r="4"/><circle class="d-pink" cx="130" cy="145" r="4"/><circle class="d-pink" cx="236" cy="108" r="4"/><circle class="d-pink" cx="104" cy="152" r="4"/>
+    <circle class="d-green" cx="580" cy="104" r="4"/><circle class="d-green" cx="440" cy="156" r="4"/><circle class="d-green" cx="530" cy="62" r="4"/><circle class="d-green" cx="492" cy="198" r="4"/>
+    <circle class="d-green" cx="565" cy="180" r="4"/><circle class="d-green" cx="455" cy="80" r="4"/><circle class="d-green" cx="590" cy="140" r="4"/><circle class="d-green" cx="430" cy="118" r="4"/>
+    <text x="170" y="262" text-anchor="middle" class="t-sm">one direction: λmin ≈ 0</text>
+    <text x="510" y="262" text-anchor="middle" class="t-sm">many directions: λmin large</text>
+  </svg></div>
+  <figcaption>Features seen in the data (dots) and the shape of their coverage matrix (ellipse). A policy that always does the same thing gives a flat ellipse: some feature direction is never probed. A diverse set of policies gives a round one.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> In \(d=2\), suppose the data shows \(\phi=(1,0)\) with probability 0.9 and \(\phi=(0,1)\) with probability 0.1. Then \(\Lambda = \mathrm{diag}(0.9, 0.1)\) and \(\lambda_{\min} = 0.1\). Trace trick: \(\phi^\top\Lambda^{-1}\phi\) equals \(1/0.9\) for the common feature and \(1/0.1 = 10\) for the rare one, so its average is \(0.9\cdot\tfrac{1}{0.9} + 0.1\cdot 10 = 2 = d\). Rare features have a large \(\phi^\top\Lambda^{-1}\phi\): that is the signature of "poorly covered".</p>
+<p><strong>Where it shows up here.</strong> Assumption 3 (every sim direction is reachable), Eq. (4.1) (what the exploration policies achieve), and the key Lemma B.4.</p>
+
+<h3 id="primer-lowrank">11. Linear and low-rank MDPs: feature maps φ(s, a)</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Think of a few "basis outcomes" for a push: the puck slides far, the puck sticks, the puck spins off. Any particular push is a weighted blend of these basis outcomes, and the weights depend on where and how you push. The weights are the features \(\phi(s,a)\); the basis outcomes are \(\mu\).</p></div>
+<p>Definition 3.1: an MDP is <strong>low-rank with dimension \(d\)</strong> if there are a feature map \(\phi:\mathcal{S}\times\mathcal{A}\to\mathbb{R}^d\) and measures \(\mu_h\) (one \(d\)-vector-valued measure over next states per step) with</p>
+$$ P_h(\cdot\mid s,a) = \langle \phi(s,a), \mu_h(\cdot)\rangle \qquad\forall\, s,a,h, $$
+<p>with \(\lVert\phi(s,a)\rVert_2\le 1\) and \(\lVert|\mu_h|(\mathcal{S})\rVert_2\le\sqrt d\). So the probability of landing in a set \(S'\) of next states is a <em>linear</em> function of the features: \(P_h(S'\mid s,a) = \mu_h(S')^\top\phi(s,a)\). When \(\phi\) is known, the MDP is called <strong>linear</strong>; when \(\phi\) is unknown, <strong>low-rank</strong>. Assumption 2 of the paper: the simulator is linear with known features \(\phi^{s}\) (an assumption for simplicity), while the real world is low-rank with unknown \(\phi^{r},\mu^{r}\). A tabular MDP is the special case \(d = |\mathcal{S}||\mathcal{A}|\) with one-hot features.</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 230" role="img" aria-label="A state-action pair maps to a feature vector, which is combined with d basis next-state distributions to give the next-state distribution">
+    <rect class="f-blue" x="16" y="92" width="96" height="46" rx="8"/><text x="64" y="120" text-anchor="middle">(s, a)</text>
+    <line class="ln" x1="112" y1="115" x2="160" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="164" y="100" width="28" height="30"/><rect class="f-yellow" x="192" y="100" width="28" height="30"/><rect class="f-yellow" x="220" y="100" width="28" height="30"/>
+    <text x="178" y="120" text-anchor="middle" class="t-sm">.7</text><text x="206" y="120" text-anchor="middle" class="t-sm">.3</text><text x="234" y="120" text-anchor="middle" class="t-sm">0</text>
+    <text x="206" y="152" text-anchor="middle" class="t-sm">φ(s, a) ∈ ℝ<tspan baseline-shift="super" style="font-size:0.72em">d</tspan></text>
+    <line class="ln" x1="248" y1="115" x2="318" y2="115" marker-end="url(#ah)"/>
+    <circle class="f-green" cx="340" cy="115" r="20"/><text x="340" y="121" text-anchor="middle" class="t-lg">·</text>
+    <rect class="f-gray" x="282" y="2" width="116" height="80" rx="6"/>
+    <rect class="f-purple" x="304" y="38" width="14" height="6"/><rect class="f-purple" x="322" y="14" width="14" height="30"/>
+    <rect class="f-purple" x="344" y="26" width="14" height="18"/><rect class="f-purple" x="362" y="20" width="14" height="24"/>
+    <text x="340" y="72" text-anchor="middle" class="t-sm">μ<tspan baseline-shift="sub" style="font-size:0.72em">h</tspan>(·): d basis outcomes</text>
+    <line class="ln" x1="340" y1="82" x2="340" y2="94" marker-end="url(#ah)"/>
+    <line class="ln" x1="360" y1="115" x2="440" y2="115" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="444" y="72" width="140" height="86" rx="8"/>
+    <rect class="f-purple" x="470" y="124" width="30" height="20"/><rect class="f-purple" x="520" y="90" width="30" height="54"/>
+    <text x="485" y="140" text-anchor="middle" class="t-sm">.31</text><text x="535" y="110" text-anchor="middle" class="t-sm">.69</text>
+    <text x="514" y="176" text-anchor="middle" class="t-sm">P<tspan baseline-shift="sub" style="font-size:0.72em">h</tspan>(· | s, a)</text>
+    <text x="485" y="196" text-anchor="middle" class="t-sm t-muted">near</text><text x="535" y="196" text-anchor="middle" class="t-sm t-muted">far</text>
+  </svg></div>
+  <figcaption>A low-rank transition: features of (<em>s</em>, <em>a</em>) blend <em>d</em> basis next-state measures. Because the blend is linear, data that probes every feature direction teaches us about every state-action pair.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> \(d=2\). Basis outcome 1 ("slides") puts probability 0.1 on "near" and 0.9 on "far"; basis outcome 2 ("sticks") puts 0.8 on "near" and 0.2 on "far". For a push with \(\phi=(0.7,0.3)\): \(P(\text{far}) = 0.7\cdot0.9 + 0.3\cdot0.2 = 0.69\) and \(P(\text{near}) = 0.7\cdot 0.1+0.3\cdot0.8 = 0.31\). They sum to 1.</p>
+<p>The paper also assumes <strong>reachability in sim</strong> (Assumption 3):</p>
+$$ \min_h \sup_\pi \lambda_{\min}\big(\mathbb{E}^{\mathrm{sim},\pi}[\phi^{s}(s_h,a_h)\phi^{s}(s_h,a_h)^\top]\big)\ge\class{m-blue}{\lambda^\star_{\min}}\gt 0, $$
+<p>that is, for every step there is <em>some</em> policy that probes every sim feature direction. This is required only in sim, and the algorithm need not know \(\lambda^\star_{\min}\).</p>
+<p><strong>Where it shows up here.</strong> Assumptions 2-3, the definition of coverage in Eq. (4.1), and the heart of Lemma B.4, which uses the linear form \(P(S'\mid z) = \mu(S')^\top\phi(z)\) in both sim and real.</p>
+
+<h3 id="primer-regression">12. Function classes, least squares and fitted Q-iteration</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Fitting a calibration curve through noisy sensor readings: you pick, from a family of allowed curves, the one with the smallest squared error. Fitted Q-iteration does this once per time step, walking backward from the end of the episode.</p></div>
+<p>The learner gets a <strong>function class</strong> \(\mathcal{F} = \mathcal{F}_1\times\dots\times\mathcal{F}_H\) of candidate Q-functions \(f_h:\mathcal{S}\times\mathcal{A}\to[0,H]\) (think: a neural network family; in the theory, a finite set of size \(|\mathcal{F}|\)). Oracle 4.1, the <strong>least-squares regression oracle</strong>, returns \(\arg\min_{f\in\mathcal{F}_h}\sum_{t}(f(s^t,a^t)-y^t)^2\) for any dataset. <strong>Fitted Q-iteration (FQI)</strong> uses it backward in time: set \(\hat f_{H+1}=0\), and for \(h=H,\dots,1\) regress onto targets \(y = r + \max_{a'}\hat f_{h+1}(s',a')\). Assumption 4, <strong>Bellman completeness</strong>, says \(\mathcal{T}^{\mathrm{real}}f_{h+1}\in\mathcal{F}_h\) and \(\mathcal{T}^{\mathrm{sim}}f_{h+1}\in\mathcal{F}_h\) for every \(f_{h+1}\in\mathcal{F}_{h+1}\): the conditional mean of the regression target is always inside the class, so the regression is well specified.</p>
+<p><strong>Tiny example.</strong> Fit a constant \(c\) to targets \((1,0,1,1)\). The squared error \(\sum(c-y)^2\) is minimized at the mean, \(c = 0.75\). Least squares estimates conditional means; that is exactly why FQI targets estimate \(\mathcal{T}\hat f_{h+1}\).</p>
+<p><strong>Where it shows up here.</strong> Algorithm 1 (lines 5-6), Protocol 4.1, the \(\log|\mathcal{F}|\) in Theorem 1, and the practical version where SAC's critic plays the role of the regression.</p>
+
+<div class="recap"><span class="label">Recap of Part 0</span><ul>
+<li>The gap \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\) is a worst-case TV distance between sim and real transitions (Eq. 1); TV bounds how much any bounded expectation can change.</li>
+<li>Values are expected returns over horizon \(H\); small transition changes can flip the optimal action.</li>
+<li>Exponential (\(2^H\)) versus polynomial (\(H^k\)) is the line between hopeless and feasible; random exploration of a combination lock is exponential.</li>
+<li>Coverage is linear algebra: the smallest eigenvalue of \(\class{m-blue}{\Lambda}\) says whether every feature direction gets data, and in a low-rank MDP features determine transitions linearly.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<p>Let's start with the whole method as a black box. Going in, we have three things: a <strong>simulator</strong> whose samples are free but whose dynamics are off by up to \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\) in TV distance, a <strong>real robot</strong> on which we can afford a budget of \(T\) episodes, and a <strong>regression tool</strong> (least squares in the theory, SAC's critic in practice). Coming out, we want a policy \(\hat\pi\) that is within \(\epsilon\) of the best real-world policy, where crucially \(\epsilon\) may be far smaller than \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\).</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 220" role="img" aria-label="Black box: simulator, real robot budget and regression go in; a near-optimal real policy comes out">
+    <rect class="f-blue" x="10" y="20" width="170" height="50" rx="8"/><text x="95" y="42" text-anchor="middle" class="t-sm">simulator: free samples,</text><text x="95" y="59" text-anchor="middle" class="t-sm">gap ≤ ε<tspan baseline-shift="sub" style="font-size:0.72em">sim</tspan></text>
+    <rect class="f-gray" x="10" y="85" width="170" height="50" rx="8"/><text x="95" y="107" text-anchor="middle" class="t-sm">real robot:</text><text x="95" y="124" text-anchor="middle" class="t-sm">budget of T episodes</text>
+    <rect class="f-yellow" x="10" y="150" width="170" height="50" rx="8"/><text x="95" y="172" text-anchor="middle" class="t-sm">regression oracle</text><text x="95" y="189" text-anchor="middle" class="t-sm">(least squares / SAC)</text>
+    <line class="ln" x1="180" y1="45" x2="258" y2="95" marker-end="url(#ah)"/>
+    <line class="ln" x1="180" y1="110" x2="258" y2="110" marker-end="url(#ah)"/>
+    <line class="ln" x1="180" y1="175" x2="258" y2="125" marker-end="url(#ah)"/>
+    <rect class="f-green" x="262" y="62" width="200" height="96" rx="10"/>
+    <text x="362" y="104" text-anchor="middle" class="t-lg">Exploration</text>
+    <text x="362" y="128" text-anchor="middle" class="t-lg">policy transfer</text>
+    <line class="ln" x1="462" y1="110" x2="530" y2="110" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="534" y="72" width="156" height="76" rx="8"/>
+    <text x="612" y="102" text-anchor="middle" class="t-sm">policy π̂ with</text>
+    <text x="612" y="122" text-anchor="middle" class="t-sm">real value ≥ best − ε</text>
+    <text x="612" y="140" text-anchor="middle" class="t-sm t-muted">even if ε ≪ ε<tspan baseline-shift="sub" style="font-size:0.72em">sim</tspan></text>
+  </svg></div>
+  <figcaption>The method as a black box. The simulator is too inaccurate to hand over a good policy directly, but together with a modest number of real episodes and plain regression it yields a near-optimal real policy.</figcaption>
+</figure>
+<div class="analogy"><span class="label">Analogy</span><p>You are visiting a friend whose kitchen is laid out almost like yours. If you replay the exact motions that make coffee at home (the sim-optimal policy), you reach for the mug where it isn't and come away with nothing. But a different habit learned at home transfers fine: "open each cabinet once, glance inside." That habit is imprecise, it does not make coffee by itself, but after a minute you know where everything is, and then making coffee is easy. The simulator is home; the habit is a set of exploration policies; "knowing where things are" is data that covers the real kitchen. <em>Where the analogy breaks:</em> in the theory, "opening every cabinet" means probing every direction of a feature space, and the learner does not reason about the data; it just fits Q-functions to it.</p></div>
+<p>The paper's real-robot example makes this concrete. A Franka Emika Panda arm with a parallel gripper must push a cylindrical puck of 75 mm diameter from the center of a table to its edge (Sec. 5.4). The state is \(s = [p_{\mathrm{ee}}, p_{\mathrm{obj}}]\in\mathbb{R}^4\): the planar position of the end effector and of the puck, which an Intel RealSense D435 camera tracks. The action is a planar end-effector displacement \(a = \Delta p_{\mathrm{ee}}\in\mathbb{R}^2\), sent at 8 Hz to a joint-position PID controller running at 1000 Hz. Episodes last 45 steps. In sim, table friction is randomized and Gaussian noise (standard deviation 5 mm) is added to the puck position. Even so, policies trained in sim fail the task zero-shot on the real table.</p>
+<figure class="anim">
+  <video src="media/sim_vs_real_paths.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The core intuition. The sim-optimal policy (pink) is precise: in sim it lands on the goal, in real the gap bends it off target and it sees no reward. Exploration policies (green), each followed by a few random actions (orange), are bent by the same gap, but their spread still puts some data on the real goal.</figcaption>
+</figure>
+<p>The animation is a cartoon, but it captures the central asymmetry the paper formalizes: <strong>it is easier to learn to explore than to learn to solve the task.</strong> Solving the puck task needs a particular sequence of pushes; making contact with the puck and moving it to many different places needs much less precision, so it survives a mismatch in friction.</p>
+
+<h2 id="three-stages">Opening the Box: Three Stages</h2>
+<p>Inside the box are three stages. Let's name them first and then look at each.</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="Pipeline: learn exploration policies in sim, collect data in real with random tails, fit Q-functions and pick the better of two policies">
+    <rect class="f-blue" x="10" y="40" width="200" height="120" rx="10"/>
+    <text x="110" y="66" text-anchor="middle" class="t-lg">1 · In sim</text>
+    <text x="110" y="92" text-anchor="middle" class="t-sm">learn exploration policies</text>
+    <text x="110" y="110" text-anchor="middle" class="t-sm">Π<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan> whose features cover</text>
+    <text x="110" y="128" text-anchor="middle" class="t-sm">every direction (λmin large)</text>
+    <text x="110" y="148" text-anchor="middle" class="t-sm t-muted">cost: free sim samples</text>
+    <line class="ln" x1="210" y1="100" x2="246" y2="100" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="250" y="40" width="200" height="120" rx="10"/>
+    <text x="350" y="66" text-anchor="middle" class="t-lg">2 · In real</text>
+    <text x="350" y="92" text-anchor="middle" class="t-sm">play a random π ∈ Π<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan> up</text>
+    <text x="350" y="110" text-anchor="middle" class="t-sm">to a random step h, then</text>
+    <text x="350" y="128" text-anchor="middle" class="t-sm">act uniformly at random</text>
+    <text x="350" y="148" text-anchor="middle" class="t-sm t-muted">cost: T/2 real episodes</text>
+    <line class="ln" x1="450" y1="100" x2="486" y2="100" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="490" y="40" width="200" height="120" rx="10"/>
+    <text x="590" y="66" text-anchor="middle" class="t-lg">3 · Learn + pick</text>
+    <text x="590" y="92" text-anchor="middle" class="t-sm">fitted Q-iteration on the</text>
+    <text x="590" y="110" text-anchor="middle" class="t-sm">real data gives π<tspan baseline-shift="super" style="font-size:0.72em">f̂</tspan>; return</text>
+    <text x="590" y="128" text-anchor="middle" class="t-sm">the better of π<tspan baseline-shift="super" style="font-size:0.72em">f̂</tspan> and π<tspan baseline-shift="super" style="font-size:0.72em">sim,*</tspan></text>
+    <text x="590" y="148" text-anchor="middle" class="t-sm t-muted">cost: T/2 real episodes</text>
+    <path class="ln-muted" d="M 110 160 C 110 200, 590 200, 590 162" marker-end="url(#ah-muted)"/>
+    <text x="350" y="236" text-anchor="middle" class="t-sm t-muted">π<tspan baseline-shift="super" style="font-size:0.72em">sim,*</tspan> is also computed in sim and kept as a fallback</text>
+  </svg></div>
+  <figcaption>The three stages of Algorithm 1. Only stages 2 and 3 touch the real robot. The sim-optimal policy is not thrown away: it is kept as a candidate in case the simulator happens to be accurate enough.</figcaption>
+</figure>
+<p><strong>Stage 1: learn to explore in sim.</strong> For each step \(h\), compute a set of policies \(\class{m-green}{\Pi^h_{\mathrm{exp}}}\) such that their average sim coverage matrix has a large smallest eigenvalue (the paper's Eq. 4.1):</p>
+$$ \lambda_{\min}\!\Big(\frac{1}{|\Pi^h_{\mathrm{exp}}|}\sum_{\pi\in\Pi^h_{\mathrm{exp}}}\mathbb{E}^{\mathrm{sim},\pi}\big[\phi^{s}(s_h,a_h)\phi^{s}(s_h,a_h)^\top\big]\Big) \;\gtrsim\; \class{m-blue}{\lambda^\star_{\min}}. $$
+<p>In words: taken together, the exploration policies probe every direction of the simulator's feature space at step \(h\), about as well as the best single policy could probe the hardest direction. No reward is involved; this is pure coverage.</p>
+<p><strong>Stage 2: explore in real with a random tail.</strong> Each real episode picks a step \(h\) uniformly from \(1,\dots,H\), picks a policy from \(\class{m-green}{\Pi^h_{\mathrm{exp}}}\) uniformly, plays it up to step \(h\), and then plays uniformly random actions for the rest of the episode. The paper calls these augmented policies \(\tilde\pi_{\mathrm{exp}}\). Half the real budget, \(T/2\) episodes, goes here.</p>
+<p><strong>Stage 3: learn from the data, then choose.</strong> Run fitted Q-iteration (concept 12) on the real data to get \(\hat f\) and its greedy policy \(\pi^{\hat f}\). Also compute \(\class{m-pink}{\pi^{\mathrm{sim},\star}}\) in the simulator. Run each for \(T/4\) real episodes, average the returns, and return whichever scored higher. This last step costs little (Hoeffding, concept 7) and covers the case where the simulator is so accurate that direct transfer is already \(\epsilon\)-optimal.</p>
+<p>The practical version used in the experiments keeps this skeleton but swaps the parts: stage 1 trains an ensemble of \(n\) diverse policies with a discriminator-based diversity reward (\(n = 15\) for the real puck task), stage 2 rolls them out on the robot and pours the data into a replay buffer, and stage 3 is SAC. We cover it in Part 4.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: why does the algorithm still compute the sim-optimal policy if the whole point is not to transfer it?</dt>
+  <dd>As a fallback. If \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\) happens to be tiny (below \(\epsilon/4H^2\)), the simulation lemma says \(\class{m-pink}{\pi^{\mathrm{sim},\star}}\) is already good enough in real, and the cheap final comparison will pick it. The theorem handles both regimes with one algorithm.</dd>
+  <dt>Which stages use real episodes, and how many?</dt>
+  <dd>Stage 2 uses \(T/2\) episodes for exploration data; stage 3 uses \(T/4\) for each of the two candidate policies to estimate their values. Stage 1 runs entirely in sim.</dd>
+  <dt>Do the exploration policies need to solve the task in sim?</dt>
+  <dd>No. In the theory they only need to cover the sim feature space. In practice the paper mixes some task reward into their training so they stay near useful behavior (Sec. 5.1), but most need not solve the task.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="two-ways-to-fail">Two Ways to Fail</h2>
+<p>Before the solution, the paper carefully establishes that the two obvious approaches fail. Both use the same cheap ingredients as the final method (a least-squares regression oracle and random actions), which makes the comparison fair: the difference is only <em>how the simulator is used</em>.</p>
+<h3>Failure 1: no simulator, ζ-greedy exploration</h3>
+<p><strong>Protocol 4.1</strong> is the textbook recipe: interact with the real MDP for \(T\) episodes; at every step of episode \(t+1\), play the greedy action of the current FQI estimate \(f^t\) with probability \(1-\zeta\) and a uniform random action with probability \(\zeta\), where \(f^t_h\) is the least-squares fit of targets \(r^{t'}_h + \max_{a'}f^t_{h+1}(s^{t'}_{h+1},a')\) over all data so far. At the end, output any policy you like.</p>
+<p><strong>Proposition 1.</strong> For any \(H\gt 1\), \(\zeta\in[0,1]\) and \(c\le 1/6\), there are two real MDPs, both satisfying the low-rank and completeness assumptions, such that unless \(T\ge\Omega(2^{H/2})\), Protocol 4.1 outputs a policy whose expected suboptimality is at least \(c/32\) on one of them. In words: no matter how you tune the exploration rate, plain ζ-greedy either pays exponentially in the horizon or ends up a constant away from optimal.</p>
+<h3>Failure 2: direct transfer, with or without random fine-tuning</h3>
+<p><strong>Protocol 4.2</strong> is standard sim-to-real: play \(\class{m-pink}{\pi^{\mathrm{sim},\star}}\) in real, with probability \(\zeta\) replacing each action by a random one, for \(T\) episodes, then output any policy computed from the data in any way.</p>
+<p><strong>Proposition 3.</strong> With the same two real MDPs, there is a simulator such that both satisfy Assumption 1 with \(\class{m-orange}{\epsilon_{\mathrm{sim}}} = c\), Assumptions 2-4 hold, and unless \(T\ge\Omega(2^H)\), the output of Protocol 4.2 is at least \(\class{m-orange}{\epsilon_{\mathrm{sim}}}/32\) suboptimal on one of them.</p>
+<p>The construction (Appendix D.1) is the combination lock from concept 9 with two states. From \(s_1\), action \(a_1\) stays in \(s_1\) and \(a_2\) drops to the dead state \(s_2\) forever. Action \(a_2\) also pays an immediate "bail-out" reward of a bit more than \(1/2\). Staying in \(s_1\) all the way to the end pays 1, but only after a coin flip at step \(H-1\) decides whether you are still in \(s_1\) at step \(H\). In sim that coin is fair for both actions, so reaching the end is worth \(1/2\), and the sim-optimal policy bails out with \(a_2\) immediately. In the two real MDPs, the coin at \((s_1, H-1)\) is biased by \(\pm\class{m-orange}{\epsilon_{\mathrm{sim}}}\): in \(M^{\mathrm{real},1}\) action \(a_1\) keeps you in \(s_1\) with probability \(1/2+\epsilon_{\mathrm{sim}}\), in \(M^{\mathrm{real},2}\) action \(a_2\) does. The optimal real policy plays \(a_1\) for the first \(H-2\) steps and then the right action at step \(H-1\), for value \(1/2+\epsilon_{\mathrm{sim}}\); everything else gets at most \(1/2+\epsilon_{\mathrm{sim}}/2\). To learn which real world you are in, you must reach \(s_1\) at step \(H-1\), which takes \(H-2\) consecutive \(a_1\)'s. The sim-optimal policy never plays \(a_1\), so only the random replacements can get there, with probability \((\zeta/2)^{H-2}\) per episode. We derive the bound properly in Part 3.</p>
+<div class="note"><span class="label">A small fix to the construction</span><p>As printed, the bail-out reward \(r_h(s_1,a_2) = 1/2+\epsilon_{\mathrm{sim}}(1/2-h/4H)\) is defined for every step, including \(h = H-1\), where a policy could collect it <em>and</em> still land in \(s_1\) for the terminal reward. That would break the claimed optimal value \(1/2+\epsilon_{\mathrm{sim}}\). Giving the bail-out reward only for \(h\lt H-1\), which is clearly the intent, makes all the stated values come out right. The counting argument is unaffected. (The paper also indexes "reach \(s_1\) at step \(H-1\)" as needing \(H-1\) consecutive \(a_1\)'s; with steps starting at 1 it is \(H-2\). Either way it is exponential.)</p></div>
+<h3>The ceiling: the simulation lemma</h3>
+<p>Why does direct transfer get stuck at \(\Omega(\class{m-orange}{\epsilon_{\mathrm{sim}}})\) suboptimality rather than doing arbitrarily badly? Because of a classical result.</p>
+<div class="keyeq"><span class="label">Proposition 2 (simulation lemma)</span>
+$$ \class{m-purple}{V^{\mathrm{real},\pi^{\mathrm{sim},\star}}_0} \;\ge\; \class{m-purple}{V^{\mathrm{real},\star}_0} - 2H^2\,\class{m-orange}{\epsilon_{\mathrm{sim}}}. \tag{2}$$
+</div>
+<p>So if your accuracy target is loose, \(\epsilon\ge 2H^2\class{m-orange}{\epsilon_{\mathrm{sim}}}\), direct transfer is all you need, with zero real samples. Proposition 3 says the converse: if you want \(\epsilon\ll\class{m-orange}{\epsilon_{\mathrm{sim}}}\), direct transfer plus randomization cannot get you there without exponentially many episodes. The sim-optimal policy and its noisy neighbors simply do not visit the parts of the real MDP where the answer is decided.</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 270" role="img" aria-label="Illustration of suboptimality versus number of real episodes: direct transfer plateaus near epsilon-sim until an exponential number of episodes, exploration transfer keeps decreasing">
+    <line class="ln" x1="70" y1="225" x2="670" y2="225" marker-end="url(#ah)"/>
+    <line class="ln" x1="70" y1="225" x2="70" y2="20" marker-end="url(#ah)"/>
+    <text x="370" y="258" text-anchor="middle" class="t-sm">real episodes T (log scale)</text>
+    <text x="24" y="120" text-anchor="middle" class="t-sm" transform="rotate(-90 24 120)">suboptimality in real</text>
+    <line class="ln-muted" x1="70" y1="110" x2="660" y2="110"/>
+    <text x="76" y="103" class="t-sm t-muted">≈ ε<tspan baseline-shift="sub" style="font-size:0.72em">sim</tspan> level</text>
+    <line class="ln-muted" x1="70" y1="200" x2="660" y2="200"/>
+    <text x="76" y="194" class="t-sm t-muted">target ε</text>
+    <path class="s-pink" d="M 80 104 C 200 110, 300 110, 560 111 C 600 112, 620 180, 655 205" stroke-width="3"/>
+    <path class="s-green" d="M 80 60 C 160 70, 220 130, 300 175 C 360 205, 420 208, 655 212" stroke-width="3"/>
+    <line class="ln-muted" x1="560" y1="225" x2="560" y2="30"/>
+    <text x="560" y="24" text-anchor="middle" class="t-sm">~ 2<tspan baseline-shift="super" style="font-size:0.72em">H</tspan></text>
+    <line class="ln-muted" x1="330" y1="225" x2="330" y2="40"/>
+    <text x="330" y="34" text-anchor="middle" class="t-sm">~ poly(d, H, 1/ε)</text>
+    <text x="440" y="130" class="t-sm">direct transfer + noise (pink)</text>
+    <text x="400" y="232" class="t-sm" dy="-38">exploration transfer (green)</text>
+  </svg></div>
+  <figcaption>A schematic of the two theorems (an illustration, not data). Direct transfer starts near the simulation-lemma level but stays stuck around <span class="w-orange">ε<sub>sim</sub></span> until it has seen exponentially many episodes; exploration transfer may start worse but reaches any target ε after polynomially many.</figcaption>
+</figure>
+
+<h2 id="learn-to-explore">Learning to Explore Instead</h2>
+<p>Now the positive side. The paper's key sentence: rather than transferring the policy that optimally solves the task in sim, we should transfer policies that <em>explore</em> effectively in sim. To make "learn in sim" precise, it assumes only black-box access (Oracle 4.2): we can (1) roll out any policy in sim and see the trajectory, and (2) for any reward function \(\tilde r\) we choose, get a policy \(\pi^{\mathrm{sim}}(\tilde r)\) that maximizes it in sim. Note what is <em>not</em> assumed: no resetting the simulator to arbitrary states, no gradients through physics. Just "train an RL policy in sim for a reward of my choice", which is what we do every day on a GPU simulator.</p>
+<pre class="algo"><code>Algorithm 1  sim2real Exploration Policy Transfer
+input: real budget T, confidence δ, simulator M_sim
+1: for h = 1..H:
+2:     Π_exp^h ← LearnExpPolicies(M_sim, δ, ε/(4 A^3 H), h)   # sim only
+3:     Π~_exp^h ← { play π_exp up to step h, then uniform random actions : π_exp ∈ Π_exp^h }
+4: for T/2 episodes in real:                                   # explore
+       draw h ~ unif{1..H}, draw π ~ unif(Π~_exp^h), play π, add (s, a, r, s') to D
+5: for h = H, H-1, ..., 1:                                     # fitted Q-iteration
+6:     f̂_h ← argmin_{f ∈ F_h} Σ_{(s,a,r,s') ∈ D} ( f(s,a) − r − max_a' f̂_{h+1}(s',a') )²
+7: compute π_sim* in sim (Oracle 4.2)
+8: play π_sim* for T/4 real episodes → average return V̂(π_sim*)
+9: play π^f̂ (greedy in f̂) for T/4 real episodes → average return V̂(π^f̂)
+10: return the one with the larger average return</code></pre>
+<p><strong>How LearnExpPolicies works.</strong> Its job (Algorithm 5, Appendix C.3) is an <em>experimental design</em> problem: choose a mixture of policies whose expected feature outer products form a well-conditioned matrix. It runs the DynamicOED procedure of Wagenmaker, Shi and Jamieson (2023) on the objective \(\Phi(\Lambda_h) = \mathrm{tr}\big((\Lambda_h + \zeta I)^{-1}\big)\), which is small only when every eigenvalue of \(\Lambda_h\) is large. Each inner step calls the sim policy-optimization oracle with a reward derived from the current design (roughly: reward visiting feature directions that are still under-covered), and the loop doubles its budget until the coverage test passes. Lemma C.7 guarantees that if the regularizer \(\zeta\le\lambda^\star_{\min}/4d\), the returned mixture satisfies</p>
+$$ \lambda_{\min}\Big(\frac{1}{|\Pi|}\sum_{\pi\in\Pi}\class{m-blue}{\Lambda^{s}_{\pi,h}}\Big) \;\ge\; \frac{\class{m-blue}{\lambda^\star_{\min}}}{8d}, $$
+<p>with a number of sim oracle calls polynomial in \(d/\zeta\) and \(\log(1/\delta)\), and each policy may act randomly after step \(h\) at no cost. (Beware a symbol clash: inside LearnExpPolicies, \(\zeta\) is a regularizer set to \(\epsilon/(4A^3H)\), not the ζ-greedy exploration rate.)</p>
+<figure class="anim">
+  <video src="media/coverage_grows.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>What stage 1 is optimizing. Features visited by the sim-optimal policy (pink) all point one way, so the coverage ellipse is flat and λ<sub>min</sub> ≈ 0. Adding exploration policies (green) that visit new directions rounds out the ellipse and lifts the smallest eigenvalue.</figcaption>
+</figure>
+<p>With that subroutine, here is the main result. Every symbol: \(d\) is the feature dimension, \(H\) the horizon, \(A\) the number of actions, \(\class{m-blue}{\lambda^\star_{\min}}\) the sim reachability constant (Assumption 3), \(\mathcal{F}\) the finite Q-function class, \(\epsilon\) the target accuracy, \(\delta\) the failure probability, \(c\) a universal constant, and \(T\) the number of real episodes.</p>
+<div class="keyeq"><span class="label">Theorem 1 (exploration policy transfer is efficient)</span>
+<p>If Assumptions 1-4 hold and the gap is small relative to sim's reachability,</p>
+$$ \class{m-orange}{\epsilon_{\mathrm{sim}}} \;\le\; \frac{\class{m-blue}{\lambda^\star_{\min}}}{64\,d\,H\,A^3}, \tag{3}$$
+<p>then as long as</p>
+$$ T \;\ge\; c\cdot\frac{d^2H^{16}}{\epsilon^{8}}\cdot\log\frac{H|\mathcal{F}|}{\delta}, \tag{4}$$
+<p>with probability at least \(1-\delta\) Algorithm 1 returns \(\hat\pi\) with \(\class{m-purple}{V^{\mathrm{real},\star}_0} - \class{m-purple}{V^{\mathrm{real},\hat\pi}_0}\le\epsilon\), calling the regression and sim oracles at most \(\mathrm{poly}(d,H,\epsilon^{-1},\log\tfrac1\delta)\) times.</p>
+</div>
+<p>Three things to notice. First, Eq. (3) does not involve \(\epsilon\): the gap must be smaller than a fixed problem constant, but then <em>any</em> accuracy \(\epsilon\gt 0\) is reachable, unlike direct transfer which is stuck at \(O(\class{m-orange}{\epsilon_{\mathrm{sim}}})\). Second, Eq. (4) is polynomial, an exponential improvement over Propositions 1 and 3, using the same computational tools. Third, the powers (\(H^{16}\), \(\epsilon^{-8}\)) are loose; this is a worst-case existence proof of polynomial scaling, not a practical sample count. The paper also gives a refined Theorem 3 (Appendix B.4) in which \(\log|\mathcal{F}|\) is replaced by the log-size of the subset of \(\mathcal{F}\) that is nearly Bellman-consistent in sim, so the simulator also shrinks the hypothesis space; it needs a constrained regression oracle.</p>
+<p>On the combination lock, this specializes nicely. There \(d=4\), \(A=2\), \(\lambda^\star_{\min}=1/4\), so Eq. (3) reads \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\le 1/(8192H)\), and <strong>Proposition 4</strong> says Algorithm 1 then needs only \(\mathrm{poly}(H,\epsilon^{-1})\log\frac1\delta\) real samples (Appendix D.1 works out \(T\gtrsim H^{17}\epsilon^{-8}\log\frac{H}{\delta}\)), for any \(\epsilon\gt 0\), on the very instance where the naive methods need \(2^H\).</p>
+
+<h2 id="random-tail">Why the Random Tail Matters</h2>
+<p>Stage 2 does something that looks like a hack: after following an exploration policy up to step \(h\), it throws away the policy and acts uniformly at random. Why not just play the exploration policies, which cover the sim feature space after all? Because covering <em>sim's</em> features is not the same as covering <em>real's</em>.</p>
+<p><strong>Proposition 5.</strong> For any \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\le 1/2\) there are a simulator and two real MDPs, all satisfying the assumptions, and a policy \(\pi_{\mathrm{exp}}\) with \(\lambda_{\min}(\mathbb{E}^{\mathrm{sim},\pi_{\mathrm{exp}}}[\phi^s\phi^{s\top}]) = 1/2\) at every step, such that no matter how many episodes of \(\pi_{\mathrm{exp}}\) you collect, every estimator \(\hat\pi\) is \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\)-suboptimal on one of the two real MDPs.</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="Proposition 5 example: in sim actions a2, a3, a4 share a feature, in real a2 or a3 is tilted toward the rewarding state">
+    <text x="170" y="22" text-anchor="middle" class="t-lg">simulator features</text>
+    <text x="530" y="22" text-anchor="middle" class="t-lg">real features (world 1)</text>
+    <line class="ln" x1="60" y1="210" x2="290" y2="210" marker-end="url(#ah)"/><line class="ln" x1="60" y1="210" x2="60" y2="40" marker-end="url(#ah)"/>
+    <line class="ln" x1="420" y1="210" x2="650" y2="210" marker-end="url(#ah)"/><line class="ln" x1="420" y1="210" x2="420" y2="40" marker-end="url(#ah)"/>
+    <text x="292" y="228" class="t-sm">e₁</text><text x="44" y="46" class="t-sm">e₂</text>
+    <text x="640" y="228" class="t-sm">P(s₁)</text><text x="380" y="46" class="t-sm">P(s₂)</text>
+    <line class="s-green" x1="60" y1="210" x2="240" y2="210" stroke-width="4" marker-end="url(#ah)"/>
+    <text x="240" y="200" text-anchor="middle" class="t-sm">a₁</text>
+    <line class="s-green" x1="60" y1="210" x2="60" y2="70" stroke-width="4" marker-end="url(#ah)"/>
+    <text x="110" y="76" class="t-sm">a₂ = a₃ = a₄</text>
+    <line class="s-green" x1="420" y1="210" x2="600" y2="210" stroke-width="4" marker-end="url(#ah)"/>
+    <text x="600" y="200" text-anchor="middle" class="t-sm">a₁</text>
+    <line class="s-green" x1="420" y1="210" x2="510" y2="120" stroke-width="4" marker-end="url(#ah)"/>
+    <text x="518" y="116" class="t-sm">a₃, a₄ = (½, ½)</text>
+    <line class="s-pink" x1="420" y1="210" x2="490" y2="100" stroke-width="3" marker-end="url(#ah)"/>
+    <text x="470" y="86" class="t-sm">a₂ = (½−ε, ½+ε)</text>
+    <text x="530" y="246" text-anchor="middle" class="t-sm t-muted">world 2: same, with a₂ and a₃ swapped</text>
+    <text x="170" y="246" text-anchor="middle" class="t-sm t-muted">π<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan> plays a₁ or a₄: λmin = ½ in sim</text>
+  </svg></div>
+  <figcaption>Proposition 5's instance (Appendix D.2, <em>H</em> = 2). In sim, actions <em>a</em><sub>2</sub>, <em>a</em><sub>3</sub>, <em>a</em><sub>4</sub> have the same feature, so a policy playing only <em>a</em><sub>1</sub> and <em>a</em><sub>4</sub> covers sim's feature space. In real, <em>a</em><sub>2</sub> (world 1) or <em>a</em><sub>3</sub> (world 2) is tilted toward the rewarding state <em>s</em><sub>2</sub>. A policy that never plays <em>a</em><sub>2</sub> or <em>a</em><sub>3</sub> cannot tell the worlds apart.</figcaption>
+</figure>
+<p>The construction is tiny: two states, four actions, \(H=2\), reward 1 for being in \(s_2\) at step 2. In sim, \(a_1\) stays in \(s_1\) and \(a_2,a_3,a_4\) all flip a fair coin, so in a \(d=2\) linear representation \(a_1\mapsto e_1\) and \(a_2,a_3,a_4\mapsto e_2\). The policy "play \(a_1\) or \(a_4\), half and half" has coverage matrix \(\mathrm{diag}(1/2,1/2)\). In real world 1, \(a_2\) reaches \(s_2\) with probability \(1/2+\class{m-orange}{\epsilon_{\mathrm{sim}}}\) (so \(a_2\) is optimal), and in world 2 it is \(a_3\). (The appendix prints these probabilities as "\(1+\epsilon_{\mathrm{sim}}\)" and "\(1-\epsilon_{\mathrm{sim}}\)", a typo for \(1/2\pm\epsilon_{\mathrm{sim}}\), as its own feature vectors confirm.) Both worlds are within \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\) of sim in TV. The point: <strong>two MDPs can be close in TV yet have different feature representations</strong>, so spanning sim's features need not span real's.</p>
+<p>The random tail fixes this. If the exploration policy at step \(h-1\) covers sim's features and then the robot plays every action with probability \(1/A\) at step \(h\), it will try \(a_2\) and \(a_3\) and see the difference. More generally, the paper's key technical result (Lemma B.4, which we derive in Part 3) shows that under Eq. (3), sim-covering policies get the real robot to within a <em>logarithmic</em> number of steps of any state that matters. Random exploration over \(k\) steps costs \(A^k\), which is exponential in \(k\); but if \(k\approx\log(1/\epsilon)/\log(1/\xi)\), then \(A^k\) is only polynomial in \(1/\epsilon\).</p>
+<figure class="anim">
+  <video src="media/lock_random_tail.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The arithmetic behind the random tail, on a 10-step combination lock with 2 actions. Guessing all 10 actions at random succeeds with probability 2<sup>−10</sup> ≈ 0.001. If an exploration policy carries the robot to step 9 and only the last 2 actions are random, success has probability 1/4. Lemma B.4 says sim-trained explorers get the real robot within a logarithmic number of steps of what matters.</figcaption>
+</figure>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 150" role="img" aria-label="Timeline of one exploration episode: follow an exploration policy up to step h, then act uniformly at random">
+    <rect class="f-green" x="40" y="40" width="360" height="44" rx="6"/>
+    <text x="220" y="67" text-anchor="middle">follow a policy from Π<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan><tspan baseline-shift="super" style="font-size:0.72em">h</tspan> (steps 1 … h)</text>
+    <rect class="f-orange" x="400" y="40" width="260" height="44" rx="6"/>
+    <text x="530" y="67" text-anchor="middle">uniform random actions (h+1 … H)</text>
+    <line class="ln" x1="40" y1="104" x2="660" y2="104"/>
+    <line class="ln" x1="40" y1="98" x2="40" y2="110"/><text x="40" y="128" text-anchor="middle" class="t-sm">1</text>
+    <line class="ln" x1="400" y1="98" x2="400" y2="110"/><text x="400" y="128" text-anchor="middle" class="t-sm">h</text>
+    <line class="ln" x1="660" y1="98" x2="660" y2="110"/><text x="660" y="128" text-anchor="middle" class="t-sm">H</text>
+    <text x="350" y="24" text-anchor="middle" class="t-sm t-muted">h is drawn uniformly from 1 … H at the start of each real episode</text>
+  </svg></div>
+  <figcaption>One real exploration episode in Algorithm 1. The green part brings the robot to well-covered regions; the orange tail tries actions the exploration policy would never choose, which is what reveals real-world differences the simulator's features cannot see.</figcaption>
+</figure>
+<div class="recap"><span class="label">Recap of Part 2</span><ul>
+<li>Plain ζ-greedy and direct transfer plus noise both need exponentially many real episodes on a combination lock (Propositions 1, 3).</li>
+<li>The simulation lemma (Eq. 2) explains why direct transfer is fine down to accuracy \(\approx H^2\class{m-orange}{\epsilon_{\mathrm{sim}}}\), and no further.</li>
+<li>Algorithm 1 learns sim-covering exploration policies, adds a random tail, and fits Q-functions; Theorem 1 gives polynomial real sample complexity when \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\le\lambda^\star_{\min}/(64dHA^3)\).</li>
+<li>The random tail is necessary (Proposition 5): sim coverage alone can miss real differences.</li>
+</ul></div>
+<dl class="qa">
+  <dt>Check your understanding: in the lock, why can't fine-tuning the sim policy with more noise fix things?</dt>
+  <dd>The informative state is reached only by a specific long sequence of actions the sim policy never takes. Each noisy step takes the right action with probability \(\zeta/2\), so a sequence of length about \(H\) happens with probability \((\zeta/2)^{H}\). More noise helps only up to \(\zeta=1\), which is pure random exploration at \(2^{-H}\).</dd>
+  <dt>Why does Eq. (3) involve \(A^3\) and \(\lambda^\star_{\min}\)?</dt>
+  <dd>The proof needs the per-step probability \(\xi\) of wandering into poorly covered real states to be below \(1/A\), so that random exploration over the last few steps (cost \(A^k\)) is beaten by the shrinking probability \(\xi^k\). \(\xi\) is about \(\sqrt{dHA\,\epsilon_{\mathrm{sim}}/\lambda^\star_{\min}}\), and \(\xi\le 1/A\) rearranges to Eq. (3).</dd>
+  <dt>In Proposition 5, is the exploration policy bad?</dt>
+  <dd>Not in sim: it perfectly covers sim's two-dimensional feature space. The problem is that the real world splits a direction that sim merged (\(a_2\) vs \(a_3\)). Only trying all actions reveals it.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="sim-lemma">The Simulation Lemma and Its Ceiling</h2>
+<p>We start with the classical result every sim-to-real argument rests on, because the paper's appendix reuses its pieces (Lemmas A.1-A.3). Take two MDPs \(M\) and \(\tilde M\) with the same rewards and start state, transitions \(P\) and \(\tilde P\) that are within \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\) in TV at every \((s,a,h)\), and fix any policy \(\pi\). Rewards are in \([0,1]\), so any remaining return is in \([0,H]\).</p>
+<ol class="deriv">
+  <li>$$ \begin{aligned} Q^{M,\pi}_h(s,a) &= r_h(s,a) + \mathbb{E}_{s'\sim P_h(\cdot\mid s,a)}\big[V^{M,\pi}_{h+1}(s')\big],\\ Q^{\tilde M,\pi}_h(s,a) &= r_h(s,a) + \mathbb{E}_{s'\sim \tilde P_h(\cdot\mid s,a)}\big[V^{\tilde M,\pi}_{h+1}(s')\big]. \end{aligned} $$<p class="why">The Bellman equation in each MDP. The reward term is identical and cancels in the difference.</p></li>
+  <li>$$ Q^{M,\pi}_h - Q^{\tilde M,\pi}_h = \underbrace{\mathbb{E}_{P_h}\big[V^{M,\pi}_{h+1}\big] - \mathbb{E}_{\tilde P_h}\big[V^{M,\pi}_{h+1}\big]}_{\text{same function, different dynamics}} + \underbrace{\mathbb{E}_{\tilde P_h}\big[V^{M,\pi}_{h+1} - V^{\tilde M,\pi}_{h+1}\big]}_{\text{same dynamics, different function}}. $$<p class="why">Add and subtract \(\mathbb{E}_{\tilde P_h}[V^{M,\pi}_{h+1}]\). This splits "the dynamics changed" from "the future values changed".</p></li>
+  <li>$$ \big|Q^{M,\pi}_h - Q^{\tilde M,\pi}_h\big| \le H\,\class{m-orange}{\epsilon_{\mathrm{sim}}} + \varepsilon_{h+1},\qquad \varepsilon_{h+1} := \sup_{s,a}\big|Q^{M,\pi}_{h+1}(s,a) - Q^{\tilde M,\pi}_{h+1}(s,a)\big|. $$<p class="why">The first term is the TV property from concept 2 with \(R = H\). The second is at most \(\varepsilon_{h+1}\) because \(V_{h+1}\) is an average of \(Q_{h+1}\) under the same policy \(\pi\) in both MDPs.</p></li>
+  <li>$$ \varepsilon_H = 0 \;\Rightarrow\; \varepsilon_h \le (H-h)\,H\,\class{m-orange}{\epsilon_{\mathrm{sim}}} \le H^2\class{m-orange}{\epsilon_{\mathrm{sim}}}. $$<p class="why">At the last step both Q-functions equal the reward. Unrolling the recursion adds at most \(H\class{m-orange}{\epsilon_{\mathrm{sim}}}\) per step. This is Lemma A.1 with \(R = H\).</p></li>
+  <li>$$ \begin{aligned} V^{\mathrm{real},\star}_0 - V^{\mathrm{real},\pi^{\mathrm{sim},\star}}_0 = {}& \big(V^{\mathrm{real},\pi^{\mathrm{real},\star}}_0 - V^{\mathrm{sim},\pi^{\mathrm{real},\star}}_0\big) + \underbrace{\big(V^{\mathrm{sim},\pi^{\mathrm{real},\star}}_0 - V^{\mathrm{sim},\pi^{\mathrm{sim},\star}}_0\big)}_{\le 0} \\ &+ \big(V^{\mathrm{sim},\pi^{\mathrm{sim},\star}}_0 - V^{\mathrm{real},\pi^{\mathrm{sim},\star}}_0\big). \end{aligned} $$<p class="why">Telescope through sim. The middle term is non-positive because \(\pi^{\mathrm{sim},\star}\) is optimal in sim.</p></li>
+  <li>$$ V^{\mathrm{real},\star}_0 - V^{\mathrm{real},\pi^{\mathrm{sim},\star}}_0 \le H^2\class{m-orange}{\epsilon_{\mathrm{sim}}} + H^2\class{m-orange}{\epsilon_{\mathrm{sim}}} = 2H^2\class{m-orange}{\epsilon_{\mathrm{sim}}}. $$<p class="why">Each outer term compares one fixed policy across the two MDPs, so step 4 applies. This is Eq. (2), Proposition 2.</p></li>
+</ol>
+<p>One more consequence gets used later. Pick the reward "1 if \((s_h,a_h)\in Z\) at step \(h\), else 0". Then the value is the occupancy \(w^{\pi}_h(Z)\), total reward is at most \(R=1\), and the same argument gives <strong>Lemma A.2</strong>:</p>
+$$ \big|w^{\mathrm{real},\pi}_h(Z) - w^{\mathrm{sim},\pi}_h(Z)\big| \le H\,\class{m-orange}{\epsilon_{\mathrm{sim}}}\qquad\text{for every policy } \pi,\ \text{step } h,\ \text{set } Z. \tag{5}$$
+<p>Visitation probabilities transfer with additive error \(H\class{m-orange}{\epsilon_{\mathrm{sim}}}\). That is useful for <em>likely</em> events and useless for events rarer than \(H\class{m-orange}{\epsilon_{\mathrm{sim}}}\), such as hitting a narrow goal. The whole difficulty of the paper lives in that gap.</p>
+
+<h2 id="lower-bound">The Two-World Lower Bound</h2>
+<p>Now Proposition 3, using Le Cam's "two-point" method: build two worlds that look the same to the learner unless it visits one rare place, and in which the right answer differs. We use the (fixed) lock from Part 2 and the ζ-greedy version of \(\class{m-pink}{\pi^{\mathrm{sim},\star}}\), which plays \(a_2\) with probability \(1-\zeta\) and a uniform action with probability \(\zeta\). Let \(\hat\pi_{H-1}(a\mid s_1)\) be the probability the learner's final policy plays \(a\) in \(s_1\) at step \(H-1\); it is a function of the collected data.</p>
+<ol class="deriv">
+  <li>$$ \begin{aligned} V^{M_1,\star}_0 - V^{M_1,\hat\pi}_0 &\ge \tfrac{\epsilon_{\mathrm{sim}}}{2}\big(1-\hat\pi_{H-1}(a_1\mid s_1)\big),\\ V^{M_2,\star}_0 - V^{M_2,\hat\pi}_0 &\ge \tfrac{\epsilon_{\mathrm{sim}}}{2}\big(1-\hat\pi_{H-1}(a_2\mid s_1)\big). \end{aligned} $$<p class="why">Only the right final action earns \(1/2+\epsilon_{\mathrm{sim}}\); every alternative earns at most \(1/2+\epsilon_{\mathrm{sim}}/2\), so each unit of probability on the wrong action costs at least \(\epsilon_{\mathrm{sim}}/2\).</p></li>
+  <li>$$ \begin{aligned} &\sup_{i\in\{1,2\}}\mathbb{E}_{M_i}\big[V^{M_i,\star}_0 - V^{M_i,\hat\pi}_0\big] \\ &\quad\ge \frac{\epsilon_{\mathrm{sim}}}{4}\Big(2 - \mathbb{E}_{M_1}[\hat\pi_{H-1}(a_1\mid s_1)] - \mathbb{E}_{M_2}[\hat\pi_{H-1}(a_2\mid s_1)]\Big). \end{aligned} $$<p class="why">A maximum is at least an average. The expectation \(\mathbb{E}_{M_i}\) is over the data the learner collected in world \(i\).</p></li>
+  <li>$$ \mathbb{E}_{M_1}[\hat\pi(a_1)] + \mathbb{E}_{M_2}[\hat\pi(a_2)] = 1 + \mathbb{E}_{M_1}[\hat\pi(a_1)] - \mathbb{E}_{M_2}[\hat\pi(a_1)] \le 1 + \lVert \mathbb{P}_{M_1} - \mathbb{P}_{M_2}\rVert_{\mathrm{TV}}. $$<p class="why">\(\hat\pi(a_2) = 1-\hat\pi(a_1)\). Then \(\hat\pi(a_1)\in[0,1]\) is a bounded function of the data, so its expectation under the two data distributions \(\mathbb{P}_{M_1},\mathbb{P}_{M_2}\) differs by at most their TV (concept 2 with \(R=1\)).</p></li>
+  <li>$$ \sup_i \mathbb{E}_{M_i}[\cdots] \ge \frac{\epsilon_{\mathrm{sim}}}{4}\Big(1 - \sqrt{\tfrac12\mathrm{KL}(\mathbb{P}_{M_1}\Vert\mathbb{P}_{M_2})}\Big). $$<p class="why">Combine steps 2 and 3, then Pinsker's inequality (concept 8).</p></li>
+  <li>$$ \begin{aligned} \mathrm{KL}(\mathbb{P}_{M_1}\Vert\mathbb{P}_{M_2}) &= \sum_{a\in\{a_1,a_2\}}\mathbb{E}_{M_1}\big[N_{H-1}(s_1,a)\big]\,\mathrm{KL}\big(P^{M_1}_{H-1}(\cdot\mid s_1,a)\,\Vert\, P^{M_2}_{H-1}(\cdot\mid s_1,a)\big) \\ &\le \tfrac35\,\mathbb{E}_{M_1}\big[N_{H-1}(s_1)\big]. \end{aligned} $$<p class="why">KL chain rule: the worlds differ only at \((s_1, H-1)\), so only visits there (\(N_{H-1}\) counts them over \(T\) episodes) carry evidence. Each visit compares coins \(1/2\pm\epsilon_{\mathrm{sim}}\) with \(1/2\mp\epsilon_{\mathrm{sim}}\), whose KL is \(2\epsilon_{\mathrm{sim}}\log\frac{1/2+\epsilon_{\mathrm{sim}}}{1/2-\epsilon_{\mathrm{sim}}}\le 3/5\) for \(\epsilon_{\mathrm{sim}}\le 1/6\).</p></li>
+  <li>$$ \mathbb{E}_{M_1}\big[N_{H-1}(s_1)\big] = T\cdot\big(\tfrac{\zeta}{2}\big)^{H-1}. $$<p class="why">Reaching \(s_1\) at step \(H-1\) requires \(a_1\) at every earlier step; the noisy sim policy picks \(a_1\) only via its random branch, with probability \(\zeta/2\) per step. (We keep the paper's exponent \(H-1\); with steps counted from 1 it is \(H-2\), which changes nothing.)</p></li>
+  <li>$$ \begin{aligned} \sup_i \mathbb{E}_{M_i}\big[V^{\star}_0 - V^{\hat\pi}_0\big] &\ge \frac{\epsilon_{\mathrm{sim}}}{4}\Big(1-\sqrt{\tfrac{3}{10}\big(\tfrac{\zeta}{2}\big)^{H-1}T}\Big) \ge \frac{\epsilon_{\mathrm{sim}}}{8}\\ &\text{unless}\quad T\ge \frac56\Big(\frac{2}{\zeta}\Big)^{H-1}\ge\frac56\,2^{H-1}. \end{aligned} $$<p class="why">Plug step 6 into steps 5 and 4. The bracket drops below \(1/2\) only once \(\tfrac{3}{10}(\zeta/2)^{H-1}T\ge\tfrac14\). Since \(\zeta\le1\), the episode count is at least exponential in \(H\). That is Proposition 3 (the paper states the weaker constant \(\epsilon_{\mathrm{sim}}/32\)).</p></li>
+</ol>
+<p>Proposition 1 (ζ-greedy FQI without a simulator) follows the same template with one twist. Its replay buffer starts with one sample per state-action-step; with probability at least \(1/4\) the sample at \((s_1,a_1,H-1)\) shows a transition to the dead state, after which the estimate prefers \(a_2\) and the greedy policy plays \(a_1\) with probability at most \(1/2\) per step. Reaching the lock again then has probability at most \(2^{-(H-1)}\) per episode, so the expected number of informative visits in \(T\) episodes is at most about \(2T^2/2^{H-1}\) (a first lucky visit, then the rest). Setting this against the same KL argument gives \(T\gtrsim 2^{H/2}\), which is why Proposition 1 has a square root in the exponent.</p>
+
+<h2 id="coverage-to-policy">From Coverage to a Good Policy</h2>
+<p>The upper bound is built in two halves. This section proves the "learning" half: <em>if</em> the real exploration data covers whatever any policy might do, up to a factor \(C\), then fitted Q-iteration is near-optimal. The next section proves the "exploration" half: sim-covering policies with random tails do provide such coverage in real.</p>
+<h3>Step A: suboptimality is controlled by Bellman residuals (Lemma A.4)</h3>
+<p>For any candidate \(f\) with \(f_{H+1}=0\) and its greedy policy \(\pi^f\), write the Bellman residual \(\mathcal{E}_h(f) := \mathcal{T}f_{h+1} - f_h\) (the paper's notation). The claim is \(V^\star_0 - V^{\pi^f}_0 \le \sum_h 2\max_{\pi\in\{\pi^f,\pi^\star\}}\big|\mathbb{E}^\pi[\mathcal{E}_h(f)(s_h,a_h)]\big|\).</p>
+<ol class="deriv">
+  <li>$$ f_1(s_1,a_1) - \sum_{h=1}^H r_h(s_h,a_h) = \sum_{h=1}^{H}\Big(f_h(s_h,a_h) - r_h(s_h,a_h) - f_{h+1}(s_{h+1},a_{h+1})\Big). $$<p class="why">A telescoping sum along any trajectory: every \(f_{h}\) term except the first cancels, and \(f_{H+1}=0\).</p></li>
+  <li>$$ \begin{aligned} \max_a f_1(s_1,a) - V^{\pi^f}_0 &= \sum_h \mathbb{E}^{\pi^f}\Big[f_h(s_h,a_h) - r_h - \max_{a'}f_{h+1}(s_{h+1},a')\Big] \\ &= \sum_h\mathbb{E}^{\pi^f}\big[-\mathcal{E}_h(f)(s_h,a_h)\big]. \end{aligned} $$<p class="why">Take expectations under \(\pi^f\). Because \(\pi^f\) is greedy, \(f_{h+1}(s_{h+1},a_{h+1}) = \max_{a'}f_{h+1}(s_{h+1},a')\). The tower rule turns \(r_h + \max f_{h+1}(s_{h+1},\cdot)\) into its conditional mean \(\mathcal{T}f_{h+1}(s_h,a_h)\).</p></li>
+  <li>$$ V^{\star}_0 - \max_a f_1(s_1,a) \le V^\star_0 - f_1(s_1,\pi^\star(s_1)) \le \sum_h\mathbb{E}^{\pi^\star}\big[\mathcal{E}_h(f)(s_h,a_h)\big]. $$<p class="why">Same telescoping under \(\pi^\star\), except now \(f_{h+1}(s_{h+1},\pi^\star(s_{h+1}))\le\max_{a'}f_{h+1}(s_{h+1},a')\), which turns the equality into an inequality in the right direction.</p></li>
+  <li>$$ \begin{aligned} V^\star_0 - V^{\pi^f}_0 &\le \sum_h\Big(\big|\mathbb{E}^{\pi^\star}[\mathcal{E}_h(f)]\big| + \big|\mathbb{E}^{\pi^f}[\mathcal{E}_h(f)]\big|\Big) \\ &\le \sum_h 2\max_{\pi\in\{\pi^f,\pi^\star\}}\mathbb{E}^{\pi}\big[|\mathcal{E}_h(f)(s_h,a_h)|\big]. \end{aligned} $$<p class="why">Add steps 2 and 3, and bound each expectation by the expectation of the absolute value. Only the residual's size <em>where \(\pi^\star\) and \(\pi^f\) go</em> matters.</p></li>
+</ol>
+<h3>Step B: least squares makes residuals small where the data is</h3>
+<p>FQI's regression at step \(h\) has inputs \((s,a)\) drawn from the exploration distribution and targets \(y = r + \max_{a'}\hat f_{h+1}(s',a')\), whose conditional mean is \(\mathcal{T}^{\mathrm{real}}\hat f_{h+1}(s,a)\), a member of \(\mathcal{F}_h\) by completeness. For a well-specified least-squares problem over a finite class with values in \([0,V_{\max}]\), the excess risk is small (the paper uses Lemma 3 of Song et al., 2022):</p>
+$$ \mathbb{E}^{\mathrm{real},\pi_{\mathrm{exp}}}\Big[\big(\hat f_h(s_h,a_h) - \mathcal{T}^{\mathrm{real}}\hat f_{h+1}(s_h,a_h)\big)^2\Big] \le \frac{256\,V_{\max}^2\log(2H|\mathcal{F}|/\delta)}{T}. \tag{6}$$
+<p>Why \(1/T\) and \(\log|\mathcal{F}|\)? For the true conditional mean \(g^\star\), the identity \(\mathbb{E}[(f-y)^2] - \mathbb{E}[(g^\star-y)^2] = \mathbb{E}[(f-g^\star)^2]\) holds for every \(f\) (the cross term vanishes because \(\mathbb{E}[y-g^\star\mid s,a]=0\)). So a function with large \(\mathbb{E}[(f-g^\star)^2]\) has a visibly larger expected loss. Its empirical loss gap is an average of \(T\) bounded terms whose variance is itself proportional to that gap, so a Bernstein-type bound (Hoeffding's sharper cousin) plus a union bound over the \(|\mathcal{F}|^2\) pairs \((f_h, f_{h+1})\) shows that no such function can beat \(g^\star\) on the data once \(\mathbb{E}[(f-g^\star)^2]\gtrsim V_{\max}^2\log(|\mathcal{F}|/\delta)/T\). Here \(V_{\max}=H\).</p>
+<h3>Step C: coverage transfers small residuals to every policy (Lemma B.1)</h3>
+<p>Eq. (6) controls the residual on the <em>exploration</em> distribution, but Step A needs it on the distributions of \(\pi^\star\) and \(\pi^{\hat f}\). The bridge is a coverage condition, the paper's (B.2): for some \(C\) and \(\epsilon'\), for every policy \(\pi\), step \(h\) and set \(Z'\),</p>
+<div class="keyeq"><span class="label">Coverage condition (B.2)</span>
+$$ w^{\mathrm{real},\pi}_h(Z') \;\le\; C\cdot w^{\mathrm{real},\class{m-green}{\pi_{\mathrm{exp}}}}_h(Z') + \epsilon'. \tag{7}$$
+</div>
+<ol class="deriv">
+  <li>$$ Z_{h,i} := \big\{(s,a): |\mathcal{E}^{\mathrm{real}}_h(\hat f)(s,a)| \in [V_{\max}2^{-i},\,V_{\max}2^{-i+1})\big\},\quad i = 1,2,\dots $$<p class="why">Slice state-action space into dyadic layers by the size of the residual. Coverage is a statement about sets, so we turn the expectation into a sum over sets.</p></li>
+  <li>$$ \mathbb{E}^{\pi}\big[|\mathcal{E}_h|\big] \le \sum_i w^{\pi}_h(Z_{h,i})\,V_{\max}2^{-i+1} \le C\sum_i w^{\pi_{\mathrm{exp}}}_h(Z_{h,i})\,V_{\max}2^{-i+1} + 2V_{\max}\epsilon'. $$<p class="why">On layer \(i\) the residual is below \(V_{\max}2^{-i+1}\). Then apply Eq. (7) to each layer; the additive terms sum to \(\epsilon' V_{\max}\sum_i 2^{-i+1} = 2V_{\max}\epsilon'\).</p></li>
+  <li>$$ \le 2C\,\mathbb{E}^{\pi_{\mathrm{exp}}}\big[|\mathcal{E}_h|\big] + 2V_{\max}\epsilon' \le 2C\sqrt{\mathbb{E}^{\pi_{\mathrm{exp}}}\big[\mathcal{E}_h^2\big]} + 2V_{\max}\epsilon'. $$<p class="why">On layer \(i\), \(V_{\max}2^{-i+1}\le 2|\mathcal{E}_h|\), so the sum is at most twice the expectation. Then Jensen: \(\mathbb{E}|X|\le\sqrt{\mathbb{E}X^2}\).</p></li>
+  <li>$$ V^{\mathrm{real},\star}_0 - V^{\mathrm{real},\pi^{\hat f}}_0 \le 4CH\sqrt{\frac{256\,V_{\max}^2\log(2H|\mathcal{F}|/\delta)}{T}} + 4HV_{\max}\epsilon'. $$<p class="why">Plug Eq. (6) into step 3 and step 3 into Lemma A.4 (two policies, \(H\) steps, factor 2). This is Lemma B.1 in its unconstrained form.</p></li>
+</ol>
+<p>So everything hinges on achieving coverage (7) with \(C\) polynomial. With the sim-optimal policy, \(C\) is effectively infinite on the lock: \(\pi^\star\) visits \((s_1,H-1)\) with probability 1 and the exploration data almost never does. The next section shows that sim-covering policies with random tails achieve a polynomial \(C\).</p>
+
+<h2 id="key-lemma">The Key Lemma: Sim Coverage Reaches Real States</h2>
+<p>Here is the paper's main technical contribution, Lemma B.4. Write \(z=(s,a)\), and \(\class{m-blue}{\Lambda^{r}_{\pi,h}} := \mathbb{E}^{\mathrm{real},\pi}[\phi^r(z_h)\phi^r(z_h)^\top]\), \(\class{m-blue}{\Lambda^{s}_{\pi,h}}\) likewise in sim.</p>
+<div class="keyeq"><span class="label">Lemma B.4</span>
+<p>Let policies \(\{\pi^h_{\mathrm{exp}}\}_{h=1}^H\) satisfy \(\lambda_{\min}(\class{m-blue}{\Lambda^s_{\pi^h_{\mathrm{exp}},h}})\ge\bar\lambda_{\min}\) for all \(h\), with \(\pi^h_{\mathrm{exp}}\) acting uniformly at random after step \(h\), and let \(\class{m-green}{\pi_{\mathrm{exp}}} = \mathrm{unif}(\{\pi^h_{\mathrm{exp}}\}_h)\). Then for any policy \(\pi\), \(\kappa\gt0\), \(\gamma\gt0\), step \(h\) and set \(Z'\):</p>
+$$ w^{\mathrm{real},\pi}_h(Z') \le \frac{4H\gamma A^{k^\star-2}}{\kappa}\,w^{\mathrm{real},\class{m-green}{\pi_{\mathrm{exp}}}}_h(Z') + 4\kappa, \tag{8}$$
+$$ \text{where}\quad \xi := 2\sqrt{\frac{A}{\bar\lambda_{\min}}\Big(\frac{d}{\gamma}+H\class{m-orange}{\epsilon_{\mathrm{sim}}}\Big)},\qquad k^\star := \Big\lceil\frac{\log 1/\kappa}{\log 1/\xi}\Big\rceil. $$
+</div>
+<p>Read it as Eq. (7) with \(C = 4H\gamma A^{k^\star-2}/\kappa\). The new symbols: \(\gamma\) is a threshold separating "well covered" from "poorly covered" real features, \(\kappa\) is a small slack we are willing to lose, \(\xi\) turns out to be the per-step probability of wandering into poorly covered territory, and \(k^\star\) is how many steps in a row that must happen before its probability drops below \(\kappa\).</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 300" role="img" aria-label="Chain of reasoning of Lemma B.4 from real coverage to a bound on reaching poorly covered states from anywhere">
+    <rect class="f-gray" x="10" y="14" width="210" height="76" rx="8"/>
+    <text x="115" y="38" text-anchor="middle" class="t-sm">① real: π<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan> rarely visits</text>
+    <text x="115" y="56" text-anchor="middle" class="t-sm">poorly covered set Z̃</text>
+    <text x="115" y="76" text-anchor="middle" class="t-sm">prob ≤ d/γ (trace trick)</text>
+    <line class="ln" x1="220" y1="52" x2="250" y2="52" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="254" y="14" width="210" height="76" rx="8"/>
+    <text x="359" y="38" text-anchor="middle" class="t-sm">② sim: same policy visits Z̃</text>
+    <text x="359" y="56" text-anchor="middle" class="t-sm">with prob ≤ d/γ + Hε<tspan baseline-shift="sub" style="font-size:0.72em">sim</tspan></text>
+    <text x="359" y="76" text-anchor="middle" class="t-sm">(Eq. 5)</text>
+    <line class="ln" x1="464" y1="52" x2="494" y2="52" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="498" y="14" width="192" height="76" rx="8"/>
+    <text x="594" y="38" text-anchor="middle" class="t-sm">③ sim coverage + random</text>
+    <text x="594" y="56" text-anchor="middle" class="t-sm">action ⇒ ‖μ<tspan baseline-shift="sub" style="font-size:0.72em">sim</tspan>(S̃)‖² ≤</text>
+    <text x="594" y="76" text-anchor="middle" class="t-sm">(A/λ̄)(d/γ + Hε<tspan baseline-shift="sub" style="font-size:0.72em">sim</tspan>)</text>
+    <line class="ln" x1="594" y1="90" x2="594" y2="122" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="430" y="126" width="260" height="76" rx="8"/>
+    <text x="560" y="150" text-anchor="middle" class="t-sm">④ from ANY (s, a), in real:</text>
+    <text x="560" y="170" text-anchor="middle" class="t-sm">P<tspan baseline-shift="sub" style="font-size:0.72em">real</tspan>(next state ∈ S̃) ≤ ξ</text>
+    <text x="560" y="190" text-anchor="middle" class="t-sm">(linearity in sim + TV gap)</text>
+    <line class="ln" x1="430" y1="164" x2="290" y2="164" marker-end="url(#ah)"/>
+    <rect class="f-green" x="10" y="126" width="276" height="76" rx="8"/>
+    <text x="148" y="150" text-anchor="middle" class="t-sm">⑤ from well-covered (s, a), wherever</text>
+    <text x="148" y="170" text-anchor="middle" class="t-sm">π goes next, π<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan> goes too</text>
+    <text x="148" y="190" text-anchor="middle" class="t-sm">(Cauchy-Schwarz in Λ-norm)</text>
+    <line class="ln" x1="148" y1="202" x2="148" y2="226" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="10" y="230" width="680" height="56" rx="8"/>
+    <text x="350" y="252" text-anchor="middle" class="t-sm">⑥ any trajectory was well covered within the last k* steps (else prob ≤ ξ<tspan baseline-shift="super" style="font-size:0.72em">k*</tspan> ≤ κ);</text>
+    <text x="350" y="272" text-anchor="middle" class="t-sm">random tail matches π's last ≤ k* actions w.p. A<tspan baseline-shift="super" style="font-size:0.72em">−k*</tspan>  ⇒  w<tspan baseline-shift="sub" style="font-size:0.72em">π</tspan>(Z′) ≤ C · w<tspan baseline-shift="sub" style="font-size:0.72em">exp</tspan>(Z′) + O(κ)</text>
+  </svg></div>
+  <figcaption>The logic of Lemma B.4. Steps ①-④ show that states the exploration data rarely covers are hard for <em>any</em> policy to reach in real. Step ⑤ shows the well-covered states behave like the exploration data. Step ⑥ glues them with a short random tail.</figcaption>
+</figure>
+<h3>Part 1: poorly covered real states are hard for anyone to reach</h3>
+<ol class="deriv">
+  <li>$$ \tilde Z_{h+1} := \Big\{z : \phi^r(z)^\top\big(\Lambda^r_{\pi^h_{\mathrm{exp}},h+1}\big)^{-1}\phi^r(z) \gt \gamma\Big\},\qquad w^{\mathrm{real},\pi^h_{\mathrm{exp}}}_{h+1}(\tilde Z_{h+1}) \le \frac{d}{\gamma}. $$<p class="why">Define the poorly covered real pairs at step \(h+1\) relative to \(\pi^h_{\mathrm{exp}}\)'s own real coverage. The trace trick gives \(\mathbb{E}[\phi^\top\Lambda^{-1}\phi]=d\), and Markov's inequality bounds the chance it exceeds \(\gamma\) (concept 10). (If \(\Lambda^r\) is singular, add \(\lambda I\) and let \(\lambda\to0\).)</p></li>
+  <li>$$ w^{\mathrm{sim},\pi^h_{\mathrm{exp}}}_{h+1}(\tilde Z_{h+1}) \le \frac{d}{\gamma} + H\class{m-orange}{\epsilon_{\mathrm{sim}}}. $$<p class="why">Occupancies transfer between sim and real up to \(H\class{m-orange}{\epsilon_{\mathrm{sim}}}\) (Eq. 5). Note \(\tilde Z\) is defined with <em>real</em> features; Eq. (5) does not care how a set is defined.</p></li>
+  <li>$$ w^{\mathrm{sim},\pi^h_{\mathrm{exp}}}_{h+1}(\tilde Z_{h+1}) \ge \frac1A\,\mathbb{E}^{\mathrm{sim},\pi^h_{\mathrm{exp}}}\big[P^{\mathrm{sim}}_h(\tilde S_{h+1}\mid z_h)\big] \ge \frac1A\,\mathbb{E}^{\mathrm{sim},\pi^h_{\mathrm{exp}}}\big[P^{\mathrm{sim}}_h(\tilde S_{h+1}\mid z_h)^2\big]. $$<p class="why">Let \(\tilde S_{h+1}\) be the states that have <em>some</em> action putting them in \(\tilde Z_{h+1}\). At step \(h+1\) the policy acts uniformly, so from any such state it picks a bad action with probability at least \(1/A\). Then \(p\ge p^2\) for \(p\in[0,1]\).</p></li>
+  <li>$$ \mathbb{E}^{\mathrm{sim},\pi^h_{\mathrm{exp}}}\big[P^{\mathrm{sim}}_h(\tilde S_{h+1}\mid z_h)^2\big] = \mu^s_h(\tilde S_{h+1})^\top\,\class{m-blue}{\Lambda^s_{\pi^h_{\mathrm{exp}},h}}\,\mu^s_h(\tilde S_{h+1}) \ge \bar\lambda_{\min}\,\big\lVert\mu^s_h(\tilde S_{h+1})\big\rVert_2^2. $$<p class="why">Sim is linear: \(P^{\mathrm{sim}}_h(\tilde S\mid z) = \mu^s_h(\tilde S)^\top\phi^s(z)\). Squaring and averaging gives a quadratic form in the sim coverage matrix, which is at least \(\lambda_{\min}\) times the squared norm. <em>This is exactly where sim coverage is used.</em></p></li>
+  <li>$$ \big\lVert\mu^s_h(\tilde S_{h+1})\big\rVert_2^2 \le \frac{A}{\bar\lambda_{\min}}\Big(\frac{d}{\gamma}+H\class{m-orange}{\epsilon_{\mathrm{sim}}}\Big). $$<p class="why">Chain steps 2-4. The "next-state weight" that sim's dynamics put on \(\tilde S_{h+1}\) is small in <em>every</em> feature direction, because coverage probed every direction and found little.</p></li>
+  <li>$$ P^{\mathrm{real}}_h(\tilde S_{h+1}\mid z) \le P^{\mathrm{sim}}_h(\tilde S_{h+1}\mid z) + \class{m-orange}{\epsilon_{\mathrm{sim}}} \le \big\lVert\mu^s_h(\tilde S_{h+1})\big\rVert_2 + \class{m-orange}{\epsilon_{\mathrm{sim}}} \le \xi \qquad\text{for every } z. $$<p class="why">TV bound (Eq. 1), then Cauchy-Schwarz with \(\lVert\phi^s(z)\rVert\le1\), then step 5. The last inequality uses \(\epsilon_{\mathrm{sim}}\le\sqrt{(A/\bar\lambda_{\min})H\epsilon_{\mathrm{sim}}}\), which holds because \(\bar\lambda_{\min}\le1\le AH\). The striking part: this holds from <em>every</em> state-action pair, so it binds every policy, including \(\pi^\star\).</p></li>
+</ol>
+<h3>Part 2: from well-covered states, exploration follows wherever π goes</h3>
+<ol class="deriv">
+  <li>$$ P^{\mathrm{real}}_h(S'\mid z) = \mu^r_h(S')^\top\phi^r(z) \le \big\lVert\mu^r_h(S')\big\rVert_{\Lambda}\,\big\lVert\phi^r(z)\big\rVert_{\Lambda^{-1}} \le \sqrt{\gamma}\,\big\lVert\mu^r_h(S')\big\rVert_{\Lambda}. $$<p class="why">Here \(\Lambda := \class{m-blue}{\Lambda^r_{\pi^{h-1}_{\mathrm{exp}},h}}\) and \(z\) is well covered at step \(h\). Real is low-rank, so the same linear form holds with the unknown real features. Weighted Cauchy-Schwarz (concept 10), then the definition of well covered: \(z\notin\tilde Z_h\) means \(\phi^r(z)^\top\Lambda^{-1}\phi^r(z)\le\gamma\). The proof never needs to know \(\phi^r\); it only uses its existence.</p></li>
+  <li>$$ \begin{aligned} \big\lVert\mu^r_h(S')\big\rVert^2_{\Lambda} &= \mathbb{E}^{\mathrm{real},\pi^{h-1}_{\mathrm{exp}}}\big[P^{\mathrm{real}}_h(S'\mid z_h)^2\big] \\ &\le \mathbb{E}^{\mathrm{real},\pi^{h-1}_{\mathrm{exp}}}\big[P^{\mathrm{real}}_h(S'\mid z_h)\big] = w^{\mathrm{real},\pi^{h-1}_{\mathrm{exp}}}_{h+1}(S'). \end{aligned} $$<p class="why">Expand the quadratic form, use \(p^2\le p\), and recognize the probability that the exploration policy's next state is in \(S'\).</p></li>
+  <li>$$ P^{\mathrm{real}}_h(S'\mid z)\ge\kappa \;\Longrightarrow\; P^{\mathrm{real}}_h(S'\mid z) \le \frac{P^{\mathrm{real}}_h(S'\mid z)^2}{\kappa} \le \frac{\gamma}{\kappa}\,w^{\mathrm{real},\pi^{h-1}_{\mathrm{exp}}}_{h+1}(S'). $$<p class="why">Combining steps 1 and 2 bounds the <em>square</em> of the probability; dividing by a lower bound \(\kappa\) on the probability converts it into a linear comparison. Unlikely transitions (below \(\kappa\)) are simply given up, at a cost of \(\kappa\).</p></li>
+  <li>$$ w^{\mathrm{real},\pi}_h(Z'\mid z_{h'}=z) \le \frac{2\gamma A^{h-h'}}{\kappa}\,w^{\mathrm{real},\pi^{h'-1}_{\mathrm{exp}}}_h(Z') + 3\kappa. $$<p class="why">This holds for every \(z\) that is well covered at step \(h'\); it is the paper's (B.6). From a well-covered \(z\) at step \(h'\), step 3 says the exploration policy reaches the same next states. From there, \(\pi^{h'-1}_{\mathrm{exp}}\) acts uniformly, so with probability \(A^{-(h-h')}\) it copies whatever \(\pi\) does for the remaining \(h-h'\) actions. Grouping next states into dyadic buckets by how likely they lead to \(Z'\) (as in Lemma B.1) and dropping buckets reached with probability below \(\kappa\) costs the \(3\kappa\).</p></li>
+</ol>
+<h3>Part 3: glue with "the last well-covered step"</h3>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 200" role="img" aria-label="Timeline of the last k-star steps before step h: either some step was well covered, or all were poorly covered with probability at most xi per step">
+    <text x="350" y="20" text-anchor="middle" class="t-sm">look back from the target step h</text>
+    <rect class="f-orange" x="60" y="40" width="90" height="40" rx="6"/><text x="105" y="65" text-anchor="middle" class="t-sm">poor</text>
+    <rect class="f-orange" x="160" y="40" width="90" height="40" rx="6"/><text x="205" y="65" text-anchor="middle" class="t-sm">poor</text>
+    <rect class="f-blue" x="260" y="40" width="90" height="40" rx="6"/><text x="305" y="65" text-anchor="middle" class="t-sm">well covered</text>
+    <rect class="f-orange" x="360" y="40" width="90" height="40" rx="6"/><text x="405" y="65" text-anchor="middle" class="t-sm">poor</text>
+    <rect class="f-orange" x="460" y="40" width="90" height="40" rx="6"/><text x="505" y="65" text-anchor="middle" class="t-sm">poor</text>
+    <rect class="f-purple" x="560" y="40" width="90" height="40" rx="6"/><text x="605" y="65" text-anchor="middle" class="t-sm">target Z′</text>
+    <text x="305" y="100" text-anchor="middle" class="t-sm">last well-covered step h′</text>
+    <path class="s-green" d="M 305 82 C 380 140, 540 140, 600 82" marker-end="url(#ah)"/>
+    <text x="455" y="150" text-anchor="middle" class="t-sm">random tail copies π's next h − h′ actions: cost A<tspan baseline-shift="super" style="font-size:0.72em">h−h′</tspan> ≤ A<tspan baseline-shift="super" style="font-size:0.72em">k*</tspan></text>
+    <text x="350" y="180" text-anchor="middle" class="t-sm t-muted">if no step in the last k* was well covered: each "poor" step had prob ≤ ξ, total ≤ ξ<tspan baseline-shift="super" style="font-size:0.72em">k*</tspan> ≤ κ</text>
+  </svg></div>
+  <figcaption>The final decomposition. Any trajectory into <em>Z′</em> either passed a well-covered pair within the last <em>k</em>* steps (cost: random actions over at most <em>k</em>* steps), or spent <em>k</em>* consecutive steps in poorly covered territory, which has probability at most ξ<sup><em>k</em>*</sup> ≤ κ.</figcaption>
+</figure>
+<ol class="deriv">
+  <li>$$ w^{\mathrm{real},\pi}_h(Z') \le \sum_{h'=h-k^\star+1}^{h} P^{\mathrm{real},\pi}\big[z_h\in Z',\ z_{h'-1}\ \text{well covered}\big] + P^{\mathrm{real},\pi}\Big[\bigcap_{i=h-k^\star}^{h-1}\{z_i\ \text{poorly covered}\}\Big]. $$<p class="why">Split by the last well-covered step among the previous \(k^\star\) steps; if there is none, all \(k^\star\) were poorly covered.</p></li>
+  <li>$$ P^{\mathrm{real},\pi}\Big[\bigcap_{i=h-k^\star}^{h-1}\{z_i\in\tilde Z_i\}\Big] = \prod_{j}P\big[z_{h-j}\in\tilde Z_{h-j}\,\big|\,\text{earlier poor}\big] \le \xi^{k^\star} \le \kappa. $$<p class="why">Chain rule of probability, the Markov property, and Part 1 step 6 (from any pair, the next state is in \(\tilde S\) with probability at most \(\xi\)). The choice \(k^\star = \lceil\log(1/\kappa)/\log(1/\xi)\rceil\) is exactly what makes \(\xi^{k^\star}\le\kappa\).</p></li>
+  <li>$$ w^{\mathrm{real},\pi}_h(Z') \le \sum_{m=1}^{k^\star}\frac{2\gamma A^{m}}{\kappa}\,H\,w^{\mathrm{real},\class{m-green}{\pi_{\mathrm{exp}}}}_h(Z') + O(k^\star\kappa) \le \frac{4H\gamma A^{k^\star}}{\kappa}\,w^{\mathrm{real},\class{m-green}{\pi_{\mathrm{exp}}}}_h(Z') + O(k^\star\kappa). $$<p class="why">Apply Part 2 step 4 at the well-covered step \(h'-1\), which costs \(A^{h-h'+1}\); \(m = h-h'+1\) runs from 1 to \(k^\star\). Each component policy is one of \(H\) members of the uniform mixture, so its occupancy is at most \(H\) times the mixture's. The geometric sum is at most \(2A^{k^\star}\) for \(A\ge2\).</p></li>
+</ol>
+<div class="note"><span class="label">On the constants in Lemma B.4</span><p>Our re-derivation of the final step gives \(A^{k^\star}\) and an additive \((3k^\star+1)\kappa\), where the paper's display has \(A^{k^\star-2}\) and \(4\kappa\). The difference traces to an exponent written as \(h-h'-1\) where applying (B.6) at step \(h'-1\) gives \(h-h'+1\), and to the \(3\kappa\) slack being added once per candidate step. Neither matters for the conclusion: the extra \(A^2\) is a polynomial factor (it would put a \(\mathrm{poly}(A)\) factor into Theorem 1's \(T\)), and the \(k^\star\) factor on \(\kappa\) is fixed by shrinking \(\kappa\) by a logarithmic factor. We flag it so readers checking the algebra are not confused; this is our reading, not an erratum from the authors.</p></div>
+
+<h2 id="assemble">Assembling Theorem 1</h2>
+<p>All pieces are on the table. The proof (Theorem 2 then Theorem 1, Appendix B.3) splits into two regimes, because one algorithm must work whether the simulator is excellent or merely decent.</p>
+<h3>Regime 1: the simulator is decent, \(\epsilon/4H^2 \lt \epsilon_{\mathrm{sim}}\le\lambda^\star_{\min}/(64dHA^3)\)</h3>
+<ol class="deriv">
+  <li>$$ \bar\lambda_{\min} = \frac{\class{m-blue}{\lambda^\star_{\min}}}{8d}. $$<p class="why">LearnExpPolicies (Lemma C.7) delivers this sim coverage, provided its regularizer \(\epsilon/(4A^3H)\le\lambda^\star_{\min}/4d\). In this regime \(\epsilon/(4H^2)\lt\epsilon_{\mathrm{sim}}\le\lambda^\star_{\min}/(64dHA^3)\) rearranges to \(16dA^3\epsilon/H\lt\lambda^\star_{\min}\), which implies it.</p></li>
+  <li>$$ \gamma = \frac{d}{H\class{m-orange}{\epsilon_{\mathrm{sim}}}},\quad \kappa = \frac{\epsilon}{64HV_{\max}}\quad\Rightarrow\quad \xi = 2\sqrt{\frac{2HA\,\class{m-orange}{\epsilon_{\mathrm{sim}}}}{\bar\lambda_{\min}}} = 2\sqrt{\frac{16\,dHA\,\class{m-orange}{\epsilon_{\mathrm{sim}}}}{\class{m-blue}{\lambda^\star_{\min}}}}. $$<p class="why">Choosing \(\gamma\) balances the two terms inside \(\xi\) (\(d/\gamma = H\epsilon_{\mathrm{sim}}\)). The slack \(\kappa\) is set so that the additive error in Lemma B.1, \(4HV_{\max}\cdot 4\kappa\), equals \(\epsilon/4\).</p></li>
+  <li>$$ \xi\le\frac1A \iff \frac{64\,dHA\,\epsilon_{\mathrm{sim}}}{\lambda^\star_{\min}}\le\frac{1}{A^2} \iff \class{m-orange}{\epsilon_{\mathrm{sim}}}\le\frac{\class{m-blue}{\lambda^\star_{\min}}}{64\,dHA^3}. $$<p class="why">Square both sides and rearrange. This is precisely the condition Eq. (3) of Theorem 1. Now we see what it is for.</p></li>
+  <li>$$ \xi\le\frac1A \;\Rightarrow\; A^{k^\star-2}\le A^{\log_A(1/\kappa)/\log_A(1/\xi)}\le A^{\log_A(1/\kappa)} = \frac1\kappa = \frac{64HV_{\max}}{\epsilon}. $$<p class="why">\(k^\star-2\le\log(1/\kappa)/\log(1/\xi)\) from the ceiling, and \(\log_A(1/\xi)\ge1\). The exponential cost of random exploration over \(k^\star\) steps is beaten by the exponential decay \(\xi^{k^\star}\): <strong>this is the step where exponential becomes polynomial.</strong></p></li>
+  <li>$$ C = \frac{4H\gamma A^{k^\star-2}}{\kappa} = \frac{256\,dHV_{\max}A^{k^\star-2}}{\epsilon\,\epsilon_{\mathrm{sim}}} \le \frac{c\,dH^2V_{\max}^2}{\epsilon^2\epsilon_{\mathrm{sim}}}. $$<p class="why">Plug the choices into Eq. (8), then step 4.</p></li>
+  <li>$$ V^{\mathrm{real},\star}_0 - V^{\mathrm{real},\pi^{\hat f}}_0 \le \frac{\epsilon}{4}+\frac{\epsilon}{4}\quad\text{once}\quad T\ge c\,\frac{V_{\max}^6H^6d^2}{\epsilon^6\epsilon_{\mathrm{sim}}^2}\log\frac{2H|\mathcal{F}|}{\delta}. $$<p class="why">Lemma B.1 (Step C, step 4): the square-root term is below \(\epsilon/4\) when \(T\gtrsim C^2H^2V_{\max}^2\log(\cdot)/\epsilon^2\); insert \(C\) from step 5.</p></li>
+  <li>$$ \begin{aligned} &\epsilon_{\mathrm{sim}}\gt\frac{\epsilon}{4H^2}\;\Rightarrow\;\frac{1}{\epsilon_{\mathrm{sim}}^2}\lt\frac{16H^4}{\epsilon^2}\\ &\Rightarrow\; T\ge c\,\frac{V_{\max}^6H^{10}d^2}{\epsilon^8}\log\frac{2H|\mathcal{F}|}{\delta} = c\,\frac{d^2H^{16}}{\epsilon^8}\log\frac{2H|\mathcal{F}|}{\delta}\ \text{suffices}. \end{aligned} $$<p class="why">In this regime the gap is not tiny, so its inverse square is bounded by a polynomial in \(H/\epsilon\). With \(V_{\max}=H\) we recover Eq. (4). The awkward \(1/\epsilon_{\mathrm{sim}}^2\) disappears because the other regime takes over when \(\epsilon_{\mathrm{sim}}\) is small.</p></li>
+</ol>
+<h3>Regime 2: the simulator is excellent, \(\epsilon_{\mathrm{sim}}\le\epsilon/4H^2\)</h3>
+<p>Then Eq. (2) gives \(V^{\mathrm{real},\star}_0 - V^{\mathrm{real},\pi^{\mathrm{sim},\star}}_0\le 2H^2\epsilon_{\mathrm{sim}}\le\epsilon/2\): direct transfer is already \(\epsilon/2\)-optimal.</p>
+<h3>Choosing between the two candidates</h3>
+<ol class="deriv">
+  <li>$$ \begin{aligned} \big|\hat V^{\pi}_0 - V^{\mathrm{real},\pi}_0\big| &\le H\sqrt{\frac{\log(8/\delta)}{2\cdot T/4}} = H\sqrt{\frac{2\log(8/\delta)}{T}}\le\frac{\epsilon}{4}\\ &\text{for both } \pi\in\{\pi^{\hat f},\pi^{\mathrm{sim},\star}\}\ \text{once}\ T\ge\frac{32H^2\log(8/\delta)}{\epsilon^2}. \end{aligned} $$<p class="why">Hoeffding (concept 7) for \(T/4\) episode returns in \([0,H]\), with failure probability \(\delta/4\) each and a union bound over the two policies. (The paper's constants differ slightly; any \(O(H^2\log(1/\delta)/\epsilon^2)\) works and is dwarfed by Eq. (4).)</p></li>
+  <li>$$ V^{\mathrm{real},\hat\pi}_0 \ge \hat V^{\hat\pi}_0 - \tfrac{\epsilon}{4} \ge \hat V^{\tilde\pi}_0 - \tfrac{\epsilon}{4} \ge V^{\mathrm{real},\tilde\pi}_0 - \tfrac{\epsilon}{2} \ge V^{\mathrm{real},\star}_0 - \epsilon. $$<p class="why">Let \(\tilde\pi\) be whichever candidate is truly \(\epsilon/2\)-optimal (one is, by the regime analysis). The returned \(\hat\pi\) has the larger estimate, and each estimate is within \(\epsilon/4\). Done: Theorem 1.</p></li>
+</ol>
+<div class="recap"><span class="label">Recap of Part 3</span><ul>
+<li>Simulation lemma: values and visitation probabilities move by at most \(2H^2\epsilon_{\mathrm{sim}}\) and \(H\epsilon_{\mathrm{sim}}\); fine for likely events, useless for rare ones.</li>
+<li>Lower bound: two worlds that differ only at a state reachable with probability \((\zeta/2)^{H}\) need exponentially many episodes to tell apart.</li>
+<li>Upper bound: FQI is near-optimal under coverage (Eq. 7); sim-covering policies plus a random tail achieve coverage with \(C\propto A^{k^\star}/\kappa\), and Eq. (3) makes \(A^{k^\star}\) polynomial.</li>
+</ul></div>
+<dl class="qa">
+  <dt>Check your understanding: where exactly does the proof use that the simulator is linear with known features?</dt>
+  <dd>In Part 1, step 4: the expected squared transition probability becomes a quadratic form in the sim coverage matrix, so a large \(\lambda_{\min}\) forces \(\lVert\mu^s(\tilde S)\rVert\) small. Known features are needed by LearnExpPolicies to compute coverage; the paper notes this could be relaxed with more complex tools.</dd>
+  <dt>Why is the real world allowed to have unknown features?</dt>
+  <dd>The proof only uses that real transitions <em>have</em> a low-rank form (Part 2, step 1); the algorithm never computes \(\phi^r\). Least squares over \(\mathcal{F}\) does the learning.</dd>
+  <dt>What breaks if \(\xi\gt 1/A\)?</dt>
+  <dd>Then \(A^{k^\star}\) is no longer bounded by \(1/\kappa\): random exploration over the last \(k^\star\) steps costs more than the decay \(\xi^{k^\star}\) saves, and the bound degrades toward exponential. Whether Eq. (3) is truly necessary is left open by the paper.</dd>
+  <dt>Why does Theorem 1 have \(\epsilon^{-8}\) instead of the usual \(\epsilon^{-2}\)?</dt>
+  <dd>Two compounding losses: the coverage constant \(C\) grows like \(1/(\epsilon\,\epsilon_{\mathrm{sim}})\) times \(A^{k^\star}\le 1/\kappa\propto 1/\epsilon\), and \(T\) scales with \(C^2/\epsilon^2\); then \(1/\epsilon_{\mathrm{sim}}^2\) is converted into \(H^4/\epsilon^2\). The analysis optimizes for "polynomial", not for tight rates.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, results, and context</p>
+<h2 id="practical">Making It Practical: Diverse Policies and SAC</h2>
+<p>Algorithm 1 is a proof device: it needs known sim features, an experimental-design subroutine and a finite function class. Sec. 5.1 keeps only the principle and turns it into a meta-algorithm with two plug-in slots: \(\mathfrak{A}_{\mathrm{exp}}\), any method that produces a set of exploratory policies in sim, and \(\mathfrak{A}_{\mathrm{po}}\), any off-policy RL algorithm that can learn from someone else's data.</p>
+<pre class="algo"><code>Algorithm 2  Practical sim2real Exploration Policy Transfer (meta-algorithm)
+input: simulator M_sim, real env M_real, sim budget T_sim, real budget T,
+       exploration-policy learner A_exp, off-policy optimizer A_po
+1: run A_exp for T_sim steps in M_sim  →  set of exploration policies Π_exp
+2: for t = 1 .. T/2:
+3:     draw π_exp ~ unif(Π_exp); play it for one episode in M_real
+       add the episode to A_po's replay buffer
+4:     run A_po for one episode            # optional if A_po learns fully offline</code></pre>
+<p>The paper lists natural choices: RND, bootstrapped Q-learning or unsupervised skill discovery for \(\mathfrak{A}_{\mathrm{exp}}\); SAC or IQL for \(\mathfrak{A}_{\mathrm{po}}\). The experiments use SAC for \(\mathfrak{A}_{\mathrm{po}}\) and, for \(\mathfrak{A}_{\mathrm{exp}}\), a method inspired by DIAYN (Eysenbach et al., 2018) and "One Solution is Not All You Need" (OS, Kumar et al., 2020): train \(n\) policies together with a discriminator that tries to tell them apart from the states they visit.</p>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="Practical exploration learner: n latent-conditioned policies act in sim, a discriminator guesses which policy produced each state, and its log-probability is added to the task reward">
+    <rect class="f-yellow" x="14" y="96" width="92" height="50" rx="8"/><text x="60" y="118" text-anchor="middle" class="t-sm">latent z</text><text x="60" y="136" text-anchor="middle" class="t-sm">~ unif{1..n}</text>
+    <line class="ln" x1="106" y1="121" x2="150" y2="121" marker-end="url(#ah)"/>
+    <rect class="f-green" x="154" y="90" width="120" height="62" rx="8"/><text x="214" y="117" text-anchor="middle">policy</text><text x="214" y="137" text-anchor="middle" class="t-sm">π<tspan baseline-shift="sub" style="font-size:0.72em">θ</tspan>(a | s, z)</text>
+    <line class="ln" x1="274" y1="121" x2="318" y2="121" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="322" y="90" width="120" height="62" rx="8"/><text x="382" y="117" text-anchor="middle">simulator</text><text x="382" y="137" text-anchor="middle" class="t-sm">s<tspan baseline-shift="sub" style="font-size:0.72em">t+1</tspan></text>
+    <line class="ln" x1="442" y1="121" x2="486" y2="121" marker-end="url(#ah)"/>
+    <rect class="f-green" x="490" y="90" width="120" height="62" rx="8"/><text x="550" y="117" text-anchor="middle">discriminator</text><text x="550" y="137" text-anchor="middle" class="t-sm">d<tspan baseline-shift="sub" style="font-size:0.72em">θ</tspan>(s, j), j = 1..n</text>
+    <line class="ln" x1="550" y1="152" x2="550" y2="190" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="400" y="194" width="290" height="44" rx="8"/><text x="545" y="221" text-anchor="middle" class="t-sm">r<tspan baseline-shift="sub" style="font-size:0.72em">t</tspan> = r<tspan baseline-shift="sub" style="font-size:0.72em">task</tspan> + α · log softmax<tspan baseline-shift="sub" style="font-size:0.72em">z</tspan> d<tspan baseline-shift="sub" style="font-size:0.72em">θ</tspan>(s<tspan baseline-shift="sub" style="font-size:0.72em">t+1</tspan>, ·)</text>
+    <path class="ln-muted" d="M 400 216 C 230 216, 214 200, 214 154" marker-end="url(#ah-muted)"/>
+    <text x="270" y="232" text-anchor="middle" class="t-sm t-muted">SAC update of π<tspan baseline-shift="sub" style="font-size:0.72em">θ</tspan></text>
+    <path class="ln-muted" d="M 60 96 C 60 40, 550 40, 550 88" marker-end="url(#ah-muted)"/>
+    <text x="305" y="34" text-anchor="middle" class="t-sm t-muted">discriminator trained to predict z (maximize log q<tspan baseline-shift="sub" style="font-size:0.72em">θ</tspan>(z | s))</text>
+  </svg></div>
+  <figcaption>The exploration learner used in the experiments (Algorithm 6). Each latent <em>z</em> indexes one policy. The discriminator learns to guess <em>z</em> from the visited state; each policy is rewarded for visiting states where it is easy to recognize, plus (scaled) task reward.</figcaption>
+</figure>
+<p>Concretely, the discriminator \(d_\theta:\mathcal{S}\times[n]\to\mathbb{R}\) outputs a logit per policy, and policy \(i\) receives the exploration reward</p>
+<div class="keyeq"><span class="label">Exploration reward (Sec. 5.1)</span>
+$$ r_e(s,i) := \log\frac{\exp(d_\theta(s,i))}{\sum_{j\in[n]}\exp(d_\theta(s,j))} = \log q_\theta(i\mid s), \tag{9}$$
+</div>
+<p>the log of the discriminator's softmax probability that state \(s\) came from policy \(i\). The policies optimize a weighting of task reward and \(r_e\). Algorithm 6 adds a gate: the exploration bonus \(\alpha\cdot r_e\) is added only once the policy's episode return \(R_\pi\) exceeds a threshold, so policies first learn to be near useful behavior and then spread out. Why does Eq. (9) produce diversity? It is a standard variational bound, which the paper cites rather than derives:</p>
+<ol class="deriv">
+  <li>$$ I(S;Z) = H(Z) - H(Z\mid S) = \mathbb{E}\big[\log p(z\mid s)\big] - \mathbb{E}\big[\log p(z)\big]. $$<p class="why">Mutual information between the visited state \(S\) and the policy index \(Z\): how much the state tells you about which policy is acting. High \(I\) means the policies visit distinguishable places.</p></li>
+  <li>$$ \mathbb{E}_s\Big[\mathrm{KL}\big(p(\cdot\mid s)\,\Vert\, q_\theta(\cdot\mid s)\big)\Big]\ge0 \;\Rightarrow\; \mathbb{E}\big[\log p(z\mid s)\big]\ge\mathbb{E}\big[\log q_\theta(z\mid s)\big]. $$<p class="why">Any guesser \(q_\theta\) is at best as good as the true posterior; the gap is a KL divergence, which is non-negative (concept 8).</p></li>
+  <li>$$ I(S;Z) \;\ge\; \mathbb{E}\big[r_e(s,z)\big] + \log n. $$<p class="why">Substitute Eq. (9) and use \(p(z)=1/n\). Training the discriminator tightens the bound; training the policies on \(r_e\) pushes it up. So the policies are driven to visit distinguishable states.</p></li>
+</ol>
+<p>Distinguishable is not the same as "large \(\lambda_{\min}\) of a feature covariance", and the paper is explicit that the particular \(\mathfrak{A}_{\mathrm{exp}}\) matters less than following the recipe: diverse policies from sim, deployed in real, their data fed to an off-policy learner. The role of the random tail is played softly by SAC's own stochastic policy, which also collects data (Algorithm 6 rolls out the SAC policy for a step between exploration episodes).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Theory (Algorithm 1)</th><th>Practice (Algorithms 2 and 6)</th></tr></thead>
+  <tbody>
+    <tr><td>LearnExpPolicies: experimental design for \(\lambda_{\min}\) of sim feature covariance</td><td>\(n\) latent-conditioned SAC policies with discriminator reward, Eq. (9), mixed with task reward</td></tr>
+    <tr><td>Uniform random actions after step \(h\)</td><td>Stochastic exploration policies plus SAC's own stochastic rollouts</td></tr>
+    <tr><td>Fitted Q-iteration with least squares</td><td>SAC critic and actor updates on a replay buffer</td></tr>
+    <tr><td>Return better of \(\pi^{\hat f}\) and \(\pi^{\mathrm{sim},\star}\)</td><td>SAC either from scratch or initialized at \(\pi^{\mathrm{sim},\star}\)</td></tr>
+  </tbody>
+</table></div>
+<h3>Per-experiment details</h3>
+<p><strong>Tycho (sim-to-sim, Appendix E.3).</strong> \(n=20\) policies with reward \(r^i = (1-\alpha_i)r + \alpha_i r_e\), \(\alpha_i\) ranging from 0 to 0.5. Sim uses a dense distance reward, "real" a sparse one (50 on touching the ball, else 0). 7M sim steps. Checkpoints saved throughout sim training are all transferred, then filtered to the few that find reward; their data is injected into SAC's buffer only on episodes where they observe reward. SAC from stable-baselines3 with UTD ratio 3 and target entropy \(-3\), trained from scratch in "real". 4 sim training seeds, each run twice in "real"; error bars are one standard error.</p>
+<p><strong>Franka hammering (sim-to-sim, Sec. 5.3).</strong> \(n = 10\) exploration policies; SAC in "real" is initialized at \(\pi^{\mathrm{sim},\star}\) and fine-tuned on data from either \(\pi^{\mathrm{sim},\star}\) (direct transfer) or the exploration policies. Both methods train with domain randomization over nail stiffness, location, radius, mass, board size and damping.</p>
+<p><strong>Franka puck pushing (real, Appendix E.4).</strong> \(n = 15\), 20M sim steps (about 3 hours on one RTX 4090), real fine-tuning about 90 minutes. Actor and critic are 2-layer MLPs with 256 units and ReLU. The reward (Eq. E.1) is</p>
+$$ r(s_t,a_t) = -\lVert p_{\mathrm{ee}} - p_{\mathrm{obj}}\rVert_2 - \lVert p_{\mathrm{obj}} - p_{\mathrm{goal}}\rVert_2 + \mathbb{I}\{\lVert p_{\mathrm{obj}}-p_{\mathrm{goal}}\rVert\le 0.025\} - \mathbb{I}\{\text{puck off table}\}, $$
+<p>(the paper prints the indicator condition as "\(p_{\mathrm{obj}}-p_{\mathrm{goal}}\le0.025\)"; a distance threshold in meters is the evident meaning). Fine-tuning starts by sampling only from the sim replay buffer and shifts to real data linearly: the fraction of sim samples is \(1-s/3000\) at real step \(s\), and all samples are real after 3000 steps. Hyperparameters are identical for exploration transfer and direct transfer.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Hyperparameter</th><th>Tycho (Table 1)</th><th>Franka real (Table 2)</th></tr></thead>
+  <tbody>
+    <tr><td>Number of exploration policies \(n\)</td><td>20</td><td>15</td></tr>
+    <tr><td>Reward balance \(\alpha\) (OS)</td><td>\(\{(i-1)/38: i=1..20\}\), i.e. 0 to 0.5</td><td>0.5</td></tr>
+    <tr><td>Reward threshold (OS gate)</td><td>not used</td><td>\(-16\)</td></tr>
+    <tr><td>Learning rate</td><td>0.0003</td><td>0.0003</td></tr>
+    <tr><td>Target update \(\tau\)</td><td>0.005</td><td>0.005</td></tr>
+    <tr><td>Discount \(\gamma\)</td><td>0.99</td><td>0.99</td></tr>
+    <tr><td>Batch size</td><td>2048</td><td>256</td></tr>
+    <tr><td>Steps per episode</td><td>45</td><td>45</td></tr>
+    <tr><td>Replay buffer size</td><td>\(5\times10^6\)</td><td>\(1\times10^6\)</td></tr>
+    <tr><td>Training steps \(N\)</td><td>\(7\times10^7\) (table) vs 7M sim steps (text)</td><td>\(2\times10^7\) (sim)</td></tr>
+  </tbody>
+</table></div>
+<p>The Tycho row for \(N\) is inconsistent in the paper: Table 1 lists \(7\times10^7\) "in \(M^{\mathrm{real}}\)", the text says 7M sim steps, and Figure 6's x-axis ends at \(3\times10^6\) real steps. We report both.</p>
+<pre class="algo"><code>Algorithm 6 (condensed)  OS-style exploration in sim, SAC in real
+-- in sim --
+for i = 1 .. N:
+    z ~ unif{1..n}; roll out π_θ(· | s, z); for each step compute d_t = D(s_{t+1}, ·)
+    r_e = log softmax(d_t)[z]
+    r_t = r(s_t, a_t) + α · r_e   if the policy's return R_π ≥ threshold, else r(s_t, a_t)
+    SAC update of π_θ on r_t;  update D to maximize E[log D(s, z)]
+-- in real --
+initialize SAC (from scratch, or from the weights of π_sim*)
+while not converged:
+    z ~ unif{1..n}; play π_θ(· | z) in real; add the episode to SAC's replay buffer
+    roll out the SAC policy for one step; standard SAC update</code></pre>
+
+<h2 id="results">Results</h2>
+<p>The paper reports learning curves, not tables, so the numbers below for curves are read off its figures and are approximate. The success counts for the real robot are stated in the text.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>What differs between "sim" and "real"</th><th>Exploration transfer (ours)</th><th>Direct transfer</th></tr></thead>
+  <tbody>
+    <tr><td>Combination lock (Fig. 5)</td><td>final-step transition flipped (\(\epsilon_{\mathrm{sim}}=1/2\))</td><td>reward ≈ 0.375 within ~200 steps</td><td>≈ 0.125 flat (Q-learning with ζ-greedy also ≈ 0.125)</td></tr>
+    <tr><td>Tycho reach, sparse reward (Fig. 6)</td><td>action bounds, control frequency doubled</td><td>reward ≈ 19 after \(3\times10^6\) steps, rising</td><td>0 throughout</td></tr>
+    <tr><td>Franka hammer (Fig. 7)</td><td>nail location and stiffness beyond training range</td><td>success peaks ≈ 0.5 (≈ 0.3 at 5000 steps)</td><td>success peaks ≈ 0.2</td></tr>
+    <tr><td>Real Franka puck push (Fig. 1, 8)</td><td>the real world</td><td><strong>6/6</strong> runs solve; reward ≈ +9 at \(10^4\) steps</td><td><strong>0/6</strong>; reward plateaus ≈ \(-5\)</td></tr>
+  </tbody>
+</table></div>
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="Bar chart of real puck pushing: exploration transfer solved 6 of 6 runs, direct transfer 0 of 6">
+    <line class="ln" x1="80" y1="200" x2="640" y2="200"/>
+    <line class="ln" x1="80" y1="200" x2="80" y2="30"/>
+    <text x="72" y="204" text-anchor="end" class="t-sm">0</text>
+    <text x="72" y="44" text-anchor="end" class="t-sm">6</text>
+    <line class="ln-muted" x1="80" y1="40" x2="640" y2="40"/>
+    <rect class="f-green" x="170" y="40" width="120" height="160"/>
+    <rect class="f-pink" x="430" y="198" width="120" height="2"/>
+    <text x="230" y="30" text-anchor="middle" class="t-lg">6 / 6</text>
+    <text x="490" y="188" text-anchor="middle" class="t-lg">0 / 6</text>
+    <text x="230" y="222" text-anchor="middle">exploration policy transfer</text>
+    <text x="490" y="222" text-anchor="middle">direct transfer + SAC fine-tuning</text>
+    <text x="360" y="244" text-anchor="middle" class="t-sm t-muted">real runs (out of 6) that learn to push the puck to the table edge</text>
+  </svg></div>
+  <figcaption>The headline real-robot result (Sec. 5.4). Policies trained in sim, even with friction randomization and observation noise, fail zero-shot; fine-tuning the sim-optimal policy converges to a suboptimal solution in all 6 runs, while SAC fed by the 15 transferred exploration policies solves the task in all 6.</figcaption>
+</figure>
+<p><strong>What each experiment teaches.</strong></p>
+<ul>
+<li><strong>The lock</strong> (Sec. 5.2) checks the theory on its home turf. Sim and real agree until step \(H-1\), so a policy that learned in sim to reach the end of the chain still reaches it in real and discovers that the final transition favors staying. Note \(\epsilon_{\mathrm{sim}} = 1/2\) here, far above Eq. (3): the theorem's condition is sufficient, not necessary. Appendix Fig. 9 (20 trials per point) plots the samples needed to reach reward 0.35: roughly 105 to 180 as \(H\) goes from 10 to 50, roughly 100 to 900 as extra dead-end states are added (2 to 100 states), and only 90 to 120 as extra low-reward actions are added (2 to 100 actions). Gentle growth in \(H\), where naive methods would double with every step. (The reward constants for this instance differ between Fig. 2, which shows \(r_h(s_1,a_2)=\tfrac18-\tfrac{h}{8H}\) and \(r_H(s_1,\cdot)=\tfrac12\), and the Appendix E.1 text, which says \(\tfrac15\) and describes rewards between \(3/8\) and \(1/2\); the plotted 0.375 versus 0.125 matches Fig. 2's version.)</li>
+<li><strong>Tycho</strong> isolates data quality. Both methods train SAC from scratch with a sparse reward; only the data source differs. Direct transfer never touches the ball, so SAC never sees a reward. The transferred exploration policies, while imprecise, occasionally make contact, and that is enough. Appendix Fig. 10 adds two baselines: SAC from scratch in "real" learns, but much more slowly and to a lower value; and exploration policies trained with pure diversity (\(\alpha=1\), equivalent to DIAYN) do clearly worse than ones trained on a mix of task and diversity reward. Diversity needs to stay near the task.</li>
+<li><strong>Franka hammering</strong> shows the gain also holds when both methods start from \(\pi^{\mathrm{sim},\star}\) and both use domain randomization: the shift (nail location and stiffness outside the randomization range) is the "fundamental mismatch" that DR cannot cover. The exploration curve is noisy and drops from its peak near the end, so the fair summary is "faster learning and a higher peak", not a clean final number.</li>
+<li><strong>Real puck pushing</strong> is the practical claim. According to the authors, the gain comes from the exploration policies pushing the puck more often, producing far more task-relevant data than the fine-tuned sim policy collects on its own. Appendix Fig. 11 adds SAC from scratch in real, which does worse than either transfer method.</li>
+</ul>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<ul>
+<li><strong>Only dynamics shift.</strong> Sim and real share state space, rewards and observations; visual or perceptual gaps are not modeled. The authors list this as open.</li>
+<li><strong>Strong theory assumptions.</strong> A uniform TV bound at every state and action, a linear simulator with <em>known</em> features, a low-rank real world, Bellman completeness of a finite class, and Eq. (3) linking the gap to sim reachability. Whether Eq. (3) is necessary is open; the lock experiment works far outside it.</li>
+<li><strong>Loose rates.</strong> \(d^2H^{16}/\epsilon^8\) proves "polynomial" but says nothing quantitative; with these exponents the bound only beats \(2^H\) for very long horizons. The value of the theory is the mechanism, not the number.</li>
+<li><strong>Theory-practice gap.</strong> The experiments use a discriminator-based diversity method and SAC, not experimental design and least squares. The random tail is replaced by policy stochasticity. Tycho needed checkpoint filtering and reward-gated data injection, which the theory does not suggest.</li>
+<li><strong>Small real-world evaluation.</strong> One real task, 6 runs per method, a 4-dimensional state from a tracked puck. Promising, not yet a broad benchmark.</li>
+<li><strong>Black-box simulator only.</strong> Resettable simulators can give much stronger guarantees in other settings; how resets help under dynamics shift is open, as is extending the analysis to richer classes such as bilinear classes.</li>
+</ul>
+
+<h2 id="connects">How It Connects</h2>
+<p>This post sits in the sim-to-real cluster of the series. <strong>Dynamics Randomization</strong> (post 08) tries to make the sim-optimal policy robust by training over many simulators; this paper assumes a fundamental mismatch that no parameter setting reproduces, and still uses randomization inside its sim training. <strong>RialTo</strong> (post 07) narrows the gap by building the simulator from a real scan; this paper instead accepts the gap and changes what is transferred. <strong>Asymmetric Actor-Critic</strong> (post 09) and <strong>RMA</strong> (post 18) exploit privileged sim information or adaptation to reduce the gap at deployment.</p>
+<p>On the real-world RL side, <strong>HIL-SERL</strong> (post 11) and <strong>RLDG</strong> (post 12) make real-robot RL practical with off-policy learning from mixed data sources (demonstrations, human corrections, specialist policies). Exploration policy transfer is another such source: an off-policy learner fed by data from policies that were never meant to be optimal. <strong>DPPO</strong> (post 05) fine-tunes diffusion policies with on-policy RL, where exploration comes from the policy's own noise; this paper explains when that kind of local noise is not enough. <strong>Curiosity (ICM)</strong> (post 24) and <strong>Hindsight Experience Replay</strong> (post 25) attack sparse-reward exploration from inside a single environment; here exploration is learned in a cheap environment and exported. Model-based methods such as <strong>PETS</strong> (post 19), <strong>TD-MPC</strong> (post 22) and <strong>DreamerV3</strong> (post 15) learn their own simulator from data; the simulation lemma in Part 3 is exactly the tool used to analyze them.</p>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">The whole post in six bullets</span><ul>
+<li>When the simulator is wrong by \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\), transferring the sim-optimal policy is safe only down to accuracy about \(2H^2\class{m-orange}{\epsilon_{\mathrm{sim}}}\) (simulation lemma).</li>
+<li>Going below that with direct transfer plus random noise, or with ζ-greedy and no simulator, can need \(2^{\Omega(H)}\) real episodes: a combination lock hides the answer behind a long precise action sequence.</li>
+<li>Learning to explore is easier than learning to solve: policies that cover sim's feature space still reach the relevant real states, because states rarely covered in sim are hard for any policy to reach in real (Lemma B.4).</li>
+<li>Adding a short random tail and fitting Q-functions by least squares then gives polynomial real sample complexity, \(d^2H^{16}/\epsilon^8\cdot\log(H|\mathcal{F}|/\delta)\), when \(\class{m-orange}{\epsilon_{\mathrm{sim}}}\le\lambda^\star_{\min}/(64dHA^3)\).</li>
+<li>In practice: train an ensemble of diverse, task-aware policies in sim with a discriminator reward, roll them out on the robot, and feed the data to SAC.</li>
+<li>On a real Franka puck-pushing task this solved 6/6 runs versus 0/6 for direct transfer with fine-tuning.</li>
+</ul></div>
+<p><strong>Where to go next.</strong> For the theory of exploration in low-rank MDPs, start with FLAMBE (Agarwal et al., 2020) and the linear-MDP analysis of Jin et al. (2020). For why ε-greedy can be fine or terrible, see Dann et al. (2022). For the hybrid offline-online regression results the proofs lean on, Song et al. (2022). For the experimental-design machinery behind LearnExpPolicies, Wagenmaker, Shi and Jamieson (2023). For practical diversity methods, DIAYN and OS. And for the authors' related work on using exploration to identify real-world parameters, ASID (Memmel et al., 2024).</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>A. Wagenmaker, K. Huang, L. Ke, B. Boots, K. Jamieson, A. Gupta. Overcoming the Sim-to-Real Gap: Leveraging Simulation to Learn to Explore for Real-World RL. NeurIPS 2024. <a href="https://arxiv.org/abs/2410.20254">arXiv:2410.20254</a></li>
+  <li>M. Kearns, S. Singh. Near-optimal reinforcement learning in polynomial time. Machine Learning 49, 2002. (Simulation lemma.)</li>
+  <li>C. Dann, Y. Mansour, M. Mohri, A. Sekhari, K. Sridharan. Guarantees for epsilon-greedy reinforcement learning with function approximation. ICML 2022.</li>
+  <li>Y. Song, Y. Zhou, A. Sekhari, J. A. Bagnell, A. Krishnamurthy, W. Sun. Hybrid RL: Using both offline and online data can make RL efficient. <a href="https://arxiv.org/abs/2210.06718">arXiv:2210.06718</a></li>
+  <li>C. Jin, Z. Yang, Z. Wang, M. I. Jordan. Provably efficient reinforcement learning with linear function approximation. COLT 2020.</li>
+  <li>A. Agarwal, S. Kakade, A. Krishnamurthy, W. Sun. FLAMBE: Structural complexity and representation learning of low rank MDPs. NeurIPS 2020.</li>
+  <li>A. Wagenmaker, G. Shi, K. Jamieson. Optimal exploration for model-based RL in nonlinear systems. <a href="https://arxiv.org/abs/2306.09210">arXiv:2306.09210</a></li>
+  <li>D. Malik, Y. Li, P. Ravikumar. When is generalizable reinforcement learning tractable? NeurIPS 2021.</li>
+  <li>B. Eysenbach, A. Gupta, J. Ibarz, S. Levine. Diversity is all you need: Learning skills without a reward function. <a href="https://arxiv.org/abs/1802.06070">arXiv:1802.06070</a></li>
+  <li>S. Kumar, A. Kumar, S. Levine, C. Finn. One solution is not all you need: Few-shot extrapolation via structured MaxEnt RL. NeurIPS 2020.</li>
+  <li>T. Haarnoja, A. Zhou, P. Abbeel, S. Levine. Soft actor-critic: Off-policy maximum entropy deep RL with a stochastic actor. ICML 2018.</li>
+  <li>Y. Zhang, L. Ke, A. Deshpande, A. Gupta, S. Srinivasa. Cherry-picking with reinforcement learning (Tycho platform). <a href="https://arxiv.org/abs/2303.05508">arXiv:2303.05508</a></li>
+  <li>J. Tobin et al. Domain randomization for transferring deep neural networks from simulation to the real world. IROS 2017.</li>
+  <li>X. B. Peng, M. Andrychowicz, W. Zaremba, P. Abbeel. Sim-to-real transfer of robotic control with dynamics randomization. ICRA 2018.</li>
+  <li>M. Memmel, A. Wagenmaker, C. Zhu, P. Yin, D. Fox, A. Gupta. ASID: Active exploration for system identification in robotic manipulation. <a href="https://arxiv.org/abs/2404.12308">arXiv:2404.12308</a></li>
+  <li>Y. Burda, H. Edwards, A. Storkey, O. Klimov. Exploration by random network distillation. <a href="https://arxiv.org/abs/1810.12894">arXiv:1810.12894</a></li>
+</ol>
+
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

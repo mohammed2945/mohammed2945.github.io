@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated ACT</title>
+<meta name="description" content="How ALOHA and Action Chunking with Transformers let a $20k pair of arms learn fine bimanual skills from 50 demos: chunked action prediction, temporal ensembling and a CVAE style variable, derived step by step.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure mjx-container svg { display: inline; margin: 0; max-width: none; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated ACT</h1>
+<p class="post-date">Paper: Tony Z. Zhao, Vikash Kumar, Sergey Levine, Chelsea Finn, "Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware" (RSS 2023) · <a href="https://arxiv.org/abs/2304.13705">arXiv</a></p>
+
+<p>Picture two cheap hobby-grade arms trying to slide a AAA battery into a TV remote. The arms are accurate to about 5 to 8 millimeters. The slot is a tight fit, and the spring inside pushes back. A classical pipeline would need precise calibration, a good model of the contact, and a careful motion plan. People do this task without thinking, because they look, nudge, look again, and correct.</p>
+
+<p>This paper asks whether <strong>learning</strong> can give low-cost, imprecise hardware that same closed-loop finesse. Its answer has two halves. <strong>ALOHA</strong> is a bimanual teleoperation rig built from off-the-shelf arms for under $20k, so a person can record clean, high-frequency demonstrations. <strong>ACT</strong> (Action Chunking with Transformers) is an imitation learning algorithm that turns about 50 of those demonstrations into a policy. The one big idea: <em>instead of predicting the next action, predict the next <strong>chunk</strong> of 100 actions, and blend overlapping chunks together</em>. That one change cuts down the compounding errors that usually kill behavior cloning on long, precise tasks.</p>
+
+<p>In this post we will build ACT from the ground up. We start with a math toolkit (attention, the VAE and its ELBO, KL divergence, L1 versus L2 loss, compounding error). Then we look at the system from far away, open it one layer at a time, derive every equation, and finish with the training recipe, the real numbers from the paper, and what the ablations teach.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results. If you already know transformers and VAEs, skim Part 0 and start at <a href="#high-level">A High-Level Look</a>.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">Part 1 · A high-level look</a></li>
+    <li><a href="#aloha">The hardware that makes the data: ALOHA</a></li>
+    <li><a href="#opening-box">Opening the box</a></li>
+    <li><a href="#chunking">Part 2 · Chunks instead of steps</a></li>
+    <li><a href="#temporal-ensembling">Smoothing without lag: temporal ensembling</a></li>
+    <li><a href="#observation">Seeing with four eyes</a></li>
+    <li><a href="#style">A style variable for messy humans</a></li>
+    <li><a href="#derive-loss">Part 3 · From likelihood to the ACT loss</a></li>
+    <li><a href="#derive-z0">Why z = 0 at test time</a></li>
+    <li><a href="#derive-horizon">Why chunking shrinks compounding error</a></li>
+    <li><a href="#derive-te">The temporal ensemble, exactly</a></li>
+    <li><a href="#derive-shapes">Counting shapes and parameters</a></li>
+    <li><a href="#algorithms">Part 4 · Training and inference, step by step</a></li>
+    <li><a href="#results">Tasks and results</a></li>
+    <li><a href="#ablations">What the ablations teach</a></li>
+    <li><a href="#limitations">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+
+<p>ACT combines two families of ideas: <strong>transformers</strong> (how the network reads four camera images and writes 100 future actions) and <strong>variational autoencoders</strong> (how it copes with demonstrations that are a little different every time). On top of that sits one classic fact about imitation learning: small mistakes snowball. This part teaches each ingredient with a small example you can check by hand. We go from basic to advanced, and each concept ends with where it shows up in the paper.</p>
+
+<p>Throughout the post we use one color code: <span class="w-blue">blue</span> for observations (images, joint readings), <span class="w-pink">pink</span> for actions, <span class="w-orange">orange</span> for the random "style" variable <span class="w-orange">z</span>, and <span class="w-purple">purple</span> for the temporal-ensemble weights.</p>
+
+<h3 id="primer-vectors">1. Vectors, matrices and the dot product</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot arm's state is a list of numbers: one angle per joint plus a gripper opening. Writing those numbers in a row gives a <strong>vector</strong>. Stacking many such rows (say, one per future timestep) gives a <strong>matrix</strong>, which is just a table.</p></div>
+<p>A vector \(\mathbf{x} \in \mathbb{R}^d\) is a list of \(d\) real numbers \((x_1, \dots, x_d)\). A matrix \(W \in \mathbb{R}^{m \times d}\) has \(m\) rows and \(d\) columns. Multiplying \(W\mathbf{x}\) gives a new vector of length \(m\): entry \(i\) is the sum \(\sum_{j} W_{ij} x_j\). A <strong>linear layer</strong> in a neural network is exactly this, plus a bias vector \(\mathbf{b}\): \(\mathbf{y} = W\mathbf{x} + \mathbf{b}\). ACT uses linear layers to turn a 14-number joint reading into a 512-number "token" so that every input speaks the same width.</p>
+<p>The <strong>dot product</strong> of two vectors of the same length is</p>
+$$ \mathbf{q}\cdot\mathbf{k} = \sum_{i=1}^{d} q_i k_i = \lVert\mathbf{q}\rVert\,\lVert\mathbf{k}\rVert \cos\theta , $$
+<p>where \(\lVert\mathbf{q}\rVert = \sqrt{\sum_i q_i^2}\) is the length and \(\theta\) is the angle between the vectors. It is large and positive when the vectors point the same way, zero when they are perpendicular, and negative when they point apart. That makes it a cheap <em>similarity score</em>.</p>
+<p><strong>Tiny example.</strong> \(\mathbf{q} = (1, 2, 0)\), \(\mathbf{k}_1 = (2, 1, 1)\), \(\mathbf{k}_2 = (0, 0, 3)\). Then \(\mathbf{q}\cdot\mathbf{k}_1 = 2 + 2 + 0 = 4\) and \(\mathbf{q}\cdot\mathbf{k}_2 = 0\). The query "likes" \(\mathbf{k}_1\) and ignores \(\mathbf{k}_2\). A matrix example: \(W = \begin{pmatrix} 1 & 0 & 1 \\ 0 & 2 & 0\end{pmatrix}\) maps \(\mathbf{q}\) to \(W\mathbf{q} = (1+0+0,\; 0+4+0) = (1, 4)\), a 3-vector squeezed into 2 numbers.</p>
+<p><strong>Where it shows up here.</strong> Every arrow inside ACT is a matrix multiply, and attention (concept 5) scores tokens with dot products.</p>
+
+<h3 id="primer-expect">2. Expectation, variance and conditional probability</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Ask an operator to hand over a strip of tape 50 times. The handover point lands in a slightly different place each time. The <strong>expectation</strong> is the average handover point; the <strong>variance</strong> says how spread out the points are.</p></div>
+<p>For a random variable \(X\) with probability density \(p(x)\), the <strong>expectation</strong> is \(\mathbb{E}[X] = \int x\, p(x)\, dx\) (a sum for discrete variables), and more generally \(\mathbb{E}_{p}[f(X)] = \int f(x)\,p(x)\,dx\). The subscript names the distribution we average over, which matters a lot in the ELBO later. The <strong>variance</strong> is \(\operatorname{Var}[X] = \mathbb{E}[(X - \mathbb{E}X)^2] = \mathbb{E}[X^2] - (\mathbb{E}X)^2\). Two facts we will use: for independent \(X, Y\), \(\mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y]\) and \(\operatorname{Var}[X+Y] = \operatorname{Var}[X] + \operatorname{Var}[Y]\).</p>
+<p>A <strong>conditional probability</strong> \(p(a \mid o)\) is the distribution of \(a\) once we know \(o\). It obeys \(p(a, o) = p(a \mid o)\,p(o)\). A robot policy is a conditional distribution: \(\pi(\text{action} \mid \text{observation})\).</p>
+<p><strong>Tiny example.</strong> A fair die: \(\mathbb{E}[X] = (1+2+\dots+6)/6 = 3.5\), \(\mathbb{E}[X^2] = 91/6 \approx 15.17\), so \(\operatorname{Var}[X] = 15.17 - 12.25 = 2.92\). Conditioning: given that the roll is even, \(X \in \{2,4,6\}\) and \(\mathbb{E}[X \mid \text{even}] = 4\).</p>
+<p><strong>Where it shows up here.</strong> The \(\sqrt{d}\) in attention is a variance argument; the ELBO and the KL term are expectations; the policy \(\pi_\theta(a_{t:t+k} \mid o_t)\) is a conditional distribution.</p>
+
+<h3 id="primer-gaussian">3. The Gaussian and the log-likelihood</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Measure the same joint angle 1000 times with a slightly noisy encoder. The readings pile up in a bell shape around the true value. That bell is the Gaussian.</p></div>
+<p>A one-dimensional Gaussian with mean \(\mu\) and standard deviation \(\sigma\) has density</p>
+$$ \mathcal{N}(x;\mu,\sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2}\right). $$
+<p>A <strong>diagonal</strong> Gaussian in \(d\) dimensions treats each coordinate as an independent 1-D Gaussian with its own \(\mu_j\) and \(\sigma_j\); its density is the product of the \(d\) one-dimensional densities. The <strong>standard normal</strong> \(\mathcal{N}(0, I)\) has every \(\mu_j = 0\), \(\sigma_j = 1\).</p>
+<p>The <strong>log-likelihood</strong> of data \(x\) under a model \(p_\theta\) is \(\log p_\theta(x)\). Training by <strong>maximum likelihood</strong> means choosing \(\theta\) to make the data as probable as possible, which is the same as minimizing the negative log-likelihood (NLL). We take logs because products of many probabilities become sums, which are numerically stable and easy to differentiate. For a Gaussian,</p>
+$$ -\log \mathcal{N}(x;\mu,\sigma^2) = \frac{(x-\mu)^2}{2\sigma^2} + \tfrac12\log(2\pi\sigma^2). $$
+<p>With \(\sigma\) fixed, the NLL is the squared error plus a constant. This is why "mean squared error" and "Gaussian likelihood" are two names for the same loss.</p>
+<p><strong>Tiny example.</strong> \(\mu = 0, \sigma = 1\): the NLL of \(x = 0\) is \(0.919\); of \(x = 2\) it is \(2 + 0.919 = 2.919\). Moving two standard deviations away costs exactly 2 nats more.</p>
+<p><strong>Where it shows up here.</strong> ACT's style variable \(\class{m-orange}{z}\) has a diagonal Gaussian distribution, its prior is \(\mathcal{N}(0, I)\), and its reconstruction loss is a negative log-likelihood in disguise (Part 3).</p>
+
+<h3 id="primer-softmax">4. Softmax</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A camera token has to decide how much to listen to each of 1201 other tokens. Softmax turns raw "interest scores" into shares of attention that are positive and add up to 100%.</p></div>
+<p>Given scores \(s_1, \dots, s_n\), the <strong>softmax</strong> is</p>
+$$ \operatorname{softmax}(s)_i = \frac{e^{s_i}}{\sum_{j=1}^n e^{s_j}} . $$
+<p>Every output is in \((0, 1)\) and they sum to 1. Adding the same constant to every score changes nothing (it cancels in the ratio). Multiplying every score by a large factor makes the largest one win almost everything; this is called <strong>saturation</strong>. Its derivative is \(\partial p_i / \partial s_j = p_i(\delta_{ij} - p_j)\), where \(\delta_{ij}\) is 1 if \(i = j\) and 0 otherwise. When one \(p_i\) is close to 1, every entry of this derivative is close to 0, so gradients vanish.</p>
+<p><strong>Tiny example.</strong> Scores \((2, 1, 0)\): \(e^2 = 7.39, e^1 = 2.72, e^0 = 1\), total 11.11, so softmax \(= (0.665, 0.245, 0.090)\). Multiply the scores by 10, giving \((20, 10, 0)\): softmax \(\approx (0.99995, 0.00005, 0.000000002)\). Same ranking, but now nearly a hard choice, and the gradient \(p_1(1-p_1) \approx 0.00005\) is tiny.</p>
+<p><strong>Where it shows up here.</strong> Inside every attention layer of ACT.</p>
+
+<h3 id="primer-attention">5. Attention: queries, keys and values (and why divide by √d)</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Think of a library. You walk in with a <strong>query</strong> ("how far is the gripper from the battery slot?"). Every book has a <strong>key</strong> on its spine (a short summary) and <strong>value</strong> inside (its content). You compare your query to every key, then read a blend of the books, weighted by how well each key matched.</p></div>
+<p>Suppose we have \(n\) tokens, each a row of width \(d_{\text{model}}\), stacked in a matrix \(X \in \mathbb{R}^{n \times d_{\text{model}}}\). Three learned matrices produce queries \(Q = XW_Q\), keys \(K = XW_K\) and values \(V = XW_V\), each of width \(d\). <strong>Scaled dot-product attention</strong> is</p>
+$$ \operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\left(\frac{QK^\top}{\sqrt{d}}\right) V . $$
+<p>Read it row by row. Row \(i\) of \(QK^\top\) holds the dot products of query \(i\) with all \(n\) keys. The softmax turns that row into weights that sum to 1. Multiplying by \(V\) gives a weighted average of the value rows. So each output token is a blend of all tokens, mixed according to relevance. When \(Q\), \(K\), \(V\) all come from the same sequence we call it <strong>self-attention</strong>; when the queries come from one sequence and the keys and values from another, it is <strong>cross-attention</strong>. <strong>Multi-head</strong> attention runs \(h\) of these in parallel on narrower slices (width \(d_{\text{model}}/h\) each) and concatenates the results; ACT uses \(h = 8\) heads of width \(512/8 = 64\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Attention: a query is compared with every key, softmax turns the scores into weights, and the output is the weighted sum of values">
+    <rect class="f-blue" x="20" y="100" width="90" height="44" rx="8"/>
+    <text x="65" y="127" text-anchor="middle">query q</text>
+    <rect class="f-yellow" x="170" y="30" width="80" height="34" rx="6"/>
+    <text x="210" y="52" text-anchor="middle">key k₁</text>
+    <rect class="f-yellow" x="170" y="105" width="80" height="34" rx="6"/>
+    <text x="210" y="127" text-anchor="middle">key k₂</text>
+    <rect class="f-yellow" x="170" y="180" width="80" height="34" rx="6"/>
+    <text x="210" y="202" text-anchor="middle">key k₃</text>
+    <line class="ln" x1="110" y1="115" x2="168" y2="50" marker-end="url(#ah)"/>
+    <line class="ln" x1="110" y1="122" x2="168" y2="122" marker-end="url(#ah)"/>
+    <line class="ln" x1="110" y1="130" x2="168" y2="195" marker-end="url(#ah)"/>
+    <text x="300" y="52" text-anchor="middle" class="t-mono">4.0</text>
+    <text x="300" y="127" text-anchor="middle" class="t-mono">1.0</text>
+    <text x="300" y="202" text-anchor="middle" class="t-mono">0.0</text>
+    <text x="300" y="20" text-anchor="middle" class="t-sm t-muted">q·k / √d</text>
+    <rect class="f-purple" x="340" y="25" width="76" height="190" rx="8"/>
+    <text x="378" y="115" text-anchor="middle">soft-</text>
+    <text x="378" y="134" text-anchor="middle">max</text>
+    <text x="455" y="52" text-anchor="middle" class="t-mono">0.94</text>
+    <text x="455" y="127" text-anchor="middle" class="t-mono">0.05</text>
+    <text x="455" y="202" text-anchor="middle" class="t-mono">0.02</text>
+    <text x="455" y="20" text-anchor="middle" class="t-sm t-muted">weights</text>
+    <rect class="f-green" x="495" y="30" width="62" height="34" rx="6"/>
+    <text x="526" y="52" text-anchor="middle">v₁</text>
+    <rect class="f-green" x="495" y="105" width="62" height="34" rx="6"/>
+    <text x="526" y="127" text-anchor="middle">v₂</text>
+    <rect class="f-green" x="495" y="180" width="62" height="34" rx="6"/>
+    <text x="526" y="202" text-anchor="middle">v₃</text>
+    <line class="ln" x1="557" y1="47" x2="600" y2="112" marker-end="url(#ah)"/>
+    <line class="ln" x1="557" y1="122" x2="598" y2="122" marker-end="url(#ah)"/>
+    <line class="ln" x1="557" y1="197" x2="600" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="602" y="100" width="88" height="44" rx="8"/>
+    <text x="646" y="120" text-anchor="middle" class="t-sm">Σ wᵢ vᵢ</text>
+    <text x="646" y="136" text-anchor="middle" class="t-sm">output</text>
+  </svg>
+  <figcaption>One query attending to three tokens. Scores are dot products with the keys (scaled by √d), softmax turns them into weights, and the output is the weighted blend of the values. Here the first token dominates.</figcaption>
+</figure>
+
+<p><strong>Why divide by \(\sqrt{d}\)?</strong> Let's derive it. Assume the entries of a query \(\mathbf{q}\) and a key \(\mathbf{k}\) are independent with mean 0 and variance 1 (roughly what a well-initialized network produces).</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}[q_i k_i] = \mathbb{E}[q_i]\,\mathbb{E}[k_i] = 0 $$<p class="why">Independence lets the expectation of a product split into a product of expectations, and each mean is 0.</p></li>
+  <li>$$ \operatorname{Var}[q_i k_i] = \mathbb{E}[q_i^2 k_i^2] - 0^2 = \mathbb{E}[q_i^2]\,\mathbb{E}[k_i^2] = 1 \cdot 1 = 1 $$<p class="why">Variance is \(\mathbb{E}[Y^2] - (\mathbb{E}Y)^2\); independence splits the expectation again, and \(\mathbb{E}[q_i^2] = \operatorname{Var}[q_i] + 0^2 = 1\).</p></li>
+  <li>$$ \operatorname{Var}[\mathbf{q}\cdot\mathbf{k}] = \operatorname{Var}\Big[\sum_{i=1}^d q_i k_i\Big] = \sum_{i=1}^d 1 = d $$<p class="why">The \(d\) terms are independent, so their variances add.</p></li>
+  <li>$$ \operatorname{Var}\!\left[\frac{\mathbf{q}\cdot\mathbf{k}}{\sqrt d}\right] = \frac{d}{(\sqrt d)^2} = 1 $$<p class="why">Scaling a variable by \(c\) scales its variance by \(c^2\). Dividing by \(\sqrt d\) brings the scores back to unit variance, whatever the width.</p></li>
+</ol>
+<p><strong>Tiny example.</strong> With ACT's full width \(d = 512\), raw dot products would have standard deviation \(\sqrt{512} \approx 22.6\). Two scores one standard deviation apart differ by 22.6, and \(e^{22.6}\) is about \(6.5 \times 10^9\): the softmax would be a hard argmax with vanishing gradients (concept 4). After scaling, the gap is 1 and the softmax stays soft. (Per head the width is 64, so the unscaled spread would be 8; still enough to saturate.)</p>
+<p><strong>Where it shows up here.</strong> All three transformers in ACT: the CVAE encoder, the observation encoder, and the action decoder.</p>
+
+<h3 id="primer-posenc">6. Positional encodings</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Attention is a bag: shuffle the tokens and each one gets the same blend. To know that a feature came from the top-left of the wrist camera, or that an action is the 37th in the chunk, each token needs a "seat number" stamped on it.</p></div>
+<p>The sinusoidal encoding from the original transformer gives position \(p\) a vector whose entries are sines and cosines at geometrically spaced frequencies:</p>
+$$ \mathrm{PE}(p, 2i) = \sin\!\left(\frac{p}{10000^{2i/d}}\right), \qquad \mathrm{PE}(p, 2i+1) = \cos\!\left(\frac{p}{10000^{2i/d}}\right), \quad i = 0, \dots, \tfrac d2 - 1 . $$
+<p>Low \(i\) means a fast wiggle (fine position), high \(i\) a slow one (coarse position), like the hands of a clock. It is <em>added</em> to the token. For images, a <strong>2D sinusoidal encoding</strong> (used by DETR, which ACT cites) spends half of the channels encoding the row and the other half encoding the column of each feature-map cell.</p>
+<p><strong>Tiny example.</strong> With \(d = 4\): position \(p = 1\) gets \((\sin 1, \cos 1, \sin 0.01, \cos 0.01) = (0.841, 0.540, 0.010, 1.000)\), because \(10000^{2/4} = 100\). Position \(p = 2\) gets \((0.909, -0.416, 0.020, 1.000)\). The first pair changes a lot, the second barely moves.</p>
+<p><strong>Where it shows up here.</strong> ACT adds a 2D sinusoidal encoding to every image feature, a 1D one to the action tokens of the CVAE encoder, and uses fixed position embeddings as the 100 "query" slots of its action decoder.</p>
+
+<h3 id="primer-transformer">7. The encoder-decoder transformer</h3>
+<div class="analogy"><span class="label">Analogy</span><p>An encoder is a committee that reads all the evidence (four camera views, the joint readings) and lets every piece of evidence talk to every other. A decoder is a writer with 100 blank lines; each line asks the committee questions (cross-attention) and fills itself in.</p></div>
+<p>An <strong>encoder layer</strong> is self-attention followed by a small two-layer MLP applied to every token (the <strong>feed-forward</strong> block, width 3200 in ACT), each wrapped with a residual connection (\(x \leftarrow x + \text{block}(x)\)) and layer normalization. A <strong>decoder layer</strong> adds a cross-attention block in the middle: its queries come from the decoder's own tokens, its keys and values from the encoder's output (often called the <strong>memory</strong>). ACT's decoder is not autoregressive: all 100 output slots are filled at once, in parallel, from fixed position embeddings. This is the DETR style of decoding (DETR predicts a set of object boxes in one shot; ACT predicts a sequence of actions in one shot).</p>
+<p><strong>Tiny example.</strong> If the encoder has 1202 tokens of width 512 and the decoder has 100 query slots, one cross-attention head builds a \(100 \times 1202\) table of weights; row 37 says how much action slot 37 listens to each camera patch, the joints, and the style token.</p>
+<p><strong>Where it shows up here.</strong> ACT's policy is exactly this: a 4-layer transformer encoder over observations and a 7-layer transformer decoder over action slots (Table III).</p>
+
+<h3 id="primer-l1l2">8. L1 versus L2 loss: the median and the mean</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Three demonstrators place a battery at 1 mm, 2 mm and 9 mm from a mark (the third one slipped). If you must commit to one spot, L2 says "go to the average, 4 mm", which none of them did. L1 says "go to the middle one, 2 mm", which ignores the slip.</p></div>
+<p>For a prediction \(c\) and targets \(a\), the <strong>L2 loss</strong> (squared error) is \((a - c)^2\) and the <strong>L1 loss</strong> (absolute error) is \(|a - c|\). Which single \(c\) minimizes the <em>expected</em> loss over a distribution of targets?</p>
+<ol class="deriv">
+  <li>$$ \frac{d}{dc}\,\mathbb{E}[(a - c)^2] = \mathbb{E}[-2(a - c)] = 2\big(c - \mathbb{E}[a]\big) = 0 \;\Rightarrow\; c^\star = \mathbb{E}[a] $$<p class="why">Differentiate inside the expectation and set to zero. L2 is minimized by the <strong>mean</strong>.</p></li>
+  <li>$$ \frac{d}{dc}\,|a - c| = \begin{cases} -1 & a \gt c \\ +1 & a \lt c \end{cases} $$<p class="why">The absolute value has slope \(\pm 1\) depending on which side of \(c\) the target lies (we ignore the single point \(a = c\), which has probability zero for continuous targets).</p></li>
+  <li>$$ \frac{d}{dc}\,\mathbb{E}|a - c| = P(a \lt c) - P(a \gt c) = 0 \;\Rightarrow\; P(a \lt c^\star) = P(a \gt c^\star) = \tfrac12 $$<p class="why">Average the slopes: each target below \(c\) pushes the loss up as \(c\) grows, each target above pushes it down. Balance happens when half the mass is on each side, which is the definition of the <strong>median</strong>.</p></li>
+</ol>
+<p><strong>Tiny example.</strong> Targets \(\{1, 2, 9\}\). L2: mean \(= 4\), total loss \(9 + 4 + 25 = 38\). L1: median \(= 2\), total loss \(1 + 0 + 7 = 8\). Check that 2 beats 4 for L1: at \(c = 4\) the L1 total is \(3 + 2 + 5 = 10 \gt 8\). Notice also that the outlier at 9 pulls the mean by 2 mm but does not move the median at all.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Total L2 loss and total L1 loss as a function of the prediction c for targets 1, 2 and 9. L2 is a parabola with minimum at the mean 4; L1 is piecewise linear with minimum at the median 2.">
+    <line class="ln" x1="60" y1="210" x2="660" y2="210"/>
+    <line class="ln" x1="60" y1="210" x2="60" y2="20"/>
+    <text x="664" y="214" class="t-sm">c</text>
+    <!-- x: c in [0,10] maps to 60..660 -->
+    <g class="t-sm t-muted">
+      <text x="60" y="228" text-anchor="middle">0</text><text x="120" y="228" text-anchor="middle">1</text><text x="180" y="228" text-anchor="middle">2</text><text x="300" y="228" text-anchor="middle">4</text><text x="600" y="228" text-anchor="middle">9</text><text x="660" y="228" text-anchor="middle">10</text>
+    </g>
+    <circle class="d-pink" cx="120" cy="210" r="6"/><circle class="d-pink" cx="180" cy="210" r="6"/><circle class="d-pink" cx="600" cy="210" r="6"/>
+    <!-- L2 total = 3c^2 - 24c + 86 ; y = 210 - total*1.6 for c in [0.3, 7.7] -->
+    <polyline class="s-blue" points="78,83 100,96 122,107 145,117 167,126 189,133 211,139 233,143 256,147 278,149 300,149 322,149 344,147 367,143 389,139 411,133 433,126 455,117 478,107 500,96 522,83"/>
+    <!-- L1 total = |c-1|+|c-2|+|9-c| ; y = 210 - total*7 -->
+    <polyline class="s-pink" points="60,126 120,147 180,154 600,105 660,84"/>
+    <line class="ln-muted" x1="300" y1="149" x2="300" y2="210"/>
+    <line class="ln-muted" x1="180" y1="154" x2="180" y2="210"/>
+    <text x="172" y="180" text-anchor="end" class="t-sm">L1 minimum</text>
+    <text x="172" y="196" text-anchor="end" class="t-sm">median = 2</text>
+    <text x="308" y="180" class="t-sm">L2 minimum</text>
+    <text x="308" y="196" class="t-sm">mean = 4</text>
+    <text x="84" y="72" class="t-sm">L2 total (blue)</text>
+    <text x="560" y="64" class="t-sm">L1 total (pink)</text>
+    <text x="64" y="16" class="t-sm t-muted">loss (each curve on its own scale)</text>
+  </svg>
+  <figcaption>Targets at 1, 2 and 9 (pink dots). The summed squared error (blue) is a parabola that bottoms out at the mean, 4. The summed absolute error (pink) is a bent line that bottoms out at the median, 2, where no single target can drag it.</figcaption>
+</figure>
+
+<p>Two more facts. First, L1 is the negative log-likelihood of a <strong>Laplace</strong> distribution \(p(a) = \frac{1}{2b}\exp(-|a - \mu|/b)\), just as L2 is for a Gaussian; we use this in Part 3. Second, neither loss fixes truly two-sided data: if half the demos go left of an obstacle (\(-1\)) and half go right (\(+1\)), L2 picks 0 (straight into the obstacle) and L1 is equally happy anywhere in \([-1, 1]\). Handling that needs a model of the whole distribution, which is the job of the CVAE.</p>
+<p><strong>Where it shows up here.</strong> ACT trains with L1 on joint targets; the paper says it "leads to more precise modeling of the action sequence" (Sec. IV-C).</p>
+
+<h3 id="primer-bc">9. Behavior cloning and compounding error</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Learning to drive only by watching perfect drivers. You never saw anyone recover from drifting onto the shoulder. The first small wobble puts you somewhere you have never seen, where you make a bigger mistake, which puts you somewhere even stranger.</p></div>
+<p><strong>Behavior cloning (BC)</strong> treats imitation as supervised learning: collect pairs \((o_t, a_t)\) from an expert and fit \(\pi_\theta(a \mid o)\) by maximum likelihood (or a regression loss). The catch is a mismatch of distributions. Training states come from the expert's trajectories; test states come from the learner's own trajectories. Once the learner errs, it visits states the expert never visited, the network has no data there, and errors grow. This is <strong>compounding error</strong> (also called covariate shift).</p>
+<p>The classic analysis (Ross, Gordon and Bagnell, the paper's reference [47], building on earlier work by Ross and Bagnell) says: if the learner makes a mistake with probability \(\epsilon\) per step on the expert's states, the expected extra cost over a horizon of \(T\) steps can grow like \(T^2 \epsilon\), not \(T\epsilon\). We derive this bound in Part 3 and use it to show what chunking buys.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="An expert trajectory inside a shaded band of training data; the learner's trajectory starts on it and drifts further away with each step">
+    <path class="f-blue" d="M30,128 C150,70 260,70 370,110 C470,146 560,140 680,90 L680,150 C560,200 470,206 370,170 C260,130 150,130 30,188 Z" style="fill-opacity:0.55"/>
+    <path class="s-blue" d="M30,158 C150,100 260,100 370,140 C470,176 560,170 680,120"/>
+    <path class="s-pink" d="M30,158 C120,112 190,100 260,98 C330,96 380,86 440,64 C500,42 560,26 640,16"/>
+    <circle class="d-pink" cx="30" cy="158" r="5"/>
+    <circle class="d-pink" cx="150" cy="111" r="4"/><circle class="d-pink" cx="260" cy="98" r="4"/><circle class="d-pink" cx="370" cy="86" r="4"/><circle class="d-pink" cx="470" cy="53" r="4"/><circle class="d-pink" cx="570" cy="26" r="4"/>
+    <text x="690" y="212" text-anchor="end" class="t-sm">training data (expert states)</text>
+    <text x="440" y="190" class="t-sm" >expert</text>
+    <text x="472" y="82" class="t-sm">learner drifts away</text>
+    <text x="40" y="206" class="t-sm t-muted">every pink dot = one policy query</text>
+  </svg>
+  <figcaption>Compounding error. The learner (pink) starts on the expert path (blue) but each small mistake moves it toward states with no training data, where mistakes get larger. Every query of the policy is a chance to drift.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> With \(\epsilon = 0.001\) and a 500-step episode (10 seconds at 50 Hz), \(T\epsilon = 0.5\) but \(T^2\epsilon = 250\): the bound is useless unless we cut the number of decisions. If the robot only makes \(T/k = 5\) decisions (chunks of \(k = 100\)), the quadratic term shrinks by a factor of 100.</p>
+<p><strong>Where it shows up here.</strong> The paper's main motivation (Sec. IV-A): action chunking "implies a k-fold reduction in the effective horizon of the task".</p>
+
+<h3 id="primer-latent">10. Latent variable models and the KL divergence</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Two demos of the same tape handover look different because the operator was in a different "mood": faster today, a little higher tomorrow. That mood is never written down. A <strong>latent variable</strong> is a hidden knob like that, and the model learns what the knob means.</p></div>
+<p>A <strong>latent variable model</strong> explains data \(x\) through an unobserved \(z\): first draw \(z \sim p(z)\) (the <strong>prior</strong>), then draw \(x \sim p_\theta(x \mid z)\) (the <strong>decoder</strong> or likelihood). The probability of a data point is the <strong>marginal likelihood</strong> \(p_\theta(x) = \int p_\theta(x \mid z)\,p(z)\,dz\). Even with simple Gaussian pieces, this integral over all possible \(z\) is intractable when the decoder is a neural network, so we cannot maximize it directly. We will need an approximation \(q(z \mid x)\) of the <strong>posterior</strong> \(p_\theta(z \mid x)\), and a way to measure how far \(q\) is from a target. That measure is the KL divergence.</p>
+<p>The <strong>Kullback-Leibler (KL) divergence</strong> from \(q\) to \(p\) is</p>
+$$ D_{\mathrm{KL}}(q \,\Vert\, p) = \mathbb{E}_{z \sim q}\!\left[\log \frac{q(z)}{p(z)}\right] = \int q(z) \log\frac{q(z)}{p(z)}\,dz . $$
+<p>It is zero when \(q = p\), positive otherwise (we prove this with Jensen's inequality next), and not symmetric: \(D_{\mathrm{KL}}(q\Vert p) \ne D_{\mathrm{KL}}(p \Vert q)\) in general. It measures how many extra nats you pay, on average, for describing samples of \(q\) with a code built for \(p\).</p>
+<p><strong>Tiny example.</strong> Coin distributions \(q = (0.9, 0.1)\) and \(p = (0.5, 0.5)\): \(D_{\mathrm{KL}}(q\Vert p) = 0.9\log(0.9/0.5) + 0.1\log(0.1/0.5) = 0.9(0.588) + 0.1(-1.609) = 0.368\) nats. The other direction: \(0.5\log(0.5/0.9) + 0.5\log(0.5/0.1) = -0.294 + 0.805 = 0.511\). Different, as promised.</p>
+<p><strong>Where it shows up here.</strong> ACT's style variable \(\class{m-orange}{z}\) is a latent variable, and the "regularization" term in its loss is a KL divergence to the prior \(\mathcal{N}(0, I)\).</p>
+
+<h3 id="primer-elbo">11. Jensen's inequality, the VAE and the ELBO</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You cannot weigh a ship directly, but you can prove it weighs <em>at least</em> as much as its cargo. If you then load the ship to push that lower bound up, the true weight has to go up too. The ELBO is a lower bound on the log-likelihood that we can actually compute and push up.</p></div>
+<p><strong>Jensen's inequality.</strong> For a concave function \(f\) (one that curves downward, like \(\log\)), \(f(\mathbb{E}[Y]) \ge \mathbb{E}[f(Y)]\): the log of an average is at least the average of the logs. Check with \(Y \in \{1, 4\}\) equally likely: \(\log 2.5 = 0.916 \ge \tfrac12(\log 1 + \log 4) = 0.693\).</p>
+<p>Two consequences. First, KL is never negative: \(-D_{\mathrm{KL}}(q\Vert p) = \mathbb{E}_q[\log(p/q)] \le \log \mathbb{E}_q[p/q] = \log \int p = \log 1 = 0\). Second, the <strong>evidence lower bound (ELBO)</strong>. Pick any distribution \(q_\phi(z \mid x)\) (the <strong>encoder</strong>, with parameters \(\phi\)) and derive:</p>
+<ol class="deriv">
+  <li>$$ \log p_\theta(x) = \log \int p_\theta(x \mid z)\,p(z)\,dz $$<p class="why">Definition of the marginal likelihood of the latent variable model.</p></li>
+  <li>$$ = \log \int q_\phi(z\mid x)\,\frac{p_\theta(x \mid z)\,p(z)}{q_\phi(z\mid x)}\,dz = \log \mathbb{E}_{z\sim q_\phi(z\mid x)}\!\left[\frac{p_\theta(x \mid z)\,p(z)}{q_\phi(z\mid x)}\right] $$<p class="why">Multiply and divide by \(q_\phi\) (allowed wherever \(q_\phi \gt 0\)); an integral against \(q_\phi\) is an expectation under \(q_\phi\).</p></li>
+  <li>$$ \ge \mathbb{E}_{z\sim q_\phi}\!\left[\log \frac{p_\theta(x \mid z)\,p(z)}{q_\phi(z\mid x)}\right] $$<p class="why">Jensen: \(\log\) is concave, so the log of the expectation is at least the expectation of the log.</p></li>
+  <li>$$ = \underbrace{\mathbb{E}_{z\sim q_\phi}\big[\log p_\theta(x\mid z)\big]}_{\text{reconstruction}} \;-\; \underbrace{D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\Vert\,p(z)\big)}_{\text{regularization}} \;=\; \mathrm{ELBO}(\theta,\phi; x) $$<p class="why">Split the log of the product into a sum; the second piece \(\mathbb{E}_q[\log(p(z)/q_\phi(z\mid x))]\) is exactly \(-D_{\mathrm{KL}}\).</p></li>
+</ol>
+<p>How loose is the bound? A few lines of algebra (expand \(p_\theta(x\mid z)p(z) = p_\theta(z \mid x)\,p_\theta(x)\)) give the exact identity</p>
+$$ \log p_\theta(x) = \mathrm{ELBO}(\theta,\phi;x) + D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\Vert\,p_\theta(z\mid x)\big). $$
+<p>The gap is the KL from the encoder to the true posterior. Raising the ELBO either raises the likelihood or makes the encoder a better posterior, and both are good. A <strong>variational autoencoder (VAE)</strong> is exactly this: an encoder network \(q_\phi(z\mid x)\), a decoder network \(p_\theta(x\mid z)\), a prior \(p(z) = \mathcal{N}(0, I)\), trained together by maximizing the ELBO.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 170" role="img" aria-label="A bar for log p(x) split into the ELBO and a gap equal to the KL from the encoder to the true posterior">
+    <rect class="f-green" x="40" y="50" width="420" height="50" rx="6"/>
+    <text x="250" y="80" text-anchor="middle">ELBO = reconstruction − KL(q ‖ prior)</text>
+    <rect class="f-orange" x="460" y="50" width="200" height="50" rx="6"/>
+    <text x="560" y="72" text-anchor="middle" class="t-sm">gap = KL(q(z|x) ‖</text>
+    <text x="560" y="90" text-anchor="middle" class="t-sm">true posterior)</text>
+    <line class="ln" x1="40" y1="30" x2="660" y2="30" marker-end="url(#ah)" marker-start="url(#ah)"/>
+    <text x="350" y="22" text-anchor="middle">log p(x): what we want to maximize</text>
+    <text x="250" y="130" text-anchor="middle" class="t-sm t-muted">computable, differentiable: we train on this</text>
+    <text x="560" y="130" text-anchor="middle" class="t-sm t-muted">≥ 0, shrinks as the encoder improves</text>
+  </svg>
+  <figcaption>The log-likelihood splits exactly into the ELBO plus a non-negative gap. Pushing the ELBO up pushes the likelihood up or closes the gap.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Suppose for one data point the reconstruction term is \(-3.2\) nats and the KL to the prior is \(0.8\) nats. Then ELBO \(= -4.0\), and we know \(\log p_\theta(x) \ge -4.0\), that is \(p_\theta(x) \ge e^{-4} \approx 0.018\).</p>
+<p><strong>Where it shows up here.</strong> ACT's loss in Algorithm 1 is a (weighted) negative ELBO: reconstruction plus \(\beta\) times KL.</p>
+
+<h3 id="primer-reparam">12. The reparameterization trick</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You cannot take the derivative of "roll a die". But you can roll the die first, off to the side, and then compute a smooth function of the roll and your knobs. Now the randomness sits outside the path the gradient travels on.</p></div>
+<p>The reconstruction term needs \(\nabla_\phi\, \mathbb{E}_{z \sim q_\phi}[f(z)]\), and the distribution we sample from depends on \(\phi\). If \(q_\phi(z\mid x) = \mathcal{N}(\mu_\phi(x), \operatorname{diag}\sigma^2_\phi(x))\), write the sample as</p>
+$$ z = \mu_\phi(x) + \sigma_\phi(x) \odot \varepsilon, \qquad \varepsilon \sim \mathcal{N}(0, I), $$
+<p>where \(\odot\) is elementwise multiplication. Now \(\mathbb{E}_{z\sim q_\phi}[f(z)] = \mathbb{E}_{\varepsilon \sim \mathcal{N}(0,I)}[f(\mu_\phi + \sigma_\phi\odot\varepsilon)]\), the distribution of \(\varepsilon\) does not depend on \(\phi\), so the gradient moves inside: \(\nabla_\phi \mathbb{E}_\varepsilon[f(\cdot)] = \mathbb{E}_\varepsilon[\nabla_\phi f(\mu_\phi + \sigma_\phi\odot\varepsilon)]\), which we estimate with one sample and ordinary backpropagation. In practice networks predict \(\log\sigma^2\) instead of \(\sigma\) so that the output can be any real number.</p>
+<p><strong>Tiny example.</strong> \(\mu = 0.3\), \(\sigma = 0.5\), and we draw \(\varepsilon = -1.2\). Then \(z = 0.3 + 0.5(-1.2) = -0.3\). The derivatives are simple: \(\partial z/\partial\mu = 1\) and \(\partial z/\partial \sigma = \varepsilon = -1.2\).</p>
+<p><strong>Where it shows up here.</strong> Appendix C: "A sample of z is obtained using reparametrization ... so the encoder and decoder can be jointly optimized."</p>
+
+<h3 id="primer-gkl">13. The KL between two Gaussians, in closed form</h3>
+<div class="analogy"><span class="label">Analogy</span><p>The KL between two bell curves only depends on how far apart their centers are (measured in units of the reference width) and how different their widths are. No sampling needed.</p></div>
+<p>Let \(q = \mathcal{N}(\mu_1, \sigma_1^2)\) and \(p = \mathcal{N}(\mu_2, \sigma_2^2)\) in one dimension. We derive \(D_{\mathrm{KL}}(q\Vert p)\).</p>
+<ol class="deriv">
+  <li>$$ \log\frac{q(z)}{p(z)} = \log\frac{\sigma_2}{\sigma_1} - \frac{(z-\mu_1)^2}{2\sigma_1^2} + \frac{(z-\mu_2)^2}{2\sigma_2^2} $$<p class="why">Take the log of the ratio of the two densities; the \(\sqrt{2\pi}\) factors cancel and the exponents subtract.</p></li>
+  <li>$$ \mathbb{E}_q\big[(z-\mu_1)^2\big] = \sigma_1^2 $$<p class="why">Definition of the variance of \(q\).</p></li>
+  <li>$$ \mathbb{E}_q\big[(z-\mu_2)^2\big] = \mathbb{E}_q\big[(z-\mu_1 + \mu_1-\mu_2)^2\big] = \sigma_1^2 + (\mu_1-\mu_2)^2 $$<p class="why">Add and subtract \(\mu_1\), expand the square; the cross term \(2(\mu_1-\mu_2)\mathbb{E}_q[z-\mu_1]\) is zero.</p></li>
+  <li>$$ D_{\mathrm{KL}}(q\Vert p) = \log\frac{\sigma_2}{\sigma_1} + \frac{\sigma_1^2 + (\mu_1-\mu_2)^2}{2\sigma_2^2} - \frac12 $$<p class="why">Take \(\mathbb{E}_q\) of step 1 and plug in steps 2 and 3; the middle term becomes \(-\sigma_1^2/(2\sigma_1^2) = -\tfrac12\).</p></li>
+  <li>$$ D_{\mathrm{KL}}\big(\mathcal{N}(\mu,\sigma^2)\,\Vert\,\mathcal{N}(0,1)\big) = \tfrac12\big(\mu^2 + \sigma^2 - 1 - \log\sigma^2\big) $$<p class="why">Set \(\mu_2 = 0\), \(\sigma_2 = 1\) and rewrite \(-\log\sigma_1 = -\tfrac12\log\sigma_1^2\).</p></li>
+</ol>
+<p>For a diagonal Gaussian in \(J\) dimensions against \(\mathcal{N}(0, I)\), the dimensions are independent and the KL is the sum of \(J\) such terms: \(\tfrac12\sum_{j=1}^{J}(\mu_j^2 + \sigma_j^2 - 1 - \log\sigma_j^2)\). Each term is zero exactly when \(\mu_j = 0\) and \(\sigma_j = 1\).</p>
+<p><strong>Tiny example.</strong> \(\mu = 0.6\), \(\sigma = 0.5\): \(\tfrac12(0.36 + 0.25 - 1 - \log 0.25) = \tfrac12(-0.39 + 1.386) = 0.498\) nats. Moving the mean back to 0 leaves \(\tfrac12(0.25 - 1 + 1.386) = 0.318\); widening to \(\sigma = 1\) as well gives 0.</p>
+<p><strong>Where it shows up here.</strong> ACT's \(\mathcal{L}_{\text{reg}}\) is this sum over the 32 dimensions of \(\class{m-orange}{z}\).</p>
+
+<h3 id="primer-cvae">14. The conditional VAE (CVAE)</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A plain VAE learns to draw "any handover". A conditional VAE learns to draw "a handover <em>for this particular scene</em>": the observation is given, and the latent only has to explain what the scene leaves open.</p></div>
+<p>A <strong>CVAE</strong> (Sohn et al., [55] in the paper) conditions everything on an input \(o\): decoder \(p_\theta(a \mid o, z)\), encoder \(q_\phi(z \mid a, o)\), and in general a prior \(p(z \mid o)\). Repeating the ELBO derivation with \(o\) carried along everywhere gives</p>
+$$ \log p_\theta(a \mid o) \;\ge\; \mathbb{E}_{z\sim q_\phi(z\mid a, o)}\big[\log p_\theta(a \mid o, z)\big] - D_{\mathrm{KL}}\big(q_\phi(z\mid a, o)\,\Vert\,p(z\mid o)\big). $$
+<p>A common simplification, and the one ACT uses, is a fixed prior that ignores \(o\): \(p(z \mid o) = \mathcal{N}(0, I)\). At test time there is no target \(a\) to encode, so \(z\) must come from the prior.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="CVAE: during training the encoder reads the action and observation to produce z; the decoder reads the observation and z to produce the action. At test time z comes from the prior.">
+    <rect class="f-blue" x="30" y="40" width="110" height="44" rx="8"/>
+    <text x="85" y="67" text-anchor="middle">obs o</text>
+    <rect class="f-pink" x="30" y="120" width="110" height="44" rx="8"/>
+    <text x="85" y="147" text-anchor="middle">action a</text>
+    <rect class="f-green" x="200" y="80" width="130" height="44" rx="8"/>
+    <text x="265" y="102" text-anchor="middle" class="t-sm">encoder</text>
+    <text x="265" y="117" text-anchor="middle" class="t-sm">q(z | a, o)</text>
+    <line class="ln" x1="140" y1="62" x2="198" y2="92" marker-end="url(#ah)"/>
+    <line class="ln" x1="140" y1="142" x2="198" y2="112" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="375" y="80" width="60" height="44" rx="8"/>
+    <text x="405" y="107" text-anchor="middle">z</text>
+    <line class="ln" x1="330" y1="102" x2="373" y2="102" marker-end="url(#ah)"/>
+    <rect class="f-green" x="480" y="80" width="120" height="44" rx="8"/>
+    <text x="540" y="102" text-anchor="middle" class="t-sm">decoder</text>
+    <text x="540" y="117" text-anchor="middle" class="t-sm">p(a | o, z)</text>
+    <line class="ln" x1="435" y1="102" x2="478" y2="102" marker-end="url(#ah)"/>
+    <path class="ln" d="M140,52 C300,10 470,10 528,78" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="620" y="80" width="64" height="44" rx="8"/>
+    <text x="652" y="107" text-anchor="middle">â</text>
+    <line class="ln" x1="600" y1="102" x2="618" y2="102" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="345" y="150" width="120" height="36" rx="8"/>
+    <text x="405" y="173" text-anchor="middle" class="t-sm">prior N(0, I)</text>
+    <line class="ln-muted" x1="405" y1="150" x2="405" y2="126" marker-end="url(#ah-muted)"/>
+    <text x="490" y="178" class="t-sm t-muted">test time: z from the prior</text>
+  </svg>
+  <figcaption>A conditional VAE. In training, the encoder peeks at the true action to produce z, and the decoder learns to reconstruct the action from the observation plus z. At test time the encoder is gone and z comes from the prior.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> Imagine \(o\) = "tape is at the handover zone" and the demos show the left gripper meeting it either 2 cm high or 2 cm low. The decoder alone would average to the middle. With a 1-D latent, the encoder can learn \(z \approx +1\) for "high" demos and \(z \approx -1\) for "low" ones, and the decoder learns to place the gripper at \(o\)'s location plus \(2\,\text{cm}\cdot z\). Each demo becomes predictable once \(z\) is known.</p>
+<p><strong>Where it shows up here.</strong> ACT <em>is</em> a CVAE: the policy is the decoder, and a transformer encoder that only exists during training produces the "style variable" \(\class{m-orange}{z}\).</p>
+
+<div class="recap"><span class="label">Recap of Part 0</span><ul>
+<li>Attention blends tokens by softmax-weighted dot products; dividing by \(\sqrt d\) keeps the scores at unit variance so the softmax does not saturate.</li>
+<li>Positional encodings stamp a location on each token; ACT uses 2D ones for image features and fixed ones for the 100 action slots.</li>
+<li>L2 is minimized by the mean, L1 by the median; both are negative log-likelihoods (Gaussian and Laplace).</li>
+<li>Behavior cloning suffers compounding error that can grow like \(T^2\epsilon\) in the number of decisions \(T\).</li>
+<li>A (C)VAE maximizes the ELBO = reconstruction − KL; the KL to \(\mathcal{N}(0,I)\) has the closed form \(\tfrac12\sum(\mu^2 + \sigma^2 - 1 - \log\sigma^2)\), and the reparameterization trick makes sampling differentiable.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+
+<p>Let's begin by treating ACT as a black box. Fifty times per second, the box receives what the robot currently sees and feels, and it returns what the two arms should do next.</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>A pianist sight-reading a piece does not decide one note at a time. The eyes run a phrase ahead and the hands play the phrase as one fluid gesture, while the eyes are already reading the next phrase. ACT does the same: it reads the scene and writes the next 2 seconds of motion as one coherent "phrase" (a <strong>chunk</strong>), and it keeps re-reading every 20 ms so that consecutive phrases overlap and blend. The analogy breaks in one place: a pianist reads a fixed score, while ACT's "score" is the changing scene, so every new reading may disagree a little with the last one.</p></div>
+
+<p>Concretely, the inputs and outputs are (Sec. IV-C):</p>
+<ul>
+  <li><span class="w-blue">Observation</span> \(\class{m-blue}{o_t}\): four RGB images, each \(480 \times 640\) pixels (top camera, front camera, and one camera on each wrist), plus the current joint positions of the two follower arms: 6 joints and 1 gripper per arm, so \(7 + 7 = 14\) numbers.</li>
+  <li><span class="w-pink">Action chunk</span> \(\class{m-pink}{\hat a_{t:t+k}}\): a \(k \times 14\) table of <em>target absolute joint positions</em> for the next \(k\) timesteps. In all of the main experiments \(k = 100\) (Table III), which at 50 Hz is 2 seconds of motion.</li>
+</ul>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Black box view: four camera images and 14 joint positions go into ACT, which outputs a 100 by 14 table of target joint positions">
+    <rect class="f-blue" x="20" y="20" width="120" height="34" rx="6"/><text x="80" y="42" text-anchor="middle" class="t-sm">top cam 480×640</text>
+    <rect class="f-blue" x="20" y="62" width="120" height="34" rx="6"/><text x="80" y="84" text-anchor="middle" class="t-sm">front cam 480×640</text>
+    <rect class="f-blue" x="20" y="104" width="120" height="34" rx="6"/><text x="80" y="126" text-anchor="middle" class="t-sm">left wrist cam</text>
+    <rect class="f-blue" x="20" y="146" width="120" height="34" rx="6"/><text x="80" y="168" text-anchor="middle" class="t-sm">right wrist cam</text>
+    <rect class="f-blue" x="20" y="188" width="120" height="34" rx="6"/><text x="80" y="210" text-anchor="middle" class="t-sm">14 joint positions</text>
+    <line class="ln" x1="140" y1="37" x2="248" y2="105" marker-end="url(#ah)"/>
+    <line class="ln" x1="140" y1="79" x2="248" y2="112" marker-end="url(#ah)"/>
+    <line class="ln" x1="140" y1="121" x2="248" y2="120" marker-end="url(#ah)"/>
+    <line class="ln" x1="140" y1="163" x2="248" y2="128" marker-end="url(#ah)"/>
+    <line class="ln" x1="140" y1="205" x2="248" y2="135" marker-end="url(#ah)"/>
+    <rect class="f-green" x="250" y="80" width="150" height="80" rx="10"/>
+    <text x="325" y="117" text-anchor="middle" class="t-lg">ACT</text>
+    <text x="325" y="139" text-anchor="middle" class="t-sm">≈80M parameters</text>
+    <line class="ln" x1="400" y1="120" x2="448" y2="120" marker-end="url(#ah)"/>
+    <g>
+      <rect class="f-pink" x="450" y="40" width="200" height="16" rx="2"/>
+      <rect class="f-pink" x="450" y="58" width="200" height="16" rx="2"/>
+      <rect class="f-pink" x="450" y="76" width="200" height="16" rx="2"/>
+      <rect class="f-pink" x="450" y="94" width="200" height="16" rx="2"/>
+      <text x="550" y="130" text-anchor="middle" class="t-sm">⋮</text>
+      <rect class="f-pink" x="450" y="150" width="200" height="16" rx="2"/>
+      <rect class="f-pink" x="450" y="168" width="200" height="16" rx="2"/>
+    </g>
+    <text x="662" y="53" class="t-sm">t</text>
+    <text x="662" y="71" class="t-sm">t+1</text>
+    <text x="662" y="181" class="t-sm">t+99</text>
+    <text x="550" y="30" text-anchor="middle" class="t-sm">14 numbers per row</text>
+    <text x="550" y="206" text-anchor="middle" class="t-sm">100 × 14 target joint positions</text>
+    <text x="550" y="222" text-anchor="middle" class="t-sm t-muted">= the next 2 s at 50 Hz</text>
+  </svg>
+  <figcaption>ACT as a black box. Four 480×640 images and 14 joint readings in; a chunk of 100 future target joint configurations (both arms, grippers included) out.</figcaption>
+</figure>
+
+<p>Three things about these outputs matter for a roboticist. First, they are <strong>joint-space position targets</strong>, not torques and not end-effector poses. A low-level PID loop inside each Dynamixel servo tracks them at high rate. Second, they are <strong>absolute</strong> positions: the paper tried predicting <em>changes</em> (delta joint positions) and "noted degraded performance" (Sec. IV-C). Third, the training labels come from the <strong>leader</strong> arms that the human moves, not from the follower arms that touch the world. That choice is subtle and important, and it is the first reason to look at the hardware.</p>
+
+<h2 id="aloha">The Hardware That Makes the Data: ALOHA</h2>
+
+<p>An imitation learner can only be as good as its demonstrations. For fine bimanual work (pinching a zip-loc slider, prying a condiment cup lid) the demonstrations must be precise, fast and natural for the operator. ALOHA ("A Low-cost Open-source HArdware system for bimanual teleoperation") is the paper's answer, built around five principles from Sec. III: low-cost, versatile, user-friendly, repairable and easy to build.</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>A puppet show where the puppeteer holds a small wooden copy of the puppet. Bend the copy's elbow and the real puppet's elbow bends the same amount. No translation from "where my hand is" to "what the joints should do" is needed, because the controls already <em>are</em> joints.</p></div>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 260" role="img" aria-label="ALOHA leader-follower teleoperation: a human backdrives two small WidowX leader arms; their joint angles are copied to two larger ViperX follower arms; four cameras watch the workspace">
+    <rect class="f-gray" x="20" y="40" width="250" height="190" rx="10" style="fill-opacity:0.5"/>
+    <text x="145" y="30" text-anchor="middle" class="t-sm">operator side</text>
+    <rect class="f-gray" x="360" y="40" width="320" height="190" rx="10" style="fill-opacity:0.5"/>
+    <text x="520" y="30" text-anchor="middle" class="t-sm">robot side (inside a 20×20 mm extrusion cage)</text>
+    <!-- leader arms -->
+    <polyline class="ln-thick" points="60,200 60,160 95,130 125,150"/>
+    <circle class="d-blue" cx="60" cy="160" r="5"/><circle class="d-blue" cx="95" cy="130" r="5"/>
+    <polyline class="ln-thick" points="230,200 230,160 195,130 165,150"/>
+    <circle class="d-blue" cx="230" cy="160" r="5"/><circle class="d-blue" cx="195" cy="130" r="5"/>
+    <text x="145" y="200" text-anchor="middle" class="t-sm">2× WidowX 250</text>
+    <text x="145" y="216" text-anchor="middle" class="t-sm">"leaders", $3,300 each</text>
+    <text x="145" y="70" text-anchor="middle" class="t-sm">human backdrives the leaders</text>
+    <text x="145" y="86" text-anchor="middle" class="t-sm t-muted">3D-printed handle + scissor grip</text>
+    <!-- follower arms (bigger) -->
+    <polyline class="ln-thick" points="400,210 400,150 450,105 495,135"/>
+    <circle class="d-pink" cx="400" cy="150" r="6"/><circle class="d-pink" cx="450" cy="105" r="6"/>
+    <polyline class="ln-thick" points="640,210 640,150 590,105 545,135"/>
+    <circle class="d-pink" cx="640" cy="150" r="6"/><circle class="d-pink" cx="590" cy="105" r="6"/>
+    <text x="520" y="200" text-anchor="middle" class="t-sm">2× ViperX 300 6-DoF</text>
+    <text x="520" y="216" text-anchor="middle" class="t-sm">"followers", ≈$5,600 each</text>
+    <!-- cameras -->
+    <rect class="f-blue" x="505" y="50" width="30" height="18" rx="3"/><text x="550" y="64" class="t-sm">top</text>
+    <rect class="f-blue" x="505" y="165" width="30" height="18" rx="3"/><text x="520" y="160" text-anchor="middle" class="t-sm">front</text>
+    <rect class="f-blue" x="482" y="140" width="20" height="14" rx="3"/>
+    <rect class="f-blue" x="538" y="140" width="20" height="14" rx="3"/>
+    <text x="440" y="75" class="t-sm t-muted">wrist cams</text>
+    <line class="ln-muted" x1="470" y1="80" x2="490" y2="138"/>
+    <!-- joint copy arrow -->
+    <line class="ln" x1="272" y1="130" x2="358" y2="130" marker-end="url(#ah)"/>
+    <text x="315" y="120" text-anchor="middle" class="t-sm">joints</text>
+    <text x="315" y="150" text-anchor="middle" class="t-sm">50 Hz</text>
+  </svg>
+  <figcaption>Leader-follower teleoperation. The operator moves two small WidowX arms; their joint readings become position targets for two larger ViperX arms. Four webcams record the scene. Prices from Sec. III.</figcaption>
+</figure>
+
+<h3 id="aloha-parts">The parts list</h3>
+<ul>
+  <li><strong>Followers:</strong> two ViperX 300 6-DoF arms, about $5,600 each. From the spec table in Fig. 3: 6 DoF plus gripper, 750 mm reach, 1500 mm span, 750 g working payload, 1 mm repeatability and 5-8 mm accuracy. That accuracy figure is the whole point: the tasks need millimeter precision from arms that are accurate to several millimeters, so open-loop replay of a recorded trajectory cannot work, and the policy must close the loop through vision.</li>
+  <li><strong>Leaders:</strong> two WidowX 250 arms from the same manufacturer, $3,300 each, roughly scaled-down versions of the followers.</li>
+  <li><strong>Custom parts:</strong> 3D-printed "see-through" fingers with grip tape (so the wrist cameras can see between the fingers and thin plastic films can be held), a 3D-printed "handle and scissor" on each leader for continuous gripper control with less backdriving force, and a rubber-band load balancer that counteracts gravity on the leaders so sessions of more than 30 minutes are comfortable.</li>
+  <li><strong>Cameras:</strong> four Logitech C922x webcams streaming \(480 \times 640\) RGB: one on each follower wrist, one at the front (rotated 90 degrees to see more vertical space, Appendix B) and one on top.</li>
+  <li><strong>Frame:</strong> a cage of 20×20 mm aluminum extrusions braced with crossing steel cables.</li>
+  <li><strong>Rate:</strong> teleoperation and data recording both run at <strong>50 Hz</strong>. (Appendix B notes the webcams themselves stream at 30 fps, so some 50 Hz samples necessarily reuse a camera frame; the paper does not discuss how frames are synchronized.)</li>
+</ul>
+<p>The whole bimanual system costs under $20k ($18k, or $20k with optional add-ons like cameras, Appendix A), and non-experts can assemble it in under 2 hours. For comparison, Appendix A estimates DexPilot at about $100k for one arm and hand, and the Shadow Teleoperation System at $400k or more. ALOHA reproduced 14 of 15 tasks from the Shadow system's demo videos; the one it could not do (Baoding-ball rotation) needs a hand.</p>
+
+<h3 id="aloha-joint">Why joint-space mapping?</h3>
+<p>Most teleoperation systems map the operator's hand pose (from a VR controller or a camera) to the robot's end-effector pose, and then solve inverse kinematics (IK). ALOHA instead copies joint angles directly. The paper gives two reasons (Sec. III):</p>
+<ol>
+  <li><strong>Singularities.</strong> Fine manipulation often happens near kinematic singularities, and a 6-DoF arm has no redundancy to escape them. Off-the-shelf IK "fails frequently in this setting". A joint-to-joint copy never needs IK, stays inside joint limits, costs almost no computation and adds little latency.</li>
+  <li><strong>Mechanical filtering.</strong> The leader arm has real mass, which stops the operator from moving too fast and damps small hand tremors.</li>
+</ol>
+
+<h3 id="aloha-labels">Why record the leader, not the follower?</h3>
+<p>Here is the subtle point. The <span class="w-pink">action</span> label at time \(t\) is the leader's joint configuration, and the <span class="w-blue">observation</span> includes the follower's joint configuration. Why not label with the follower, which is where the robot actually went?</p>
+<p>Because a position-controlled servo exerts force through the <em>gap</em> between where it is told to go and where it is. When the operator squeezes a battery into its slot, the follower gets stuck against the spring while the leader keeps moving a bit further. The difference between the two is, through the PID gains, the pushing force. If you trained on follower positions, the target would equal the current position at the moment of contact, and the policy could never learn to push. As the paper puts it, "the amount of force applied is implicitly defined by the difference between them, through the low-level PID controller" (Sec. IV).</p>
+
+<div class="note"><span class="label">Practical note</span><p>This is a useful trick for any position-controlled arm without force sensing: log the commanded targets, not the measured joints, as your action labels. A gripper that is commanded to "closed" but stalls on a cup's rim is squeezing the cup; the label must say "closed".</p></div>
+
+<h2 id="opening-box">Opening the Box</h2>
+
+<p>Now let's open the black box one layer at a time. Inside there are two networks, and only one of them is used on the robot.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 760 330" role="img" aria-label="ACT architecture. Left, used only in training: a CVAE encoder reads a CLS token, the joints and the 100 demo actions and outputs the style variable z. Right, the policy: a ResNet-18 per camera, a transformer encoder over 1202 tokens, and a transformer decoder with 100 query slots that outputs the action chunk.">
+    <rect class="none" x="0" y="0" width="760" height="330"/>
+    <rect class="f-gray" x="10" y="10" width="190" height="310" rx="10" style="fill-opacity:0.45"/>
+    <text x="105" y="30" text-anchor="middle" class="t-sm">training only</text>
+    <rect class="f-yellow" x="25" y="110" width="160" height="80" rx="8"/>
+    <text x="105" y="140" text-anchor="middle">CVAE encoder</text>
+    <text x="105" y="160" text-anchor="middle" class="t-sm">transformer, 4 layers</text>
+    <text x="105" y="176" text-anchor="middle" class="t-sm">k + 2 = 102 tokens</text>
+    <rect class="f-gray" x="25" y="240" width="40" height="30" rx="4"/><text x="45" y="260" text-anchor="middle" class="t-sm">CLS</text>
+    <rect class="f-blue" x="70" y="240" width="45" height="30" rx="4"/><text x="92" y="260" text-anchor="middle" class="t-sm">joints</text>
+    <rect class="f-pink" x="120" y="240" width="65" height="30" rx="4"/><text x="152" y="260" text-anchor="middle" class="t-sm">a₁…a₁₀₀</text>
+    <line class="ln" x1="45" y1="240" x2="60" y2="192" marker-end="url(#ah)"/>
+    <line class="ln" x1="92" y1="240" x2="95" y2="192" marker-end="url(#ah)"/>
+    <line class="ln" x1="152" y1="240" x2="140" y2="192" marker-end="url(#ah)"/>
+    <text x="105" y="290" text-anchor="middle" class="t-sm t-muted">demo action chunk</text>
+    <rect class="f-orange" x="65" y="50" width="80" height="36" rx="8"/>
+    <text x="105" y="73" text-anchor="middle">μ, σ → z</text>
+    <line class="ln" x1="105" y1="110" x2="105" y2="88" marker-end="url(#ah)"/>
+    <!-- z to policy -->
+    <path class="ln" d="M145,68 C205,68 205,255 248,255" marker-end="url(#ah)"/>
+    <!-- policy -->
+    <rect class="f-blue" x="250" y="40" width="60" height="30" rx="4"/><text x="280" y="60" text-anchor="middle" class="t-sm">cam ×4</text>
+    <rect class="f-green" x="250" y="90" width="60" height="44" rx="6"/><text x="280" y="110" text-anchor="middle" class="t-sm">ResNet</text><text x="280" y="125" text-anchor="middle" class="t-sm">-18</text>
+    <line class="ln" x1="280" y1="70" x2="280" y2="88" marker-end="url(#ah)"/>
+    <text x="280" y="152" text-anchor="middle" class="t-sm t-muted">4×300 tokens</text>
+    <rect class="f-blue" x="250" y="185" width="60" height="30" rx="4"/><text x="280" y="205" text-anchor="middle" class="t-sm">joints</text>
+    <rect class="f-orange" x="250" y="240" width="60" height="30" rx="4"/><text x="280" y="260" text-anchor="middle" class="t-sm">z</text>
+    <text x="280" y="288" text-anchor="middle" class="t-sm t-muted">z: 32 numbers</text>
+    <rect class="f-green" x="370" y="90" width="150" height="160" rx="10"/>
+    <text x="445" y="150" text-anchor="middle">transformer</text>
+    <text x="445" y="170" text-anchor="middle">encoder</text>
+    <text x="445" y="192" text-anchor="middle" class="t-sm">4 layers</text>
+    <text x="445" y="208" text-anchor="middle" class="t-sm">1202 × 512</text>
+    <line class="ln" x1="310" y1="112" x2="368" y2="130" marker-end="url(#ah)"/>
+    <line class="ln" x1="310" y1="200" x2="368" y2="200" marker-end="url(#ah)"/>
+    <line class="ln" x1="310" y1="255" x2="368" y2="232" marker-end="url(#ah)"/>
+    <rect class="f-green" x="570" y="90" width="150" height="160" rx="10"/>
+    <text x="645" y="150" text-anchor="middle">transformer</text>
+    <text x="645" y="170" text-anchor="middle">decoder</text>
+    <text x="645" y="192" text-anchor="middle" class="t-sm">7 layers</text>
+    <text x="645" y="208" text-anchor="middle" class="t-sm">100 query slots</text>
+    <line class="ln" x1="520" y1="170" x2="568" y2="170" marker-end="url(#ah)"/>
+    <text x="544" y="160" text-anchor="middle" class="t-sm">K, V</text>
+    <rect class="f-gray" x="585" y="275" width="120" height="30" rx="4"/><text x="645" y="295" text-anchor="middle" class="t-sm">fixed pos. emb.</text>
+    <line class="ln" x1="645" y1="275" x2="645" y2="252" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="585" y="30" width="120" height="34" rx="6"/><text x="645" y="52" text-anchor="middle" class="t-sm">chunk 100 × 14</text>
+    <line class="ln" x1="645" y1="90" x2="645" y2="66" marker-end="url(#ah)"/>
+  </svg>
+  </div>
+  <figcaption>The whole model. Left (gray, training only): the CVAE encoder compresses a demo action chunk plus the joints into the style variable z. Right: the policy, which turns four images, the joints and z into a 100-step action chunk. Sizes from Sec. IV-C and Appendix C.</figcaption>
+</figure>
+
+<p>Reading the figure from left to right:</p>
+<ol>
+  <li><strong>The CVAE encoder</strong> (training only). A BERT-style transformer reads a learned [CLS] token, the current joints, and the <em>true</em> 100-step action chunk from the demonstration. From the [CLS] output it predicts the mean and spread of a 32-dimensional Gaussian, and samples the <span class="w-orange">style variable</span> \(\class{m-orange}{z}\). Its job is to summarize "how this particular demo went" in a few numbers. For speed it does not look at images.</li>
+  <li><strong>The image backbone.</strong> Each camera image goes through a ResNet-18, which turns \(480 \times 640 \times 3\) pixels into a \(15 \times 20\) grid of 512-dimensional feature vectors: 300 tokens per camera, 1200 in total.</li>
+  <li><strong>The transformer encoder.</strong> The 1200 image tokens, one joint token and one \(\class{m-orange}{z}\) token (1202 tokens of width 512) attend to each other for 4 layers. This is where views from different cameras get fused: a wrist-camera patch showing the battery edge can attend to a top-camera patch showing the remote.</li>
+  <li><strong>The transformer decoder.</strong> 100 fixed position embeddings, one per future timestep, cross-attend into the encoder's 1202 outputs for 7 layers. Each slot becomes a 512-vector, and a final linear head maps it to 14 joint targets.</li>
+</ol>
+<p>At test time the left box is thrown away and \(\class{m-orange}{z}\) is set to zero, the mean of its prior. On top of this network sit two inference-time tricks, <strong>action chunking</strong> and <strong>temporal ensembling</strong>, which decide how the predicted chunks become motor commands. Part 2 takes each piece in turn.</p>
+
+<h3 id="qa1">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why can't ALOHA simply replay a recorded demonstration open-loop?</dt>
+  <dd>The ViperX has 5-8 mm accuracy and objects are placed differently each time (randomized along a 15 cm line), while the tasks need millimeter precision. Only closed-loop visual feedback can absorb both errors.</dd>
+  <dt>What is the size of one action chunk, and how much time does it cover?</dt>
+  <dd>\(k \times 14 = 100 \times 14\) target joint positions (6 joints + 1 gripper for each of 2 arms), covering 100 steps at 50 Hz = 2 seconds.</dd>
+  <dt>Why are leader joint positions used as action labels?</dt>
+  <dd>Because the gap between commanded (leader) and actual (follower) positions is what makes the PID controller push. Follower labels would erase all information about contact force.</dd>
+  <dt>Which network is needed on the robot at test time?</dt>
+  <dd>Only the policy (ResNet-18 backbone, transformer encoder, transformer decoder). The CVAE encoder exists only to train it.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="chunking">Chunks Instead of Steps</h2>
+
+<p>The paper's central design choice starts from a fact about the data. ALOHA records at 50 Hz, and a demonstration lasts 8 to 14 seconds, so one episode is 400 to 700 timesteps (Sec. V-B). A single-step policy \(\pi_\theta(\class{m-pink}{a_t} \mid \class{m-blue}{s_t})\) has to make 400 to 700 decisions in a row without drifting, on hardware with millimeter tolerances. Each decision is a chance to step off the training distribution (concept 9).</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>"Action chunking" is a term from psychology and neuroscience (the paper cites Lai et al. [35]): a skilled typist does not plan "t", then "h", then "e"; the word "the" fires as one motor unit. A chunk of robot actions might be "grasp the corner of the candy wrapper" or "push the battery into the slot".</p></div>
+
+<p>So ACT models \(\pi_\theta(\class{m-pink}{a_{t:t+k}} \mid \class{m-blue}{s_t})\) instead of \(\pi_\theta(\class{m-pink}{a_t} \mid \class{m-blue}{s_t})\): from one observation, predict the next \(k\) actions. In the plain version, "every \(k\) steps, the agent receives an observation, generates the next \(k\) actions, and executes the actions in sequence" (Sec. IV-A). A 500-step episode becomes 5 decisions when \(k = 100\). The paper summarizes this as "a k-fold reduction in the effective horizon of the task"; in Part 3 we make that claim precise.</p>
+
+<div class="note"><span class="label">Notation</span><p>The paper writes \(a_{t:t+k}\) for a chunk of \(k\) actions. Read it Python-style, as the half-open range \(a_t, a_{t+1}, \dots, a_{t+k-1}\). (Taken literally as an inclusive range it would contain \(k+1\) actions; the architecture makes clear it is \(k\).)</p></div>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Timelines for a single-step policy that queries at every step, and a chunked policy with k equals 4 that queries at steps 0 and 4 and executes four actions from each query">
+    <text x="20" y="30" class="t-sm">single-step (k = 1)</text>
+    <g>
+      <rect class="f-pink" x="180" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="240" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="300" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="360" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="420" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="480" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="540" y="15" width="50" height="24" rx="4"/><rect class="f-pink" x="600" y="15" width="50" height="24" rx="4"/>
+      <circle class="d-blue" cx="205" cy="54" r="5"/><circle class="d-blue" cx="265" cy="54" r="5"/><circle class="d-blue" cx="325" cy="54" r="5"/><circle class="d-blue" cx="385" cy="54" r="5"/><circle class="d-blue" cx="445" cy="54" r="5"/><circle class="d-blue" cx="505" cy="54" r="5"/><circle class="d-blue" cx="565" cy="54" r="5"/><circle class="d-blue" cx="625" cy="54" r="5"/>
+    </g>
+    <text x="20" y="58" class="t-sm t-muted">8 queries</text>
+    <text x="20" y="120" class="t-sm">chunked (k = 4)</text>
+    <rect class="f-pink" x="180" y="105" width="230" height="24" rx="4"/>
+    <rect class="f-pink" x="420" y="105" width="230" height="24" rx="4"/>
+    <line class="ln-muted" x1="237" y1="105" x2="237" y2="129"/><line class="ln-muted" x1="294" y1="105" x2="294" y2="129"/><line class="ln-muted" x1="352" y1="105" x2="352" y2="129"/>
+    <line class="ln-muted" x1="477" y1="105" x2="477" y2="129"/><line class="ln-muted" x1="534" y1="105" x2="534" y2="129"/><line class="ln-muted" x1="592" y1="105" x2="592" y2="129"/>
+    <text x="208" y="122" text-anchor="middle" class="t-sm">â₀</text><text x="266" y="122" text-anchor="middle" class="t-sm">â₁</text><text x="323" y="122" text-anchor="middle" class="t-sm">â₂</text><text x="381" y="122" text-anchor="middle" class="t-sm">â₃</text>
+    <text x="448" y="122" text-anchor="middle" class="t-sm">â₄</text><text x="505" y="122" text-anchor="middle" class="t-sm">â₅</text><text x="563" y="122" text-anchor="middle" class="t-sm">â₆</text><text x="621" y="122" text-anchor="middle" class="t-sm">â₇</text>
+    <circle class="d-blue" cx="205" cy="144" r="5"/><circle class="d-blue" cx="445" cy="144" r="5"/>
+    <text x="20" y="148" class="t-sm t-muted">2 queries</text>
+    <line class="ln" x1="180" y1="180" x2="660" y2="180" marker-end="url(#ah)"/>
+    <g class="t-sm t-muted"><text x="205" y="198" text-anchor="middle">0</text><text x="265" y="198" text-anchor="middle">1</text><text x="325" y="198" text-anchor="middle">2</text><text x="385" y="198" text-anchor="middle">3</text><text x="445" y="198" text-anchor="middle">4</text><text x="505" y="198" text-anchor="middle">5</text><text x="565" y="198" text-anchor="middle">6</text><text x="625" y="198" text-anchor="middle">7</text></g>
+    <text x="664" y="198" class="t-sm">t</text>
+    <text x="20" y="190" class="t-sm"><tspan class="d-blue">●</tspan> = observe + query</text>
+  </svg>
+  <figcaption>Plain action chunking with k = 4 (like the top of the paper's Fig. 5). The single-step policy observes and decides 8 times; the chunked policy observes twice and executes each predicted chunk in full.</figcaption>
+</figure>
+
+<figure class="anim">
+  <video src="media/compounding_drift.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>A toy model of compounding error (our illustration, not the paper's experiment). Each policy query adds an error that grows the further the robot already is from the demonstrations. The single-step policy queries 60 times and leaves the training data; the chunked policy (k = 10) queries 6 times and stays inside it, even though each chunk query is given a 3× larger error.</figcaption>
+</figure>
+
+<h3 id="chunking-pauses">A second benefit: pauses and other non-Markovian habits</h3>
+<p>Human demonstrations contain things a single-step, state-only policy cannot represent. The paper's example is a <strong>pause</strong> in the middle of a demo (Sec. IV-A, citing Swamy et al. [61] on "temporally correlated confounders"). If the operator sometimes stops for half a second at a certain configuration, a Markovian policy sees the same state before, during and after the pause and has to output "stay" and "move on" from identical inputs. It may learn to pause forever, which is exactly what the paper reports for the baselines: "the robot can pause indefinitely for certain states" (Sec. V-C). A chunked policy predicts "pause for 20 steps, then move" as one unit, so the timing lives inside the chunk. Adding history to the input is the other classic fix, but history-conditioned policies are prone to <strong>causal confusion</strong> (de Haan et al. [12]): they can learn to copy their own previous action instead of reading the scene.</p>
+
+<h3 id="chunking-cost">The price: open-loop gaps</h3>
+<p>Plain chunking executes \(k\) actions with no new information. With \(k = 100\) the robot is blind for 2 seconds at a time, and new observations arrive "abruptly every k steps", which "can result in jerky robot motion" where one chunk ends and the next begins (Sec. IV-A). Push \(k\) to the episode length and you have pure open-loop playback from the first frame. The ablation in Part 4 shows both effects: success rises steeply from \(k = 1\) to \(k = 100\), then dips slightly at \(k = 200\) and \(400\). The fix for the jerkiness, without giving up chunking, is the next idea.</p>
+
+<h2 id="temporal-ensembling">Smoothing Without Lag: Temporal Ensembling</h2>
+
+<p>Instead of querying the policy every \(k\) steps, ACT queries it at <em>every</em> step and still predicts a full chunk each time. Now the chunks overlap. At timestep \(t\), the action for \(t\) has been predicted by the query at \(t\), by the query at \(t-1\) (as its second entry), by the query at \(t-2\) (as its third), and so on back to the query at \(t - k + 1\). That is up to \(k\) opinions about the same action, made from different observations.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 270" role="img" aria-label="Overlapping chunks with k equals 4. Rows are query times 0 to 3, columns are action timesteps 0 to 6. Column 3 holds four predictions, one from each query, combined with weights that are largest for the oldest prediction.">
+    <g class="t-sm t-muted"><text x="170" y="26" text-anchor="middle">0</text><text x="230" y="26" text-anchor="middle">1</text><text x="290" y="26" text-anchor="middle">2</text><text x="350" y="26" text-anchor="middle">3</text><text x="410" y="26" text-anchor="middle">4</text><text x="470" y="26" text-anchor="middle">5</text><text x="530" y="26" text-anchor="middle">6</text></g>
+    <text x="600" y="26" class="t-sm t-muted">action timestep</text>
+    <text x="20" y="58" class="t-sm">query at t=0</text>
+    <text x="20" y="98" class="t-sm">query at t=1</text>
+    <text x="20" y="138" class="t-sm">query at t=2</text>
+    <text x="20" y="178" class="t-sm">query at t=3</text>
+    <rect class="f-pink" x="146" y="40" width="48" height="26" rx="4"/><rect class="f-pink" x="206" y="40" width="48" height="26" rx="4"/><rect class="f-pink" x="266" y="40" width="48" height="26" rx="4"/><rect class="f-pink" x="326" y="40" width="48" height="26" rx="4"/>
+    <rect class="f-pink" x="206" y="80" width="48" height="26" rx="4"/><rect class="f-pink" x="266" y="80" width="48" height="26" rx="4"/><rect class="f-pink" x="326" y="80" width="48" height="26" rx="4"/><rect class="f-pink" x="386" y="80" width="48" height="26" rx="4"/>
+    <rect class="f-pink" x="266" y="120" width="48" height="26" rx="4"/><rect class="f-pink" x="326" y="120" width="48" height="26" rx="4"/><rect class="f-pink" x="386" y="120" width="48" height="26" rx="4"/><rect class="f-pink" x="446" y="120" width="48" height="26" rx="4"/>
+    <rect class="f-pink" x="326" y="160" width="48" height="26" rx="4"/><rect class="f-pink" x="386" y="160" width="48" height="26" rx="4"/><rect class="f-pink" x="446" y="160" width="48" height="26" rx="4"/><rect class="f-pink" x="506" y="160" width="48" height="26" rx="4"/>
+    <rect class="none s-purple" x="318" y="32" width="64" height="162" rx="8" style="stroke-width:2.5"/>
+    <text x="396" y="58" class="t-sm">w₀ = 1.00 (oldest)</text>
+    <text x="446" y="98" class="t-sm">w₁ = 0.61</text>
+    <text x="506" y="138" class="t-sm">w₂ = 0.37</text>
+    <text x="566" y="178" class="t-sm">w₃ = 0.22 (newest)</text>
+    <line class="ln" x1="350" y1="196" x2="350" y2="222" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="250" y="224" width="200" height="34" rx="6"/>
+    <text x="350" y="246" text-anchor="middle" class="t-sm">executed a₃ = Σ wᵢ Aᵢ / Σ wᵢ</text>
+    <text x="470" y="246" class="t-sm t-muted">(m = 0.5 here, for illustration)</text>
+  </svg>
+  <figcaption>Temporal ensembling with k = 4. At t = 3 the column holds four predictions for the same action. They are averaged with exponential weights. Following the paper, w₀ belongs to the <em>oldest</em> prediction, so with m &gt; 0 the oldest gets the largest weight.</figcaption>
+</figure>
+
+<p>ACT combines the predictions for the current step with an exponentially weighted average. Let \(\class{m-pink}{A_t[0]}, \dots, \class{m-pink}{A_t[n-1]}\) be the \(n\) predictions for timestep \(t\), ordered from oldest to newest. Algorithm 2 executes</p>
+
+<div class="keyeq">
+  <span class="label">Temporal ensemble (Algorithm 2, line 7)</span>
+  $$ \class{m-pink}{a_t} = \frac{\sum_{i=0}^{n-1} \class{m-purple}{w_i}\, \class{m-pink}{A_t[i]}}{\sum_{i=0}^{n-1} \class{m-purple}{w_i}}, \qquad \class{m-purple}{w_i} = \exp(-m\, i) \tag{1}$$
+</div>
+
+<p>Now the important detail, which is easy to get backwards. The paper says "\(w_0\) is the weight for the oldest action" (Sec. IV-A). Since \(\exp(-m \cdot 0) = 1\) and \(\exp(-m i)\) shrinks as \(i\) grows, a positive \(m\) gives the <strong>oldest</strong> prediction the <strong>largest</strong> weight and the newest prediction the smallest. This is the opposite of a usual exponential moving average, which favors recent data. The knob \(m\) sets how lopsided this is: "a smaller m means faster incorporation" of new observations. At \(m = 0\) all predictions count equally; at large \(m\) the robot essentially keeps executing its oldest plan, and new observations seep in slowly. The paper does not report the value of \(m\) it used. (The authors' public code uses \(m = 0.01\); with \(k = 100\) that makes the newest prediction's raw weight \(e^{-0.99} \approx 0.37\) of the oldest's, a gentle tilt rather than a cliff. Part 3 works out the exact consequences.)</p>
+
+<p>Why is this better than ordinary smoothing? The paper stresses the difference: "unlike typical smoothing, where the current action is aggregated with actions in adjacent timesteps, which leads to bias, we aggregate actions predicted for the same timestep" (Sec. IV-A). Averaging \(a_{t-1}, a_t, a_{t+1}\) cuts corners on any curved trajectory, which is a systematic error. Averaging several predictions of \(a_t\) itself only averages out the <em>noise</em> in the predictions. We prove both statements in Part 3. Temporal ensembling costs nothing at training time; it only needs one forward pass per control step, which at about 0.01 s per inference on an RTX 2080 Ti (Sec. IV-C) fits inside the 20 ms budget of a 50 Hz loop.</p>
+
+<figure class="anim">
+  <video src="media/temporal_ensembling.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Temporal ensembling in motion (k = 4, illustrative m = 0.5). A new chunk arrives every step; the highlighted column collects every prediction for the current step, the purple weights favor the oldest one, and their weighted average becomes the executed action.</figcaption>
+</figure>
+
+<h2 id="observation">Seeing With Four Eyes</h2>
+
+<p>Now let's follow one observation through the policy, with real tensor shapes. We drop the batch dimension (batch size is 8 in training, Table III).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 760 250" role="img" aria-label="Shape flow: each 480 by 640 by 3 image becomes a 15 by 20 by 512 feature map, then 300 tokens of width 512 with 2D positional encoding; four cameras give 1200 tokens; joints and z add two more for 1202 tokens; the encoder keeps 1202 by 512; the decoder outputs 100 by 512 and a linear head gives 100 by 14">
+    <rect class="none" x="0" y="0" width="760" height="250"/>
+    <rect class="f-blue" x="10" y="40" width="100" height="70" rx="6"/>
+    <text x="60" y="70" text-anchor="middle" class="t-sm">image</text><text x="60" y="88" text-anchor="middle" class="t-sm t-mono">480×640×3</text>
+    <line class="ln" x1="110" y1="75" x2="138" y2="75" marker-end="url(#ah)"/>
+    <text x="124" y="64" text-anchor="middle" class="t-sm t-muted">÷32</text>
+    <rect class="f-yellow" x="140" y="40" width="100" height="70" rx="6"/>
+    <text x="190" y="70" text-anchor="middle" class="t-sm">feature map</text><text x="190" y="88" text-anchor="middle" class="t-sm t-mono">15×20×512</text>
+    <line class="ln" x1="240" y1="75" x2="268" y2="75" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="270" y="40" width="110" height="70" rx="6"/>
+    <text x="325" y="64" text-anchor="middle" class="t-sm">flatten + 2D PE</text><text x="325" y="88" text-anchor="middle" class="t-sm t-mono">300×512</text>
+    <text x="190" y="135" text-anchor="middle" class="t-sm t-muted">ResNet-18 on each camera</text>
+    <text x="325" y="135" text-anchor="middle" class="t-sm t-muted">× 4 cameras</text>
+    <line class="ln" x1="380" y1="75" x2="408" y2="110" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="262" y="160" width="122" height="34" rx="6"/><text x="323" y="182" text-anchor="middle" class="t-sm t-mono">joints 14→512</text>
+    <rect class="f-orange" x="262" y="204" width="122" height="34" rx="6"/><text x="323" y="226" text-anchor="middle" class="t-sm t-mono">z 32→512</text>
+    <line class="ln" x1="384" y1="177" x2="408" y2="140" marker-end="url(#ah)"/>
+    <line class="ln" x1="384" y1="221" x2="410" y2="148" marker-end="url(#ah)"/>
+    <rect class="f-green" x="410" y="90" width="110" height="70" rx="6"/>
+    <text x="465" y="116" text-anchor="middle" class="t-sm">encoder ×4</text><text x="465" y="138" text-anchor="middle" class="t-sm t-mono">1202×512</text>
+    <line class="ln" x1="520" y1="125" x2="548" y2="125" marker-end="url(#ah)"/>
+    <rect class="f-green" x="550" y="90" width="100" height="70" rx="6"/>
+    <text x="600" y="116" text-anchor="middle" class="t-sm">decoder ×7</text><text x="600" y="138" text-anchor="middle" class="t-sm t-mono">100×512</text>
+    <line class="ln" x1="650" y1="125" x2="668" y2="125" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="670" y="90" width="80" height="70" rx="6"/>
+    <text x="710" y="116" text-anchor="middle" class="t-sm">linear</text><text x="710" y="138" text-anchor="middle" class="t-sm t-mono">100×14</text>
+    <rect class="f-gray" x="530" y="190" width="140" height="40" rx="6"/><text x="600" y="215" text-anchor="middle" class="t-sm t-mono">queries 100×512</text>
+    <line class="ln" x1="600" y1="190" x2="600" y2="162" marker-end="url(#ah)"/>
+  </svg>
+  </div>
+  <figcaption>Tensor shapes through the policy (Sec. IV-C, Appendix C). The CNN shrinks each side by 32; the four cameras give 1200 tokens; joints and z add two more.</figcaption>
+</figure>
+
+<ol>
+  <li><strong>Backbone.</strong> A ResNet-18 converts each \(480 \times 640 \times 3\) image into a \(15 \times 20 \times 512\) feature map. The numbers check out: ResNet-18 halves the resolution five times, a total factor of 32, and \(480/32 = 15\), \(640/32 = 20\); its last stage has 512 channels. (Appendix C's detailed diagram labels this map \(15 \times 20 \times 728\) and adds a \(728 \to 512\) projection. The main text's 512 matches what ResNet-18 actually outputs, so the 728 looks like a typo in the figure.)</li>
+  <li><strong>Tokens with locations.</strong> Flattening the \(15 \times 20\) grid gives 300 vectors of width 512 per camera. A 2D sinusoidal positional encoding is added so each token remembers which patch it came from.</li>
+  <li><strong>Four cameras, one sequence.</strong> Concatenating the four cameras gives \(4 \times 300 = 1200\) tokens. The paper does not say whether the cameras share one ResNet-18 or each have their own; Part 3 shows the 80M parameter count is consistent with a single shared backbone.</li>
+  <li><strong>Joints and style.</strong> The 14 joint readings and the 32-dimensional \(\class{m-orange}{z}\) are each projected to width 512 by their own linear layer, giving 1202 tokens in total.</li>
+  <li><strong>Transformer encoder.</strong> Four self-attention layers (8 heads, feed-forward width 3200, dropout 0.1, Table III) mix all 1202 tokens.</li>
+  <li><strong>Transformer decoder.</strong> The input is a fixed position embedding of shape \(100 \times 512\), one row per future step. The keys and values of its cross-attention come from the encoder's 1202 outputs. After 7 layers, a final projection maps each of the 100 rows from 512 numbers to 14 joint targets.</li>
+</ol>
+
+<div class="deeper"><span class="label">Going deeper</span><p>Why a transformer at all? The encoder has to fuse information across cameras and across space (is the battery edge in the wrist view aligned with the slot in the top view?), which is what self-attention does well. The decoder has to write a <em>coherent</em> sequence: slot 37 should not contradict slot 36. Because all 100 slots self-attend to each other inside the decoder, the network can keep the chunk smooth. This design comes almost directly from DETR [8], the object detector that first used "fixed query slots + cross-attention" to emit a whole set of outputs in one pass.</p></div>
+
+<div class="note"><span class="label">Outside the paper</span><p>If you use the LeRobot reimplementation of ACT, you will see its default decoder depth set to 1, with a code comment explaining that in the original ACT code only the first decoder layer's output ends up being used, so 1 layer reproduces the original behavior. The paper itself reports 7 decoder layers (Table III); keep this in mind when comparing parameter counts or ablating depth.</p></div>
+
+<h2 id="style">A Style Variable for Messy Humans</h2>
+
+<p>The last ingredient deals with the humans. Even a single operator never does a task the same way twice. In Prep Tape, "the exact position of the handover is different across each episode. The human has no visual or haptic reference to perform it in the same position" (Sec. V-B). People are also "more stochastic in regions where precision matters less" (Sec. IV-B): the reach toward the tape can vary a lot, while the pinch on the tape's edge cannot.</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>A tennis coach who films a pupil's serves sees many styles: some faster, some higher. If the coach writes down one average serve, it may be a serve nobody can hit. Better: describe each serve as "the serve, plus a little style dial", learn what the dial does, and then for the match pick the dial's most typical setting.</p></div>
+
+<p>ACT is trained as a <strong>conditional VAE</strong> (concept 14). The pieces map onto the CVAE like this:</p>
+<ul>
+  <li><strong>Decoder = the policy</strong> \(\pi_\theta(\class{m-pink}{\hat a_{t:t+k}} \mid \class{m-blue}{o_t}, \class{m-orange}{z})\): everything we described in the previous section, with \(\class{m-orange}{z}\) as one extra token.</li>
+  <li><strong>Encoder</strong> \(q_\phi(\class{m-orange}{z} \mid \class{m-pink}{a_{t:t+k}}, \class{m-blue}{\bar o_t})\): a BERT-like transformer encoder that reads the demo's true action chunk and \(\class{m-blue}{\bar o_t}\), the observation <em>without images</em> (only the 14 joint positions). The paper drops the images here "for faster training in practice" (Sec. IV-B).</li>
+  <li><strong>Prior</strong> \(p(\class{m-orange}{z}) = \mathcal{N}(0, I)\), not conditioned on the observation.</li>
+</ul>
+<p>The encoder's input sequence has \(k + 2 = 102\) tokens: a learned [CLS] token (as in BERT), the joints projected 14 → 512, and the 100 actions each projected 14 → 512 with a sinusoidal position embedding added (Appendix C). After 4 self-attention layers, only the [CLS] output is kept. A linear layer maps it from 512 to 64 numbers, read as the mean (32) and the spread (32) of a diagonal Gaussian. Using the reparameterization trick, a sample \(\class{m-orange}{z} = \mu + \sigma \odot \varepsilon\) is fed into the policy as its 1202nd token.</p>
+
+<p>The training signal is the usual CVAE pair: reconstruct the demo chunk from \((\class{m-blue}{o_t}, \class{m-orange}{z})\), and keep the encoder's distribution close to \(\mathcal{N}(0, I)\) with a KL penalty weighted by \(\beta = 10\) (Table III). The KL penalty is what makes \(\class{m-orange}{z}\) a "style" variable rather than a cheat code: if the encoder tried to pass the whole answer through \(\class{m-orange}{z}\), the KL term would charge for every bit of it. As the paper puts it, "higher β will result in less information transmitted in z" (Sec. IV-B). The decoder is therefore pushed to get everything it can from the observation, and \(\class{m-orange}{z}\) only carries what the observation cannot explain: speed, pauses, where exactly the handover happened.</p>
+
+<p>At test time there is no demo chunk to encode, so the encoder is discarded and \(\class{m-orange}{z}\) is set to 0, the mean of the prior. The policy becomes deterministic: the same observation always gives the same chunk. We justify this choice in Part 3.</p>
+
+<figure class="anim">
+  <video src="media/cvae_flow.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Training versus inference. In training, the CVAE encoder reads the demo chunk and joints, samples z, and the policy reconstructs the chunk (L1 loss plus β times KL). At inference the encoder disappears, z is fixed to 0, and the policy maps images and joints to a chunk.</figcaption>
+</figure>
+
+<p>How much does this matter? In the ablation (Fig. 8c), removing the CVAE objective (training the same network with only an L1 loss on the chunk) made "almost no difference" on scripted demonstrations, which are deterministic, but dropped success from 35.3% to 2% on human demonstrations. The style variable is not a nicety; it is what lets ACT learn from people.</p>
+
+<h3 id="qa2">Check your understanding</h3>
+<dl class="qa">
+  <dt>With k = 100 and temporal ensembling, how many predictions contribute to the action executed at step 250 of an episode?</dt>
+  <dd>100: the chunks from queries at steps 151 through 250 all cover step 250. (Near the start of an episode there are fewer: at step 3 only 4.)</dd>
+  <dt>In Eq. (1) with m = 0.5 and four predictions, which one gets the most weight?</dt>
+  <dd>The oldest, \(A_t[0]\), with normalized weight \(1/2.198 \approx 0.455\). The newest gets \(0.223/2.198 \approx 0.102\).</dd>
+  <dt>Why does the CVAE encoder see the true action chunk but the policy does not?</dt>
+  <dd>The encoder's job is to explain the demo after the fact (which style was used). The policy must act without knowing the future, so it only sees the observation and a z that, at test time, carries no demo information.</dd>
+  <dt>What does a larger β do to z?</dt>
+  <dd>It charges more for information in z, so less information flows through it and the policy relies more on the observation. With β very large, z carries nothing and ACT reduces to a deterministic regressor.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="derive-loss">From Likelihood to the ACT Loss</h2>
+
+<p>Now that we know what each piece does, let's derive the training objective properly. Here is the notation, following the paper.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th><th>Size in ACT</th></tr></thead>
+  <tbody>
+    <tr><td>\(\class{m-blue}{o_t}\)</td><td>observation at step \(t\): 4 images + follower joints</td><td>\(4 \times 480 \times 640 \times 3\), plus 14</td></tr>
+    <tr><td>\(\class{m-blue}{\bar o_t}\)</td><td>\(o_t\) without the images (joints only)</td><td>14</td></tr>
+    <tr><td>\(\class{m-pink}{a_{t:t+k}}\)</td><td>demo action chunk \(a_t, \dots, a_{t+k-1}\) (leader joint targets)</td><td>\(100 \times 14\)</td></tr>
+    <tr><td>\(\class{m-pink}{\hat a_{t:t+k}}\)</td><td>predicted chunk</td><td>\(100 \times 14\)</td></tr>
+    <tr><td>\(\class{m-orange}{z}\)</td><td>style variable</td><td>32</td></tr>
+    <tr><td>\(\pi_\theta(\hat a_{t:t+k} \mid o_t, z)\)</td><td>CVAE decoder = the policy</td><td>~ all parameters but the encoder</td></tr>
+    <tr><td>\(q_\phi(z \mid a_{t:t+k}, \bar o_t)\)</td><td>CVAE encoder (training only)</td><td>4-layer transformer</td></tr>
+    <tr><td>\(\beta\)</td><td>KL weight</td><td>10</td></tr>
+    <tr><td>\(k\), \(m\)</td><td>chunk size, ensemble decay</td><td>100, not reported</td></tr>
+  </tbody>
+</table></div>
+
+<p>The paper states the goal as maximizing the log-likelihood of demonstrated chunks, \(\min_\theta -\sum_{(s_t, a_{t:t+k}) \in \mathcal{D}} \log \pi_\theta(a_{t:t+k} \mid s_t)\), "with the standard VAE objective" (Sec. IV-B). Let's connect the two.</p>
+
+<ol class="deriv">
+  <li>$$ \log \pi_\theta(\class{m-pink}{a_{t:t+k}} \mid \class{m-blue}{o_t}) = \log \int \pi_\theta(\class{m-pink}{a_{t:t+k}} \mid \class{m-blue}{o_t}, \class{m-orange}{z})\; p(\class{m-orange}{z})\, d\class{m-orange}{z}, \qquad p(z) = \mathcal{N}(0, I) $$<p class="why">The policy is a latent variable model: draw a style from the prior, then a chunk given the observation and the style.</p></li>
+  <li>$$ \ge \mathbb{E}_{\class{m-orange}{z} \sim q_\phi(z \mid a_{t:t+k}, \bar o_t)}\big[\log \pi_\theta(\class{m-pink}{a_{t:t+k}} \mid \class{m-blue}{o_t}, \class{m-orange}{z})\big] - D_{\mathrm{KL}}\big(q_\phi(\class{m-orange}{z} \mid \class{m-pink}{a_{t:t+k}}, \class{m-blue}{\bar o_t}) \,\Vert\, \mathcal{N}(0, I)\big) $$<p class="why">The ELBO derivation of concept 11 works for <em>any</em> distribution over \(z\), so the encoder may look at whatever we have at training time. Giving it only \(\bar o_t\) instead of \(o_t\) is allowed; it can only make the bound looser, never invalid.</p></li>
+  <li>$$ \pi_\theta(\class{m-pink}{a} \mid \class{m-blue}{o}, \class{m-orange}{z}) = \prod_{j=1}^{N} \frac{1}{2b}\exp\!\left(-\frac{|a_j - \hat a_j(o, z)|}{b}\right), \qquad N = 14k = 1400 $$<p class="why">Choose the decoder's distribution: independent Laplace noise of fixed scale \(b\) around the network's output \(\hat a\), for each of the 1400 numbers in the chunk. This is the modeling choice that turns into an L1 loss (concept 8).</p></li>
+  <li>$$ -\log \pi_\theta(\class{m-pink}{a} \mid \class{m-blue}{o}, \class{m-orange}{z}) = \frac{1}{b}\,\big\lVert \class{m-pink}{a} - \class{m-pink}{\hat a}(o, z) \big\rVert_1 + N \log(2b) $$<p class="why">Take the negative log of the product: it becomes a sum of absolute errors (the L1 norm \(\lVert\cdot\rVert_1\)) plus a constant that does not depend on \(\theta\).</p></li>
+  <li>$$ -\mathrm{ELBO} = \frac{1}{b}\,\mathbb{E}_{q_\phi}\big\lVert \class{m-pink}{a} - \class{m-pink}{\hat a} \big\rVert_1 + D_{\mathrm{KL}}(q_\phi \,\Vert\, \mathcal{N}(0,I)) + \text{const} $$<p class="why">Substitute step 4 into the negative of step 2.</p></li>
+  <li>$$ b \cdot (-\mathrm{ELBO}) = \mathbb{E}_{q_\phi}\big\lVert \class{m-pink}{a} - \class{m-pink}{\hat a} \big\rVert_1 + b\, D_{\mathrm{KL}}(q_\phi \,\Vert\, \mathcal{N}(0,I)) + \text{const} $$<p class="why">Multiplying by the positive constant \(b\) does not change which \(\theta, \phi\) minimize it. The KL now carries a weight equal to the decoder's noise scale. Calling that weight \(\beta\) gives the ACT loss.</p></li>
+</ol>
+
+<div class="keyeq">
+  <span class="label">The ACT training loss (Algorithm 1, lines 9-11)</span>
+  $$ \mathcal{L}(\theta, \phi) = \underbrace{\big\lVert \class{m-pink}{\hat a_{t:t+k}} - \class{m-pink}{a_{t:t+k}} \big\rVert_1}_{\mathcal{L}_{\text{reconst}}} \;+\; \beta\, \underbrace{D_{\mathrm{KL}}\big(q_\phi(\class{m-orange}{z} \mid \class{m-pink}{a_{t:t+k}}, \class{m-blue}{\bar o_t}) \,\Vert\, \mathcal{N}(0, I)\big)}_{\mathcal{L}_{\text{reg}}}, \qquad \class{m-pink}{\hat a} = \pi_\theta(\class{m-blue}{o_t}, \class{m-orange}{z}),\; \class{m-orange}{z} = \mu_\phi + \sigma_\phi \odot \varepsilon \tag{2}$$
+</div>
+
+<p>Three remarks on Eq. (2):</p>
+<ul>
+  <li><strong>\(\beta\) as a noise level.</strong> Step 6 shows that \(\beta\) plays the role of the decoder's assumed noise scale \(b\). A large \(\beta\) says "demos are noisy, do not bother explaining small variations through \(z\)", which matches the β-VAE reading the paper cites [23]: higher \(\beta\) means less information in \(z\). The paper uses \(\beta = 10\). How the loss is reduced (summed or averaged over the 1400 action numbers and the 32 latent numbers) changes what a given \(\beta\) means numerically; the paper does not specify this, so treat 10 as a value tied to its implementation.</li>
+  <li><strong>L1 versus MSE.</strong> Algorithm 1 in the paper writes \(\mathcal{L}_{\text{reconst}} = \mathrm{MSE}(\hat a_{t:t+k}, a_{t:t+k})\), but Sec. IV-C says "We use L1 loss for reconstruction instead of the more common L2 loss: we noted that L1 loss leads to more precise modeling of the action sequence." The text is explicit about the choice, so we follow it; the algorithm box looks like a leftover. With MSE the derivation is identical with a Gaussian decoder (concept 3) in step 3.</li>
+  <li><strong>One sample of \(z\).</strong> The expectation over \(q_\phi\) is estimated with a single reparameterized sample per training example (Algorithm 1, line 7), which is unbiased for the gradient, as shown in concept 12.</li>
+</ul>
+
+<h3 id="derive-kl">The KL term in closed form</h3>
+<p>The encoder outputs a mean \(\mu_j\) and spread \(\sigma_j\) for each of the \(J = 32\) latent dimensions. By concept 13 the regularizer needs no sampling at all:</p>
+<div class="keyeq">
+  <span class="label">ACT's regularizer</span>
+  $$ \mathcal{L}_{\text{reg}} = \frac12 \sum_{j=1}^{32} \big(\mu_j^2 + \sigma_j^2 - 1 - \log \sigma_j^2\big) \tag{3}$$
+</div>
+<p>Differentiating shows what it does to the encoder:</p>
+<ol class="deriv">
+  <li>$$ \frac{\partial \mathcal{L}_{\text{reg}}}{\partial \mu_j} = \mu_j $$<p class="why">Only the \(\mu_j^2/2\) term depends on \(\mu_j\). The gradient pulls every mean toward 0.</p></li>
+  <li>$$ \frac{\partial \mathcal{L}_{\text{reg}}}{\partial \sigma_j} = \sigma_j - \frac{1}{\sigma_j} $$<p class="why">From \(\tfrac12\sigma_j^2\) we get \(\sigma_j\); from \(-\tfrac12\log\sigma_j^2 = -\log\sigma_j\) we get \(-1/\sigma_j\). This is zero only at \(\sigma_j = 1\): spreads are pulled toward 1, never to zero.</p></li>
+</ol>
+<p>So the KL term fights the reconstruction term. Reconstruction wants \(z\) to be a precise, informative code (large \(|\mu|\), tiny \(\sigma\)); the KL term wants every code to look like a draw from \(\mathcal{N}(0, I)\). The balance, set by \(\beta\), decides how much style information survives.</p>
+
+<h2 id="derive-z0">Why z = 0 at Test Time</h2>
+
+<p>At test time there is no demo chunk, so \(q_\phi\) cannot be evaluated. The policy needs some \(z\). The paper sets "z to be the mean of the prior distribution i.e. zero to deterministically decode" (Sec. IV-B), and Appendix C adds that this makes the policy deterministic, "benefiting policy evaluation". Why is this a sensible choice and not an arbitrary one?</p>
+
+<ol class="deriv">
+  <li>$$ \bar q_\phi(z) = \mathbb{E}_{(a, \bar o) \sim \mathcal{D}}\big[q_\phi(z \mid a, \bar o)\big] $$<p class="why">Define the <strong>aggregate posterior</strong>: the distribution of codes the decoder actually saw during training, pooled over the whole dataset.</p></li>
+  <li>$$ \mathbb{E}_{\mathcal{D}}\Big[D_{\mathrm{KL}}\big(q_\phi(z\mid a, \bar o) \,\Vert\, \mathcal{N}(0, I)\big)\Big] \;\ge\; D_{\mathrm{KL}}\big(\bar q_\phi \,\Vert\, \mathcal{N}(0, I)\big) $$<p class="why">KL is convex in its first argument, so the average of the KLs is at least the KL of the average (Jensen again, this time for a convex function). Driving the training regularizer down therefore also drives the pooled code distribution toward \(\mathcal{N}(0, I)\).</p></li>
+  <li>$$ \arg\max_z \mathcal{N}(z; 0, I) = \mathbb{E}_{\mathcal{N}(0,I)}[z] = 0 $$<p class="why">For a Gaussian the mode and the mean coincide. So \(z = 0\) is the single most typical code: it sits in the densest part of the region the decoder was trained on.</p></li>
+</ol>
+<p>In words: the KL term trains the decoder on codes that cluster around the origin, and \(z = 0\) asks it for its "most typical style" given the observation. With \(\beta = 10\) the codes are pushed hard toward the prior, so the decoder has seen plenty of codes near 0.</p>
+
+<p>Two cautions. First, \(z = 0\) does not mean "the average of all the demos". The decoder is nonlinear and conditions on the observation, so its output at \(z = 0\) is one coherent chunk, typically close to a common way of doing the task in that situation, not a blend of different ways. Second, one could sample \(z \sim \mathcal{N}(0, I)\) instead. A reason not to, which is our interpretation rather than the paper's: with temporal ensembling the robot averages 100 overlapping chunks, and if each query drew a different style, those chunks would disagree for reasons that have nothing to do with the scene, and the ensemble would average across styles, which is exactly the averaging the CVAE was meant to avoid. A fixed \(z\) keeps the chunks consistent with one another.</p>
+
+<h2 id="derive-horizon">Why Chunking Shrinks Compounding Error</h2>
+
+<p>The paper says chunking "implies a k-fold reduction in the effective horizon" (Sec. IV-A) but gives no derivation. Here is one, using the classic argument for the \(T^2\epsilon\) bound of behavior cloning (from Ross, Gordon and Bagnell [47] and the earlier Ross and Bagnell analysis it builds on), and then its chunked version. It makes clear what is gained and what has to be true for the gain to hold.</p>
+
+<p><strong>Setup.</strong> An episode has \(T\) steps with per-step cost \(c_t \in [0, 1]\) (say, 1 if the task is off track). The expert policy \(\pi^*\) and the dynamics are deterministic (a simplification). Let \(d_t^*\) be the distribution of the expert's state at step \(t\), and let the learner's error rate on the expert's states be \(\epsilon_t = P_{s \sim d_t^*}\big(\hat\pi(s) \ne \pi^*(s)\big)\), with average \(\epsilon = \frac1T\sum_t \epsilon_t\). Let \(D_t\) be the event that the learner's trajectory has <em>deviated</em> from the expert's at or before step \(t\).</p>
+
+<ol class="deriv">
+  <li>$$ P(\text{first deviation at step } s) \le \epsilon_s $$<p class="why">Before the first deviation, the learner has taken exactly the expert's actions from the same start, so it is in exactly the expert's state, distributed as \(d_s^*\). It deviates at \(s\) only if it makes a mistake on that state, which has probability at most \(\epsilon_s\).</p></li>
+  <li>$$ P(D_t) \le \sum_{s=1}^{t} \epsilon_s $$<p class="why">Union bound over the possible times of the first deviation.</p></li>
+  <li>$$ \mathbb{E}[c_t(\hat\pi)] \le \mathbb{E}[c_t(\pi^*)] + P(D_t) $$<p class="why">If no deviation has happened, the learner's cost at step \(t\) equals the expert's. If it has, the cost is at most 1.</p></li>
+  <li>$$ J(\hat\pi) = \sum_{t=1}^{T} \mathbb{E}[c_t(\hat\pi)] \le J(\pi^*) + \sum_{t=1}^{T}\sum_{s=1}^{t}\epsilon_s \le J(\pi^*) + T\sum_{s=1}^{T}\epsilon_s = J(\pi^*) + T^2 \epsilon $$<p class="why">Sum step 3 over time. Each inner sum is at most the full sum \(T\epsilon\), and there are \(T\) outer terms. The bound is quadratic because a mistake at step \(s\) can cost up to 1 at <em>every</em> later step.</p></li>
+</ol>
+
+<p>Now the chunked policy. It only decides at steps \(0, k, 2k, \dots\): there are \(H = T/k\) decision points, and between them it replays its chunk. Let \(\epsilon_c\) be the probability that a predicted chunk deviates from the expert's chunk when queried at an expert state (averaged over the \(H\) decision points).</p>
+
+<ol class="deriv">
+  <li>$$ P(D_t) \le \sum_{j \,:\, jk \le t} \epsilon_{c,j} $$<p class="why">A deviation can only start at a decision point; between decision points the learner executes a chunk it already committed to. Same union bound as before, but over at most \(H\) terms.</p></li>
+  <li>$$ J(\hat\pi_{\text{chunk}}) \le J(\pi^*) + T\sum_{j=1}^{H}\epsilon_{c,j} = J(\pi^*) + T H \epsilon_c $$<p class="why">Repeat steps 3 and 4: \(T\) time steps, each charged at most the total deviation probability.</p></li>
+</ol>
+
+<div class="keyeq">
+  <span class="label">Chunked behavior cloning bound</span>
+  $$ J(\hat\pi_{\text{chunk}}) \;\le\; J(\pi^*) + \frac{T^2}{k}\,\epsilon_c \tag{4}$$
+</div>
+
+<p>Compared with \(T^2\epsilon\), the extra cost shrinks by the factor \(k\) when the per-chunk error \(\epsilon_c\) is about as small as the per-step error \(\epsilon\). With \(T = 500\) and \(k = 100\) the number of decisions drops from 500 to 5. That is the precise sense of "a k-fold reduction in the effective horizon".</p>
+
+<p>The derivation also shows where the argument can fail, which matches what the experiments see:</p>
+<ul>
+  <li><strong>The chunk error must not grow like \(k\).</strong> A chunk deviates if any of its \(k\) actions deviates, so the crude bound \(\epsilon_c \le k\epsilon\) would cancel the whole gain. The gain is real only if errors within a chunk are strongly correlated (one coherent plan that is either right or wrong), which is plausible for smooth human motion and for behaviors such as pauses that a chunk represents and a single-step policy cannot.</li>
+  <li><strong>Deterministic dynamics was assumed.</strong> On a real robot, disturbances push the state off course even when every action is "right". Inside a chunk the policy cannot react, so very long chunks pay for their open-loop gaps. This is the paper's explanation for the dip at \(k = 200, 400\): "the lack of reactive behavior and the difficulty in modeling long action sequences" (Sec. VI-A).</li>
+  <li><strong>Temporal ensembling changes the picture.</strong> With ensembling the policy is queried at every step, so the clean "\(T/k\) decisions" count no longer applies. Each executed action is instead a consensus of 100 plans made at different times. The chunk-size ablation in the paper was run without ensembling, which is the setting where Eq. (4) applies.</li>
+</ul>
+
+<h2 id="derive-te">The Temporal Ensemble, Exactly</h2>
+
+<p>Let's take Eq. (1) apart. Write \(r = e^{-m}\), so \(\class{m-purple}{w_i} = r^i\), and suppose \(n\) predictions are available (\(n = k\) once the episode is under way).</p>
+
+<ol class="deriv">
+  <li>$$ \sum_{i=0}^{n-1} r^i = \frac{1 - r^n}{1 - r} \quad (r \ne 1) $$<p class="why">The finite geometric series: multiply the sum by \(1 - r\) and every term but the first and last cancels.</p></li>
+  <li>$$ \tilde w_i = \frac{\class{m-purple}{w_i}}{\sum_j \class{m-purple}{w_j}} = \frac{r^i (1 - r)}{1 - r^n} $$<p class="why">Normalized weights: divide each weight by the total from step 1. They sum to 1, so Eq. (1) is a convex combination \(a_t = \sum_i \tilde w_i A_t[i]\).</p></li>
+  <li>$$ m \to 0:\;\; \tilde w_i \to \frac1n, \qquad m \to \infty:\;\; \tilde w_0 \to 1 $$<p class="why">As \(r \to 1\), both \(1 - r\) and \(1 - r^n\) go to zero with ratio \(1/n\) (L'Hôpital, or \(1 - r^n = (1 - r)(1 + r + \dots + r^{n-1})\)). As \(r \to 0\), only the \(i = 0\) term survives. So \(m\) slides between a plain average and "trust only the oldest plan".</p></li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Normalized temporal ensemble weights over 100 predictions, from oldest (index 0) to newest (index 99), for m equals 0 (flat at 0.01), m equals 0.01 (from 0.0157 down to 0.0058) and m equals 0.05 (from 0.049 down to nearly 0)">
+    <line class="ln" x1="70" y1="200" x2="660" y2="200"/>
+    <line class="ln" x1="70" y1="200" x2="70" y2="24"/>
+    <g class="t-sm t-muted">
+      <text x="62" y="204" text-anchor="end">0</text>
+      <text x="62" y="170" text-anchor="end">0.01</text>
+      <text x="62" y="102" text-anchor="end">0.03</text>
+      <text x="62" y="34" text-anchor="end">0.05</text>
+      <text x="70" y="220" text-anchor="middle">0 (oldest)</text>
+      <text x="650" y="220" text-anchor="middle">99 (newest)</text>
+      <text x="360" y="240" text-anchor="middle">prediction index i</text>
+    </g>
+    <line class="ln-muted" x1="70" y1="166" x2="660" y2="166"/>
+    <polyline class="s-gray" style="stroke: var(--s-gray); stroke-width:2.5; fill:none" points="70,166 650,166"/>
+    <polyline class="s-purple" style="stroke-width:2.5" points="70,146 105,150 140,153 175,155 211,158 246,160 281,163 316,165 351,167 386,169 422,171 457,172 492,174 527,175 562,177 597,178 632,180 650,180"/>
+    <polyline class="s-orange" style="stroke-width:2.5" points="70,33 105,76 140,108 175,132 211,150 246,163 281,172 316,180 351,185 386,189 422,192 457,194 492,195 527,197 562,197 597,198 632,199 650,199"/>
+    <text x="450" y="160" class="t-sm">m = 0 (uniform, 0.01 each)</text>
+    <text x="230" y="192" class="t-sm">m = 0.01</text>
+    <text x="120" y="60" class="t-sm">m = 0.05</text>
+  </svg>
+  <figcaption>Normalized weights w̃ᵢ for k = 100. With the paper's convention the oldest prediction (left) is weighted most. At m = 0.01 the tilt is gentle (0.0157 for the oldest versus 0.0058 for the newest); at m = 0.05 the newest half of the predictions carries under 8% of the weight.</figcaption>
+</figure>
+
+<h3 id="te-bias">Unbiased, unlike smoothing</h3>
+<p>Model each prediction as the right action plus an error: \(A_t[i] = a_t^\star + e_i\) with \(\mathbb{E}[e_i] = 0\).</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}[a_t] = \sum_i \tilde w_i\, \mathbb{E}[a_t^\star + e_i] = a_t^\star \sum_i \tilde w_i = a_t^\star $$<p class="why">Linearity of expectation and \(\sum_i \tilde w_i = 1\). Any weighting, with any \(m\), gives an unbiased estimate of the action for step \(t\).</p></li>
+  <li>$$ \tfrac13\big(a^\star(t - \Delta) + a^\star(t) + a^\star(t + \Delta)\big) = a^\star(t) + \tfrac{\Delta^2}{3}\,\ddot a^\star(t) + O(\Delta^4) $$<p class="why">Ordinary smoothing averages <em>neighboring</em> actions. Taylor-expand \(a^\star(t \pm \Delta) = a^\star \pm \Delta \dot a^\star + \tfrac{\Delta^2}{2}\ddot a^\star \pm \dots\): the odd terms cancel, but the curvature terms add up to a bias of \(\tfrac{\Delta^2}{3}\ddot a^\star\), nonzero wherever the motion bends. That is the "bias" the paper warns about.</p></li>
+</ol>
+
+<h3 id="te-variance">How much noise does it remove?</h3>
+<ol class="deriv">
+  <li>$$ \operatorname{Var}[a_t] = \sum_{i,j} \tilde w_i \tilde w_j \operatorname{Cov}[e_i, e_j] $$<p class="why">Variance of a weighted sum.</p></li>
+  <li>$$ = \sigma^2\Big[\sum_i \tilde w_i^2 + \rho \sum_{i \ne j} \tilde w_i \tilde w_j\Big] = \sigma^2\Big[\rho + (1 - \rho)\sum_i \tilde w_i^2\Big] $$<p class="why">Assume each error has variance \(\sigma^2\) and every pair has correlation \(\rho\). Then use \(\big(\sum_i \tilde w_i\big)^2 = 1 = \sum_i \tilde w_i^2 + \sum_{i\ne j}\tilde w_i \tilde w_j\).</p></li>
+</ol>
+<p>With independent errors (\(\rho = 0\)) the variance falls by the factor \(n_{\text{eff}} = 1 / \sum_i \tilde w_i^2\). For \(k = 100\): \(n_{\text{eff}} = 100\) at \(m = 0\), about 92 at \(m = 0.01\), about 40 at \(m = 0.05\). The correlated part \(\rho\sigma^2\) cannot be averaged away: if every chunk makes the same mistake, the ensemble makes it too. This is consistent with the ablation: ensembling helps the parametric methods (whose errors are partly noise) and hurts VINN, which retrieves real demo actions rather than noisy predictions (Sec. VI-A).</p>
+
+<h3 id="te-lag">The price: a ramp-shaped reaction</h3>
+<p>Suppose at step \(t_0\) something in the scene changes and every prediction made from then on changes by the same amount \(\Delta a\). After \(j\) more steps, only the newest \(j\) predictions in the window know about it, so the executed action has moved by</p>
+$$ \Delta a \cdot \sum_{i = n - j}^{n-1} \tilde w_i , $$
+<p>a fraction that grows from 0 to 1 over \(n = k\) steps. With uniform weights it is a straight ramp, \(j/100\). With \(m = 0.01\) it is a little slower: 6.1% after 10 steps (0.2 s), 37.8% after 50 steps (1 s), and the full change only after 100 steps (2 s). So "a smaller m means faster incorporation" is exactly this ramp getting steeper. Temporal ensembling buys smoothness by reacting gradually; the paper's tasks are slow and quasi-static enough that this was a good trade (+3.3% for ACT, Fig. 8b), but a fast dynamic task would feel the lag. Later work on real-time chunking revisits this trade-off.</p>
+
+<h2 id="derive-shapes">Counting Shapes and Parameters</h2>
+
+<p>The paper says the model "has around 80M parameters" (Sec. IV-C). Let's check that from Table III, using standard transformer layers (biases and layer norms included).</p>
+<ol class="deriv">
+  <li>$$ \underbrace{4(512^2 + 512)}_{\text{Q, K, V, out}} + \underbrace{2\cdot 512 \cdot 3200 + 3200 + 512}_{\text{feed-forward}} + \underbrace{2 \cdot 2 \cdot 512}_{\text{2 layer norms}} \approx 4.33\text{M} $$<p class="why">One encoder layer with hidden size 512 and feed-forward size 3200.</p></li>
+  <li>$$ 2 \cdot 4(512^2 + 512) + (2 \cdot 512 \cdot 3200 + 3712) + 3 \cdot 2 \cdot 512 \approx 5.38\text{M} $$<p class="why">One decoder layer: self-attention and cross-attention, one feed-forward block, three layer norms.</p></li>
+  <li>$$ \underbrace{4 \times 4.33}_{\text{obs. encoder}} + \underbrace{7 \times 5.38}_{\text{decoder}} + \underbrace{4 \times 4.33}_{\text{CVAE encoder}} + \underbrace{11.2}_{\text{ResNet-18}} \approx 83.5\text{M} $$<p class="why">Add the three transformers and one ResNet-18 without its classification head (about 11.2M). The small linear projections add well under 1M.</p></li>
+</ol>
+<p>About 83.5M, matching "around 80M". Four separate ResNet-18s would add another 33.5M (about 117M in total), so the reported count suggests one backbone shared by all four cameras. This is our inference from the numbers; the paper does not say it.</p>
+<p>Compute: the observation encoder's self-attention builds a \(1202 \times 1202 \approx 1.44\)M-entry score table per head per layer, \(1.44\text{M} \times 8 \times 4 \approx 46\)M scores per forward pass. The decoder's cross-attention is much cheaper, \(100 \times 1202\) per head per layer. All of it runs in about 0.01 s on an RTX 2080 Ti (Sec. IV-C), which leaves room for one query every 20 ms.</p>
+
+<h3 id="qa3">Check your understanding</h3>
+<dl class="qa">
+  <dt>Eq. (2) uses an L1 loss. What decoder distribution does that correspond to, and what does β correspond to?</dt>
+  <dd>A factorized Laplace distribution around \(\hat a\) with fixed scale \(b\); after multiplying the negative ELBO by \(b\), the KL weight is \(\beta = b\).</dd>
+  <dt>What are the gradients of the KL term with respect to \(\mu_j\) and \(\sigma_j\)?</dt>
+  <dd>\(\mu_j\) and \(\sigma_j - 1/\sigma_j\): means are pulled to 0, spreads to 1.</dd>
+  <dt>In Eq. (4), what has to be true about \(\epsilon_c\) for chunking to help?</dt>
+  <dd>It must grow much more slowly than \(k\epsilon\), that is, errors inside a chunk must be correlated (a chunk is one coherent decision). Otherwise the union bound \(\epsilon_c \le k\epsilon\) cancels the gain.</dd>
+  <dt>With \(k = 4\) and \(m = 0.5\), write the executed action as a convex combination.</dt>
+  <dd>\(a_t \approx 0.455\,A_t[0] + 0.276\,A_t[1] + 0.167\,A_t[2] + 0.102\,A_t[3]\), oldest first.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="algorithms">Training and Inference, Step by Step</h2>
+
+<p>Here are the paper's Algorithms 1 and 2, written out with the details from Sec. IV and Appendix C filled in (and the L1 loss the text specifies).</p>
+
+<pre class="algo"><code>Algorithm 1  ACT training  (one model per task, trained from scratch)
+Given: demos D (50 per task; 100 for Thread Velcro), chunk size k = 100, beta = 10
+ 1: for iteration n = 1, 2, ... do
+ 2:   sample a batch of 8 timesteps t from D; for each:
+ 3:     o_t  = 4 images (480x640x3) + follower joints (14)
+ 4:     a    = leader joint targets a_t ... a_{t+k-1}         # k x 14
+ 5:     # CVAE encoder (training only)
+ 6:     tokens = [CLS] , Linear(joints) , Linear(a) + PosEmb  # (k+2) x 512
+ 7:     h      = TransformerEncoder_4(tokens)[CLS]            # 512
+ 8:     mu, logvar = Linear_512->64(h)                        # 32 + 32
+ 9:     z      = mu + exp(logvar/2) * eps,  eps ~ N(0, I)     # reparameterize
+10:     # policy = CVAE decoder
+11:     F      = [ResNet18(img_c) + 2D PosEmb for c in 4 cams]# 1200 x 512
+12:     memory = TransformerEncoder_4(F , Linear(joints) , Linear(z))   # 1202 x 512
+13:     a_hat  = Linear_512->14(TransformerDecoder_7(PosEmb_k, memory)) # k x 14
+14:   L = L1(a_hat, a) + beta * KL(N(mu, exp(logvar)) || N(0, I))
+15:   update all parameters with Adam (lr 1e-5)
+16: keep the checkpoint with the lowest validation loss</code></pre>
+
+<pre class="algo"><code>Algorithm 2  ACT inference with temporal ensembling  (50 Hz)
+Given: trained policy pi, episode length T, decay m
+ 1: buffers B[0 : T+k]   # B[t] collects every prediction made for timestep t
+ 2: for t = 0, 1, ..., T-1 do
+ 3:   a_hat[0 : k] = pi(o_t, z = 0)            # deterministic chunk, k x 14
+ 4:   for j = 0 .. k-1: append a_hat[j] to B[t + j]
+ 5:   A = B[t]                                  # ordered oldest -> newest
+ 6:   w_i = exp(-m * i)  for i = 0 .. len(A)-1  # w_0 = oldest = largest
+ 7:   a_t = sum_i w_i * A[i] / sum_i w_i
+ 8:   send a_t as joint position targets to the Dynamixel PID controllers</code></pre>
+
+<p>Without temporal ensembling, line 3 runs only when \(t\) is a multiple of \(k\), and the robot executes the stored chunk in between.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td>Learning rate / batch size</td><td>1e-5 / 8</td><td>Table III</td></tr>
+    <tr><td>Encoder layers / decoder layers</td><td>4 / 7</td><td>Table III</td></tr>
+    <tr><td>Hidden dim / feed-forward dim / heads</td><td>512 / 3200 / 8</td><td>Table III</td></tr>
+    <tr><td>Chunk size \(k\)</td><td>100</td><td>Table III</td></tr>
+    <tr><td>KL weight \(\beta\)</td><td>10</td><td>Table III</td></tr>
+    <tr><td>Dropout</td><td>0.1</td><td>Table III</td></tr>
+    <tr><td>Style variable size</td><td>32</td><td>Fig. 11</td></tr>
+    <tr><td>CVAE encoder</td><td>4 self-attention layers, \(k+2\) tokens</td><td>Fig. 11, App. C</td></tr>
+    <tr><td>Parameters / training time</td><td>≈80M / ≈5 h on one 11 GB RTX 2080 Ti</td><td>Sec. IV-C</td></tr>
+    <tr><td>Inference time</td><td>≈0.01 s per query</td><td>Sec. IV-C</td></tr>
+    <tr><td>Control / recording rate</td><td>50 Hz</td><td>Sec. III</td></tr>
+    <tr><td>Demos per task</td><td>50 (Thread Velcro: 100), 10-20 min of data</td><td>Sec. V-B</td></tr>
+    <tr><td>Ensemble decay \(m\)</td><td>not reported</td><td></td></tr>
+  </tbody>
+</table></div>
+
+<p>Two things stand out. The learning rate of 1e-5 with batch size 8 is small and conservative, and each task gets its own model trained from scratch: there is no pretraining across tasks. And the data budget is tiny by modern standards: 50 demos is about 10 minutes of robot time (30-60 minutes of wall-clock time including resets and operator mistakes).</p>
+
+<h2 id="results">Tasks and Results</h2>
+
+<p>The paper evaluates on 8 bimanual tasks: 6 on the real ALOHA and 2 in MuJoCo simulation (Sec. V-A, Figs. 6 and 7). Every real task randomizes the object's position along a 15 cm line; the simulated tasks randomize in 2D regions.</p>
+<ul>
+  <li><strong>Slide Ziploc</strong> (real): left arm grasps the bag, right arm pinches the slider and unzips. The bag is dropped from ~5 cm to randomize how it crumples.</li>
+  <li><strong>Slot Battery</strong> (real): right arm grasps a battery and places it in a remote's slot; the left arm holds the remote down against the spring while the right fingertips push the battery home.</li>
+  <li><strong>Open Cup</strong> (real): the cup is too small to grasp from the side, so the right gripper tips it over and nudges it into the open left gripper, which lifts it; the right fingers then pry off the translucent lid.</li>
+  <li><strong>Thread Velcro</strong> (real): pick up a black velcro tie, grasp its tail mid-air, and insert one end into a 3 mm × 25 mm loop on the other end. A few millimeters of error at the first grasp become more than 10 mm by the insertion.</li>
+  <li><strong>Prep Tape</strong> (real): grasp tape, pull and cut it on the dispenser blade, hand the segment over mid-air, and hang it on the edge of a box.</li>
+  <li><strong>Put On Shoe</strong> (real): lift a velcro-strap shoe, push it onto a fixed mannequin foot, support it from below, and fasten the strap.</li>
+  <li><strong>Transfer Cube</strong> (sim): pick up a red cube and hand it to the other gripper, with about 1 cm of clearance.</li>
+  <li><strong>Bimanual Insertion</strong> (sim): each arm picks up one part (peg or socket) and they insert mid-air with about 5 mm of clearance.</li>
+</ul>
+<p>Baselines are BC-ConvMLP (a CNN plus MLP, single-step), BeT (a transformer over an observation history with discretized actions plus offsets and a frozen pretrained visual encoder), RT-1 (a transformer over a 6-frame history with 256 action bins), and VINN (nearest-neighbor retrieval over pretrained visual features). All baselines were tuned on Transfer Cube (Appendix D). Simulation results average 3 seeds × 50 episodes; real results are 1 seed × 25 trials.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th class="num">Cube: touch</th><th class="num">lift</th><th class="num">transfer</th><th class="num">Insert.: grasp</th><th class="num">contact</th><th class="num">insert</th></tr></thead>
+  <tbody>
+    <tr><td>BC-ConvMLP</td><td class="num">34 | 3</td><td class="num">17 | 1</td><td class="num">1 | 0</td><td class="num">5 | 0</td><td class="num">1 | 0</td><td class="num">1 | 0</td></tr>
+    <tr><td>BeT</td><td class="num">60 | 16</td><td class="num">51 | 13</td><td class="num">27 | 1</td><td class="num">21 | 0</td><td class="num">4 | 0</td><td class="num">3 | 0</td></tr>
+    <tr><td>RT-1</td><td class="num">44 | 4</td><td class="num">33 | 2</td><td class="num">2 | 0</td><td class="num">2 | 0</td><td class="num">0 | 0</td><td class="num">1 | 0</td></tr>
+    <tr><td>VINN</td><td class="num">13 | 17</td><td class="num">9 | 11</td><td class="num">3 | 0</td><td class="num">6 | 0</td><td class="num">1 | 0</td><td class="num">1 | 0</td></tr>
+    <tr><td><strong>ACT</strong></td><td class="num"><strong>97 | 82</strong></td><td class="num"><strong>90 | 60</strong></td><td class="num"><strong>86 | 50</strong></td><td class="num"><strong>93 | 76</strong></td><td class="num"><strong>90 | 66</strong></td><td class="num"><strong>32 | 20</strong></td></tr>
+  </tbody>
+</table></div>
+<p>Simulated tasks, success rate in % for each subtask stage, written as [scripted demos | human demos] (Table I). ACT beats the best baseline's final success by 59, 49, 29 and 20 points across the four columns of final results.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Real task (stages)</th><th>ACT, per stage (%)</th><th class="num">ACT final</th><th class="num">best baseline final</th></tr></thead>
+  <tbody>
+    <tr><td>Slide Ziploc (grasp, pinch, open)</td><td>92, 96, 88</td><td class="num">88</td><td class="num">0</td></tr>
+    <tr><td>Slot Battery (grasp, place, insert)</td><td>100, 100, 96</td><td class="num">96</td><td class="num">0</td></tr>
+    <tr><td>Open Cup (tip over, grasp, open lid)</td><td>100, 96, 84</td><td class="num">84</td><td class="num">0 (BeT)</td></tr>
+    <tr><td>Thread Velcro (lift, grasp, insert)</td><td>92, 40, 20</td><td class="num">20</td><td class="num">0 (BeT)</td></tr>
+    <tr><td>Prep Tape (grasp, cut, handover, hang)</td><td>96, 92, 72, 64</td><td class="num">64</td><td class="num">0 (BeT)</td></tr>
+    <tr><td>Put On Shoe (lift, insert, support, secure)</td><td>100, 92, 92, 92</td><td class="num">92</td><td class="num">0 (BeT)</td></tr>
+  </tbody>
+</table></div>
+<p>Real-world tasks, 25 trials each (Tables I and II). For the last four tasks only BeT, the strongest baseline, was run. (For Slide Ziploc the table reports 96% at the second stage and 92% at the first; we copy the numbers as printed.)</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 350" role="img" aria-label="Horizontal bar chart of final success rates. ACT: cube transfer 86 scripted and 50 human, insertion 32 and 20, slide ziploc 88, slot battery 96, open cup 84, thread velcro 20, prep tape 64, put on shoe 92. Best baseline: 27, 1, 3, 0, and 0 for every real task.">
+    <g class="t-sm">
+      <text x="210" y="34" text-anchor="end">Cube transfer (scripted)</text>
+      <text x="210" y="62" text-anchor="end">Cube transfer (human)</text>
+      <text x="210" y="90" text-anchor="end">Insertion (scripted)</text>
+      <text x="210" y="118" text-anchor="end">Insertion (human)</text>
+      <text x="210" y="146" text-anchor="end">Slide Ziploc</text>
+      <text x="210" y="174" text-anchor="end">Slot Battery</text>
+      <text x="210" y="202" text-anchor="end">Open Cup</text>
+      <text x="210" y="230" text-anchor="end">Thread Velcro</text>
+      <text x="210" y="258" text-anchor="end">Prep Tape</text>
+      <text x="210" y="286" text-anchor="end">Put On Shoe</text>
+    </g>
+    <line class="ln" x1="220" y1="14" x2="220" y2="296"/>
+    <g>
+      <rect class="f-pink" x="220" y="20" width="344" height="12"/><rect class="f-gray" x="220" y="33" width="108" height="6"/>
+      <rect class="f-pink" x="220" y="48" width="200" height="12"/><rect class="f-gray" x="220" y="61" width="4" height="6"/>
+      <rect class="f-pink" x="220" y="76" width="128" height="12"/><rect class="f-gray" x="220" y="89" width="12" height="6"/>
+      <rect class="f-pink" x="220" y="104" width="80" height="12"/>
+      <rect class="f-pink" x="220" y="132" width="352" height="12"/>
+      <rect class="f-pink" x="220" y="160" width="384" height="12"/>
+      <rect class="f-pink" x="220" y="188" width="336" height="12"/>
+      <rect class="f-pink" x="220" y="216" width="80" height="12"/>
+      <rect class="f-pink" x="220" y="244" width="256" height="12"/>
+      <rect class="f-pink" x="220" y="272" width="368" height="12"/>
+    </g>
+    <g class="t-sm t-mono">
+      <text x="570" y="31">86</text><text x="426" y="59">50</text><text x="354" y="87">32</text><text x="306" y="115">20</text><text x="578" y="143">88</text><text x="610" y="171">96</text><text x="562" y="199">84</text><text x="306" y="227">20</text><text x="482" y="255">64</text><text x="594" y="283">92</text>
+    </g>
+    <g class="t-sm t-muted"><text x="220" y="314" text-anchor="middle">0</text><text x="420" y="314" text-anchor="middle">50</text><text x="620" y="314" text-anchor="middle">100 %</text></g>
+    <rect class="f-pink" x="250" y="330" width="14" height="10"/><text x="270" y="339" class="t-sm">ACT</text>
+    <rect class="f-gray" x="320" y="332" width="14" height="6"/><text x="340" y="339" class="t-sm">best baseline (27, 1, 3; 0 elsewhere)</text>
+  </svg>
+  <figcaption>Final-stage success. ACT (pink) against the best baseline (thin gray bar, invisible where it is 0). Numbers from Tables I and II.</figcaption>
+</figure>
+
+<p>The baselines "make progress in the first two subtasks" but rarely finish (Sec. V-C); on the real robot they mostly never get past the first stage. The paper blames compounding errors and non-Markovian behavior: "the behavior degrades significantly towards the end of an episode, and the robot can pause indefinitely for certain states". Notice also how every method, ACT included, loses ground when trained on human rather than scripted demos in simulation: human data is stochastic and multi-modal. Thread Velcro is ACT's weak spot (92% → 40% → 20%): the black tie is hard to see against the black table and occupies few pixels, so the right gripper sometimes closes too early mid-air and the insertion misses the loop.</p>
+
+<h2 id="ablations">What the Ablations Teach</h2>
+
+<h3 id="abl-k">Chunk size</h3>
+<p>Fig. 8a trains separate policies for \(k \in \{1, 10, 100, 200, 400\}\), with temporal ensembling switched off, and averages success over the 4 simulated settings (2 tasks × scripted or human data). ACT climbs from <strong>1% at \(k = 1\)</strong> to <strong>44% at \(k = 100\)</strong>, then tapers slightly at \(k = 200\) and \(400\) (read off the plot, roughly 42% and 41%). The same trend appears when chunking is bolted onto the baselines: BC-ConvMLP (predicting \(k \times 14\) outputs) goes from about 1% to about 24-25% at \(k = 100\)-\(200\), and VINN (retrieving the next \(k\) actions) from about 0% to over 35% at \(k = 400\) (approximate values from the plot). Chunking is not specific to transformers or CVAEs; it is a general fix for imitation learning at high control rates. The slight drop at very large \(k\) is the open-loop cost from Part 3.</p>
+
+<h3 id="abl-te">Temporal ensembling</h3>
+<p>Fig. 8b compares the best success with and without ensembling (each separately tuned): <strong>+3.3%</strong> for ACT, <strong>+4%</strong> for BC-ConvMLP, and <strong>−20%</strong> for VINN. The paper's explanation fits the variance analysis of Part 3: ensembling "mostly benefits parametric methods by smoothing out the modeling errors", while VINN returns real demo actions, which have no modeling noise to average out, so blending them only mixes different demos.</p>
+
+<h3 id="abl-cvae">The CVAE objective</h3>
+<p>Fig. 8c removes the CVAE (the same network, predicting a chunk from the observation with only an L1 loss). On scripted data the change is <strong>−1%</strong>, "almost no difference ... because dataset is fully deterministic". On human data success falls from <strong>35.3% to 2%</strong> (−33.3 points). This is the cleanest evidence in the paper that modeling the variability of human demonstrations, not just regressing on them, is what makes learning from people work.</p>
+
+<h3 id="abl-hz">Is 50 Hz necessary?</h3>
+<p>A user study (Sec. VI-C, Appendix E) asked 6 participants (computer-science graduate students aged 22-25, 3 with VR-teleoperation experience, none had used ALOHA) to teleoperate two millimeter-precision tasks at 50 Hz and at 5 Hz. The 5 Hz version reads the leader at 5 Hz, interpolates in joint space, and still sends targets at 50 Hz. Order of tasks and rates was randomized; each person got 2 minutes of practice and 3 timed attempts per setting.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Grouped bars: threading a zip tie took 33 seconds at 5 Hz and 20 seconds at 50 Hz; unstacking cups took 16 seconds at 5 Hz and 10 seconds at 50 Hz. Second panel: CVAE ablation on human data, 35.3 percent with CVAE and 2 percent without.">
+    <text x="190" y="22" text-anchor="middle" class="t-sm">user study: mean completion time (s)</text>
+    <line class="ln" x1="40" y1="190" x2="340" y2="190"/>
+    <rect class="f-orange" x="70" y="58" width="50" height="132"/><text x="95" y="52" text-anchor="middle" class="t-sm t-mono">33</text>
+    <rect class="f-green" x="125" y="110" width="50" height="80"/><text x="150" y="104" text-anchor="middle" class="t-sm t-mono">20</text>
+    <rect class="f-orange" x="210" y="126" width="50" height="64"/><text x="235" y="120" text-anchor="middle" class="t-sm t-mono">16</text>
+    <rect class="f-green" x="265" y="150" width="50" height="40"/><text x="290" y="144" text-anchor="middle" class="t-sm t-mono">10</text>
+    <text x="122" y="208" text-anchor="middle" class="t-sm">thread zip tie</text>
+    <text x="262" y="208" text-anchor="middle" class="t-sm">unstack cups</text>
+    <rect class="f-orange" x="70" y="216" width="12" height="10"/><text x="88" y="225" class="t-sm">5 Hz</text>
+    <rect class="f-green" x="140" y="216" width="12" height="10"/><text x="158" y="225" class="t-sm">50 Hz</text>
+    <text x="530" y="22" text-anchor="middle" class="t-sm">CVAE ablation, human data (%)</text>
+    <line class="ln" x1="400" y1="190" x2="660" y2="190"/>
+    <rect class="f-pink" x="440" y="49" width="70" height="141"/><text x="475" y="43" text-anchor="middle" class="t-sm t-mono">35.3</text>
+    <rect class="f-gray" x="560" y="182" width="70" height="8"/><text x="595" y="176" text-anchor="middle" class="t-sm t-mono">2</text>
+    <text x="475" y="208" text-anchor="middle" class="t-sm">with CVAE</text>
+    <text x="595" y="208" text-anchor="middle" class="t-sm">no CVAE</text>
+  </svg>
+  <figcaption>Left: teleoperation is much slower at 5 Hz (Sec. VI-C). Right: without the CVAE objective, ACT almost stops working on human demonstrations (Fig. 8c). Bar heights to scale within each panel.</figcaption>
+</figure>
+
+<p>Threading the zip tie (a 4 mm × 1.5 mm hole, a 0.8 mm × 3.5 mm tie) took 33 s on average at 5 Hz versus 20 s at 50 Hz; unstacking two cups with 2.5 mm clearance took 16 s versus 10 s. Overall, dropping to 5 Hz increased teleoperation time by 62% (consistent with averaging the two ratios, 33/20 = 1.65 and 16/10 = 1.6), with p &lt; 0.001 under a repeated-measures analysis. This is why ALOHA and ACT run at 50 Hz, and why ACT needs chunking: a high control rate makes good demonstrations possible but multiplies the number of decisions a single-step policy would have to get right.</p>
+
+<h2 id="limitations">Limitations and Open Questions</h2>
+<p>From Sec. VII and Appendix F:</p>
+<ul>
+  <li><strong>Hardware.</strong> Two parallel-jaw grippers cannot do tasks that need multiple fingers (child-proof pill bottles), large forces (lifting heavy objects, opening a sealed water bottle or tight marker caps), or fingernails (lifting the edge of packing tape, opening soda cans). Buttoning a dress shirt is beyond the system.</li>
+  <li><strong>Perception-limited tasks.</strong> Unwrapping candy: the policy picks up the candy 10/10 and pulls both ends 8/10, but unwraps 0/10, because the wrapper's seam is hard to find even for a human. With 10 tries per candy over 5 candies it succeeds on 3/5. Opening a small ziploc bag lying flat: picking it up works, but the following mid-air steps fail because small pick-up differences change how the bag deforms.</li>
+  <li><strong>One model per task, from scratch.</strong> Every task needs its own 50 demos and its own 5-hour training run. The authors name pretraining, more data and better perception as directions.</li>
+</ul>
+<p>Open questions the derivations raise: how to choose \(m\) (and whether weighting the oldest prediction most is the right default for faster tasks, given the 2-second ramp computed in Part 3); whether a single Gaussian latent with \(\beta = 10\) is expressive enough for strongly multi-modal demos; and what happens to temporal ensembling when inference takes longer than one control period, so that a chunk is already stale when it arrives.</p>
+
+<h2 id="connects">How It Connects</h2>
+<ul>
+  <li><strong>The Illustrated Diffusion Policy</strong> also predicts sequences of future actions and executes several before re-planning. It handles multi-modal demonstrations with a denoising diffusion model instead of a CVAE with a fixed latent at test time; the two papers are the twin starting points of modern chunked visuomotor policies.</li>
+  <li><strong>The Illustrated π0</strong> keeps action chunking but scales the policy up into a large pretrained vision-language-action model with a flow-matching action head, which addresses ACT's "one model per task, from scratch" limitation.</li>
+  <li><strong>The Illustrated Real-Time Action Chunking (RTC)</strong> picks up exactly where temporal ensembling stops: how to switch between chunks smoothly when inference is slow relative to the control rate.</li>
+  <li><strong>The Illustrated Invitation to Imitation</strong> and <strong>The Illustrated GAIL</strong> give the broader theory of behavior cloning and compounding error (Part 0, concept 9) and alternatives to pure offline cloning.</li>
+  <li><strong>The Illustrated HIL-SERL</strong> and <strong>The Illustrated DPPO</strong> show how imitation-trained policies can be improved further with reinforcement learning on real hardware or in simulation.</li>
+  <li><strong>The Illustrated Imitating Human Behaviour with Diffusion Models</strong> studies the same problem the CVAE addresses here: human demonstrations are multi-modal.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+<li><strong>ALOHA</strong>: two ViperX followers driven joint-to-joint by two WidowX leaders, four webcams, 50 Hz, under $20k. Labels are leader joint positions so that contact force is encoded in the leader-follower gap.</li>
+<li><strong>Action chunking</strong>: predict \(k = 100\) future joint targets per query. For behavior cloning this turns the \(T^2\epsilon\) compounding-error bound into \(T^2\epsilon_c/k\), Eq. (4), and it lets the policy represent pauses and other timing.</li>
+<li><strong>Temporal ensembling</strong>: query every step and average all predictions for the current step with \(w_i = e^{-mi}\), Eq. (1), where \(w_0\) is the <em>oldest</em>. Unbiased, reduces noise, reacts with a ramp of up to \(k\) steps.</li>
+<li><strong>CVAE</strong>: train the policy as the decoder of a conditional VAE with loss L1 + β·KL, Eq. (2) and (3); discard the encoder and set \(z = 0\) at test time. Essential on human data (35.3% vs 2%).</li>
+<li><strong>Architecture</strong>: ResNet-18 over 4 cameras → 1202 tokens → 4-layer encoder → 7-layer decoder with 100 fixed queries → \(100 \times 14\); ≈80M parameters.</li>
+</ul></div>
+<p>Where to go next: the project site (tonyzhaozh.github.io/aloha) has the hardware tutorial and videos; the authors' code and the LeRobot reimplementation are the quickest way to train an ACT policy on your own arm. Follow-ups worth reading include Mobile ALOHA (the same recipe on a mobile base with co-training) and ALOHA Unleashed (scaling the data and swapping the CVAE for a diffusion head), and the posts in this series listed above.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>T. Z. Zhao, V. Kumar, S. Levine, C. Finn. Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware. RSS 2023. <a href="https://arxiv.org/abs/2304.13705">arXiv:2304.13705</a></li>
+  <li>A. Vaswani et al. Attention Is All You Need. NeurIPS 2017. <a href="https://arxiv.org/abs/1706.03762">arXiv:1706.03762</a></li>
+  <li>D. P. Kingma, M. Welling. Auto-Encoding Variational Bayes. ICLR 2014. <a href="https://arxiv.org/abs/1312.6114">arXiv:1312.6114</a></li>
+  <li>K. Sohn, H. Lee, X. Yan. Learning Structured Output Representation using Deep Conditional Generative Models (the CVAE). NeurIPS 2015.</li>
+  <li>I. Higgins et al. β-VAE: Learning Basic Visual Concepts with a Constrained Variational Framework. ICLR 2017. <a href="https://openreview.net/forum?id=Sy2fzU9gl">OpenReview</a></li>
+  <li>N. Carion et al. End-to-End Object Detection with Transformers (DETR). ECCV 2020. <a href="https://arxiv.org/abs/2005.12872">arXiv:2005.12872</a></li>
+  <li>J. Devlin et al. BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding. NAACL 2019. <a href="https://arxiv.org/abs/1810.04805">arXiv:1810.04805</a></li>
+  <li>K. He, X. Zhang, S. Ren, J. Sun. Deep Residual Learning for Image Recognition. CVPR 2016. <a href="https://arxiv.org/abs/1512.03385">arXiv:1512.03385</a></li>
+  <li>S. Ross, G. Gordon, J. A. Bagnell. A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning (DAgger). AISTATS 2011. <a href="https://arxiv.org/abs/1011.0686">arXiv:1011.0686</a></li>
+  <li>S. Ross, J. A. Bagnell. Efficient Reductions for Imitation Learning. AISTATS 2010.</li>
+  <li>P. de Haan, D. Jayaraman, S. Levine. Causal Confusion in Imitation Learning. NeurIPS 2019. <a href="https://arxiv.org/abs/1905.11979">arXiv:1905.11979</a></li>
+  <li>G. Swamy, S. Choudhury, J. A. Bagnell, Z. S. Wu. Causal Imitation Learning under Temporally Correlated Noise. ICML 2022.</li>
+  <li>L. Lai, A. Z. Huang, S. J. Gershman. Action Chunking as Policy Compression. PsyArXiv 2022.</li>
+  <li>N. M. Shafiullah et al. Behavior Transformers: Cloning k Modes with One Stone. NeurIPS 2022. <a href="https://arxiv.org/abs/2206.11251">arXiv:2206.11251</a></li>
+  <li>A. Brohan et al. RT-1: Robotics Transformer for Real-World Control at Scale. 2022. <a href="https://arxiv.org/abs/2212.06817">arXiv:2212.06817</a></li>
+  <li>J. Pari et al. The Surprising Effectiveness of Representation Learning for Visual Imitation (VINN). 2021. <a href="https://arxiv.org/abs/2112.01511">arXiv:2112.01511</a></li>
+  <li>Project page with hardware tutorial and videos: <a href="https://tonyzhaozh.github.io/aloha/">tonyzhaozh.github.io/aloha</a></li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated DPPO</title>
+<meta name="description" content="How DPPO fine-tunes a pre-trained Diffusion Policy with PPO by treating every denoising step as a Gaussian policy inside a two-layer MDP, from the policy gradient theorem to zero-shot sim-to-real furniture assembly.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure mjx-container svg { display: inline; margin: 0; max-width: none; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated DPPO</h1>
+<p class="post-date">Paper: Allen Z. Ren, Justin Lidard, Lars L. Ankile, Anthony Simeonov, Pulkit Agrawal, Anirudha Majumdar, Benjamin Burchfiel, Hongkai Dai, Max Simchowitz (ICLR 2025) · <a href="https://arxiv.org/abs/2409.00588">arXiv</a></p>
+
+<p>Picture a robot arm that has learned to assemble one leg of a small table by copying 50 human demonstrations. It places the tabletop in a corner fixture, grasps a leg, inserts it, and screws it in. In simulation it finishes the whole job a bit under half the time (47%, the paper's Fig. 8). The failures are usually small: the leg is pushed down a few millimetres off the hole, it topples, and the episode is lost. Collecting more demonstrations would help, but a simulator is already sitting on the GPU, able to run a thousand copies of the task in parallel. Why not let the robot practise and improve from its own successes and failures?</p>
+
+<p>That is the job of reinforcement learning (RL) fine-tuning. The catch is that the best imitation policies today are <strong>diffusion policies</strong>: they produce an action by starting from random noise and refining it over many small denoising steps. The textbook RL recipe, the <strong>policy gradient</strong>, needs the probability of the action the robot took, and a diffusion policy does not give you that number. Earlier work therefore turned to Q-learning or weighted regression, and conjectured that policy gradients would be too inefficient for diffusion.</p>
+
+<p><strong>DPPO</strong> (Diffusion Policy Policy Optimization) shows the opposite. Its one big idea fits in a sentence: <em>every denoising step of a diffusion policy is itself a small Gaussian decision with an exact, cheap log-likelihood, so if we treat the denoising chain as an inner MDP nested inside the robot's MDP, the ordinary policy gradient and PPO apply directly.</em> With a handful of careful design choices, this simple recipe beats every diffusion RL method the authors tried, beats PPO with Gaussian policies on hard manipulation, and produced a furniture-assembly policy that worked on a real Franka arm with no real-world training (80% success over 20 trials).</p>
+
+<p>In this post we start from zero: a math toolkit that builds up to the policy gradient, GAE, PPO and diffusion models. Then we open DPPO one layer at a time, derive every equation in its method section, and finish with the training recipe, the real hyperparameters, the results, and what the ablations teach.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need (skip any concept you already know). Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results.</p>
+  <p><strong>Color code.</strong> Throughout the post, <span class="w-blue">blue</span> is the environment state, <span class="w-pink">pink</span> is an action, <span class="w-orange">orange</span> is noise, <span class="w-purple">purple</span> is reward, value or advantage, and <span class="w-green">green</span> is the network or policy being trained.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">Part 1 · A high-level look</a></li>
+    <li><a href="#inside">Opening the box</a></li>
+    <li><a href="#diffusion-mdp">Part 2 · Unrolling the denoiser into an MDP</a></li>
+    <li><a href="#gaussian-steps">Every denoising step is a Gaussian policy</a></li>
+    <li><a href="#credit">Who gets the credit?</a></li>
+    <li><a href="#ppo-steps">PPO on every denoising step</a></li>
+    <li><a href="#knobs">Turning the right knobs</a></li>
+    <li><a href="#shapes">Shapes in flight</a></li>
+    <li><a href="#notation">Part 3 · The notation in one place</a></li>
+    <li><a href="#derive-mdp">Deriving the Diffusion Policy MDP</a></li>
+    <li><a href="#derive-pg">The policy gradient through the denoising chain</a></li>
+    <li><a href="#derive-adv">The denoising-discounted advantage</a></li>
+    <li><a href="#derive-ppo">The DPPO objective, term by term</a></li>
+    <li><a href="#derive-ddim">DDIM, partial chains and the noise floor</a></li>
+    <li><a href="#algorithm">Part 4 · Training and inference, step by step</a></li>
+    <li><a href="#hyperparams">The numbers behind the runs</a></li>
+    <li><a href="#results-diffusion">Results I: other diffusion RL methods</a></li>
+    <li><a href="#results-demo">Results II: demo-augmented RL</a></li>
+    <li><a href="#results-param">Results III: Gaussian and GMM policies</a></li>
+    <li><a href="#furniture">Results IV: furniture assembly and the real robot</a></li>
+    <li><a href="#why-it-works">Why does it work?</a></li>
+    <li><a href="#ablations">What the ablations teach</a></li>
+    <li><a href="#limitations">Limitations and open questions</a></li>
+    <li><a href="#connections">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+
+<p>DPPO sits where two big ideas meet: <strong>policy-gradient reinforcement learning</strong> and <strong>diffusion models</strong>. Neither is hard once you see it built from the ground up, so that is what we will do. We assume high-school algebra, a little calculus (what a derivative is), and enough Python to read pseudocode. Each concept below has an analogy, the definition with every symbol named, a tiny example you can check by hand, and a note on where it shows up in the paper.</p>
+
+<p>The order matters. We start with averages and Gaussians, build the language of MDPs and value functions, derive the policy gradient, make it practical with baselines, GAE, importance sampling and PPO, and finish with a self-contained refresher on diffusion models. By the end of Part 0, every symbol in the paper's method section will be familiar.</p>
+
+<h3 id="primer-expectation">1. Expectations and Monte Carlo averages</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You want to know how good your grasp controller is. You cannot compute its success rate from first principles, so you run it 50 times and count. The count divided by 50 is an estimate of the true success rate. That is the whole idea of a Monte Carlo average: replace a sum over all possibilities with an average over samples.</p></div>
+
+<p>A <strong>random variable</strong> \(x\) has a probability distribution \(p(x)\): how likely each value is. The <strong>expectation</strong> of a function \(f\) under \(p\) is its probability-weighted average:</p>
+$$ \mathbb{E}_{x \sim p}\big[f(x)\big] = \sum_x p(x)\, f(x) \quad\text{(discrete)}, \qquad \mathbb{E}_{x\sim p}\big[f(x)\big] = \int p(x)\, f(x)\, dx \quad\text{(continuous)}. $$
+<p>The subscript \(x \sim p\) says "where \(x\) is drawn from \(p\)". When we cannot do the sum or integral, we draw \(N\) samples \(x_1, \dots, x_N\) from \(p\) and use the <strong>Monte Carlo estimate</strong> \(\frac{1}{N}\sum_{i=1}^N f(x_i)\). It is unbiased (its average over many repeats equals the true expectation) and its noise shrinks like \(1/\sqrt{N}\).</p>
+<p>A <strong>conditional distribution</strong> \(p(a \mid s)\) is the distribution of \(a\) once \(s\) is known (read the bar as "given"). A conditional expectation \(\mathbb{E}[f \mid s]\) averages only over what is still random once \(s\) is fixed.</p>
+
+<p><strong>Tiny example.</strong> A gripper succeeds with probability 0.7 (reward 1) and fails with probability 0.3 (reward 0). The expected reward is \(0.7\cdot 1 + 0.3\cdot 0 = 0.7\). Five trials come out 1, 1, 0, 1, 0, so the Monte Carlo estimate is \(3/5 = 0.6\): close, but noisy. With 1000 trials the estimate would typically land within about 0.03 of 0.7.</p>
+<p><strong>Where it shows up here.</strong> Every objective in the paper (the return in Eq. (3.1), the gradients in Eq. (3.2) and (4.2), the PPO loss in Eq. (A3)) is an expectation, and DPPO estimates each one by averaging over rollouts collected from 40 to 1000 parallel simulated environments.</p>
+
+<h3 id="primer-gaussian">2. The Gaussian and its log-likelihood</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Ask a robot to move its gripper to \(x = 0.25\) m a hundred times and record where it actually ends up. The landing spots cluster around the target, thin out further away, and form a bell shape. The center of the bell is the <em>mean</em>; how wide it is, is the <em>standard deviation</em>.</p></div>
+
+<p>A one-dimensional <strong>Gaussian</strong> (normal) distribution with mean \(\mu\) and standard deviation \(\sigma\) has density</p>
+$$ \mathcal{N}(x;\mu,\sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2}\right). $$
+<p>The <strong>log-likelihood</strong> is its logarithm. Logs turn products into sums and make the exponent easy to work with:</p>
+$$ \log \mathcal{N}(x;\mu,\sigma^2) = -\frac{(x-\mu)^2}{2\sigma^2} - \log \sigma - \tfrac{1}{2}\log(2\pi). $$
+<p>For a \(d\)-dimensional vector with independent coordinates that share the same \(\sigma\) (an "isotropic" Gaussian, written \(\mathcal{N}(x;\mu,\sigma^2 \mathbf{I})\) where \(\mathbf{I}\) is the identity matrix), the log-likelihoods of the coordinates simply add:</p>
+$$ \log \mathcal{N}(x;\mu,\sigma^2\mathbf{I}) = -\frac{\lVert x-\mu\rVert^2}{2\sigma^2} - d\log\sigma - \tfrac{d}{2}\log(2\pi), $$
+<p>where \(\lVert x-\mu\rVert^2\) is the squared distance between \(x\) and \(\mu\). One more fact we will lean on: the derivative of the log-likelihood with respect to the mean is</p>
+$$ \nabla_\mu \log \mathcal{N}(x;\mu,\sigma^2\mathbf{I}) = \frac{x-\mu}{\sigma^2}. $$
+<p>It points from the mean toward the sample and is scaled by \(1/\sigma^2\). Small \(\sigma\) means a huge gradient.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Left: a Gaussian bell curve with mean and one standard deviation marked. Right: its log-likelihood, an upside-down parabola.">
+    <line class="ln" x1="30" y1="190" x2="330" y2="190"/>
+    <path class="s-blue" d="M42.0,188.4 L47.8,187.8 L53.5,186.8 L59.2,185.5 L65.0,183.8 L70.8,181.7 L76.5,178.9 L82.2,175.4 L88.0,171.1 L93.8,165.9 L99.5,159.7 L105.2,152.6 L111.0,144.5 L116.8,135.6 L122.5,125.9 L128.2,115.6 L134.0,105.1 L139.8,94.5 L145.5,84.3 L151.2,74.8 L157.0,66.5 L162.8,59.5 L168.5,54.3 L174.2,51.1 L180.0,50.0 L185.8,51.1 L191.5,54.3 L197.2,59.5 L203.0,66.5 L208.8,74.8 L214.5,84.3 L220.2,94.5 L226.0,105.1 L231.8,115.6 L237.5,125.9 L243.2,135.6 L249.0,144.5 L254.8,152.6 L260.5,159.7 L266.2,165.9 L272.0,171.1 L277.8,175.4 L283.5,178.9 L289.2,181.7 L295.0,183.8 L300.8,185.5 L306.5,186.8 L312.2,187.8 L318.0,188.4"/>
+    <line class="ln-muted" x1="180" y1="50" x2="180" y2="190"/>
+    <line class="ln-muted" x1="226" y1="105" x2="226" y2="190"/>
+    <line class="ln" x1="180" y1="120" x2="226" y2="120" marker-end="url(#ah)"/>
+    <text x="203" y="113" text-anchor="middle" class="t-sm">σ</text>
+    <text x="180" y="210" text-anchor="middle">μ</text>
+    <text x="226" y="210" text-anchor="middle">μ+σ</text>
+    <circle class="d-pink" cx="203" cy="66.5" r="5"/>
+    <line class="ln-muted" x1="203" y1="72" x2="203" y2="190"/>
+    <text x="250" y="62" class="t-sm">sample x</text>
+    <text x="180" y="238" text-anchor="middle" class="t-sm t-muted">density p(x): a bell</text>
+    <line class="ln" x1="380" y1="190" x2="680" y2="190"/>
+    <path class="s-purple" d="M392.0,190.0 L397.8,178.6 L403.5,167.6 L409.2,157.2 L415.0,147.2 L420.8,137.7 L426.5,128.8 L432.2,120.2 L438.0,112.2 L443.8,104.7 L449.5,97.6 L455.2,91.1 L461.0,85.0 L466.8,79.4 L472.5,74.3 L478.2,69.7 L484.0,65.6 L489.8,61.9 L495.5,58.8 L501.2,56.1 L507.0,53.9 L512.8,52.2 L518.5,51.0 L524.2,50.2 L530.0,50.0 L535.8,50.2 L541.5,51.0 L547.2,52.2 L553.0,53.9 L558.8,56.1 L564.5,58.8 L570.2,61.9 L576.0,65.6 L581.8,69.7 L587.5,74.3 L593.2,79.4 L599.0,85.0 L604.8,91.1 L610.5,97.6 L616.2,104.7 L622.0,112.2 L627.8,120.2 L633.5,128.8 L639.2,137.7 L645.0,147.2 L650.8,157.2 L656.5,167.6 L662.2,178.6 L668.0,190.0"/>
+    <line class="ln-muted" x1="530" y1="50" x2="530" y2="190"/>
+    <text x="530" y="210" text-anchor="middle">μ</text>
+    <circle class="d-pink" cx="553" cy="53.9" r="5"/>
+    <line class="ln" x1="553" y1="78" x2="530" y2="78" marker-end="url(#ah)"/>
+    <text x="602" y="82" class="t-sm">slope pulls μ</text>
+    <text x="602" y="98" class="t-sm">toward x</text>
+    <text x="530" y="238" text-anchor="middle" class="t-sm t-muted">log p(x): a parabola, easy to differentiate</text>
+  </svg>
+  <figcaption>A Gaussian (left) and its log-likelihood (right). The log turns the bell into a parabola, so its gradient with respect to the mean is a simple straight-line pull, (x − μ)/σ².</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Take \(x = 0.30\), \(\mu = 0.25\), \(\sigma = 0.1\). Then \((x-\mu)^2/(2\sigma^2) = 0.0025/0.02 = 0.125\), \(-\log 0.1 = 2.303\) and \(-\tfrac12\log 2\pi = -0.919\). So \(\log\mathcal{N} = -0.125 + 2.303 - 0.919 = 1.259\). (A log-density can be positive; densities of narrow bells exceed 1.) The gradient with respect to \(\mu\) is \((0.30-0.25)/0.01 = 5\). If \(\sigma\) were \(10^{-4}\) instead, the same gradient would be \(0.05/10^{-8} = 5{,}000{,}000\). Keep that in mind.</p>
+<p><strong>Where it shows up here.</strong> Each denoising step of a diffusion policy samples from an isotropic Gaussian (Eq. (3.3) and (4.1)). DPPO's whole trick is that this log-likelihood is cheap and exact. The huge-gradient-at-small-\(\sigma\) problem is why the paper clips the standard deviation to at least 0.1 when it evaluates log-likelihoods (\(\sigma^{\text{prob}}_{\min}\), Sec. 4.3).</p>
+
+<h3 id="primer-gradient">3. Gradients and the chain rule</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You are tuning the gains of an arm controller. You nudge one gain a little and watch how much the tracking error changes. Do that for every gain and you have a list of sensitivities. That list is the gradient, and "move each gain a bit in the direction that improves things" is gradient ascent.</p></div>
+<p>For a scalar function \(J(\theta)\) of a parameter vector \(\theta = (\theta_1,\dots,\theta_n)\), the <strong>gradient</strong> \(\nabla_\theta J\) is the vector of partial derivatives \(\partial J/\partial \theta_i\). It points in the direction of steepest increase. <strong>Gradient ascent</strong> updates \(\theta \leftarrow \theta + \alpha\,\nabla_\theta J\) with a small step size (learning rate) \(\alpha\). The <strong>chain rule</strong> says how derivatives pass through a composition: \(\frac{d}{d\theta} f(g(\theta)) = f'(g(\theta))\, g'(\theta)\). A special case we will use constantly:</p>
+$$ \frac{d}{d\theta}\log g(\theta) = \frac{g'(\theta)}{g(\theta)} \qquad\Longleftrightarrow\qquad g'(\theta) = g(\theta)\,\frac{d}{d\theta}\log g(\theta). $$
+<p><strong>Tiny example.</strong> Let \(J(\theta) = \log(\theta^2)\) at \(\theta = 2\). The chain rule gives \(\frac{1}{\theta^2}\cdot 2\theta = 2/\theta = 1\). One gradient-ascent step with \(\alpha = 0.1\) moves \(\theta\) from 2 to 2.1, and indeed \(\log(2.1^2) = 1.484 \gt \log 4 = 1.386\).</p>
+<p><strong>Where it shows up here.</strong> Every policy and critic update in DPPO is a gradient step (with the Adam optimizer in practice, learning rates in Table A7 to A11). The rearranged identity on the right is the heart of the log-derivative trick in concept 6.</p>
+
+<h3 id="primer-mdp">4. Markov decision processes and the return</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A pick-and-place episode is a loop: the robot looks (state), moves (action), the world responds (next state), and a judge occasionally hands out points (reward). "Markov" means the current state contains everything needed to predict what happens next; the history adds nothing.</p></div>
+<p>A <strong>Markov decision process</strong> (MDP) is a tuple \(\mathcal{M} = (\mathcal{S}, \mathcal{A}, P_0, P, R)\): a set of states \(\mathcal{S}\), a set of actions \(\mathcal{A}\), an initial-state distribution \(P_0(s_0)\), transition probabilities \(P(s_{t+1}\mid s_t, a_t)\), and a reward \(R(s_t, a_t)\). At each time step \(t\) the agent sees \(\class{m-blue}{s_t}\), picks \(\class{m-pink}{a_t}\), receives \(\class{m-purple}{R_t} = R(s_t,a_t)\), and the world moves to \(s_{t+1}\). A <strong>trajectory</strong> is the sequence \(\tau = (s_0, a_0, s_1, a_1, \dots, s_T, a_T)\).</p>
+<p>The <strong>discounted return</strong> adds up rewards, shrinking later ones by a discount factor \(\gamma \in (0,1)\):</p>
+$$ G_t = \sum_{\tau \ge t} \gamma^{\tau - t}\, \class{m-purple}{R_\tau}, \qquad J = \mathbb{E}\Big[\sum_{t\ge 0}\gamma^{t} \class{m-purple}{R_t}\Big] = \mathbb{E}[G_0]. $$
+<p>\(G_t\) is the "reward-to-go" from step \(t\); \(J\) is what we want to maximize. The discount keeps the sum finite and expresses a preference for sooner rewards.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 210" role="img" aria-label="The MDP loop: a policy box sends an action to an environment box, which returns the next state and a reward.">
+    <rect class="f-green" x="40" y="70" width="190" height="70" rx="10"/>
+    <text x="135" y="100" text-anchor="middle" class="t-lg">Policy π</text>
+    <text x="135" y="122" text-anchor="middle" class="t-sm">picks a given s</text>
+    <rect class="f-gray" x="470" y="70" width="190" height="70" rx="10"/>
+    <text x="565" y="100" text-anchor="middle" class="t-lg">Environment</text>
+    <text x="565" y="122" text-anchor="middle" class="t-sm">robot + table + parts</text>
+    <path class="ln" d="M230,88 C300,40 400,40 470,88" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="300" y="22" width="100" height="30" rx="6"/>
+    <text x="350" y="42" text-anchor="middle">action a</text>
+    <path class="ln" d="M470,122 C400,175 300,175 230,122" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="255" y="160" width="100" height="30" rx="6"/>
+    <text x="305" y="180" text-anchor="middle">next state s′</text>
+    <rect class="f-purple" x="365" y="160" width="90" height="30" rx="6"/>
+    <text x="410" y="180" text-anchor="middle">reward R</text>
+  </svg>
+  <figcaption>The MDP loop. In DPPO this outer loop is the "environment MDP". The policy's action is an action chunk: several future end-effector or joint commands at once.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> A three-step episode where the only reward is 1 when the cube is lifted at the last step: \(R_0 = 0, R_1 = 0, R_2 = 1\). With \(\gamma = 0.9\), \(G_0 = 0 + 0.9\cdot 0 + 0.81\cdot 1 = 0.81\), \(G_1 = 0.9\) and \(G_2 = 1\). The same success, achieved later, would be worth less.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 190" role="img" aria-label="Bars showing rewards and their discounted weights over time.">
+    <line class="ln" x1="60" y1="150" x2="660" y2="150"/>
+    <text x="60" y="30" class="t-sm t-muted">weight γ^t on a reward that arrives at step t (γ = 0.9)</text>
+    <rect class="f-purple" x="80" y="50" width="40" height="100"/>
+    <rect class="f-purple" x="150" y="60" width="40" height="90"/>
+    <rect class="f-purple" x="220" y="69" width="40" height="81"/>
+    <rect class="f-purple" x="290" y="77" width="40" height="73"/>
+    <rect class="f-purple" x="360" y="84" width="40" height="66"/>
+    <rect class="f-purple" x="430" y="91" width="40" height="59"/>
+    <rect class="f-purple" x="500" y="97" width="40" height="53"/>
+    <rect class="f-purple" x="570" y="102" width="40" height="48"/>
+    <text x="100" y="170" text-anchor="middle" class="t-sm">0</text>
+    <text x="170" y="170" text-anchor="middle" class="t-sm">1</text>
+    <text x="240" y="170" text-anchor="middle" class="t-sm">2</text>
+    <text x="310" y="170" text-anchor="middle" class="t-sm">3</text>
+    <text x="380" y="170" text-anchor="middle" class="t-sm">4</text>
+    <text x="450" y="170" text-anchor="middle" class="t-sm">5</text>
+    <text x="520" y="170" text-anchor="middle" class="t-sm">6</text>
+    <text x="590" y="170" text-anchor="middle" class="t-sm">7</text>
+    <text x="100" y="44" text-anchor="middle" class="t-sm">1.00</text>
+    <text x="590" y="96" text-anchor="middle" class="t-sm">0.48</text>
+    <text x="360" y="186" text-anchor="middle" class="t-sm t-muted">time step t</text>
+  </svg>
+  <figcaption>Discounting. A reward 7 steps away counts for 0.9⁷ ≈ 0.48 of its face value. DPPO uses γ<sub>ENV</sub> = 0.99 for locomotion and 0.999 for the long manipulation tasks (Tables A7 to A11), so very long horizons still matter.</figcaption>
+</figure>
+
+<p><strong>Where it shows up here.</strong> Sec. 3 of the paper defines the environment MDP \(\mathcal{M}_{\text{ENV}}\) exactly like this and maximizes Eq. (3.1), \(\mathcal{J}(\pi_\theta) = \mathbb{E}\big[\sum_{t\ge0}\gamma(t)R(s_t,a_t)\big]\), where \(\gamma(t)\) is a discount that depends on the time step (for us, \(\gamma^t\)). DPPO's main move is to build a second, bigger MDP out of this one.</p>
+
+<h3 id="primer-value">5. Policies, value functions and the advantage</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A chess player at a given position has a feeling for how good the position is (value) and, for each candidate move, how good the position would be after it (action value). A move is "advantageous" if it is better than the player's average move from here.</p></div>
+<p>A <strong>policy</strong> \(\pi(a\mid s)\) is a probability distribution over actions given the state. With parameters \(\theta\) (the weights of a neural network) we write \(\class{m-green}{\pi_\theta}(a\mid s)\). Three functions summarize how good things are under \(\pi\):</p>
+<ul>
+  <li>the <strong>state value</strong> \(\class{m-purple}{V^\pi(s)} = \mathbb{E}_\pi[G_t \mid s_t = s]\): expected return from \(s\) if we follow \(\pi\);</li>
+  <li>the <strong>action value</strong> \(Q^\pi(s,a) = \mathbb{E}_\pi[G_t \mid s_t = s, a_t = a]\): expected return if we first take \(a\), then follow \(\pi\);</li>
+  <li>the <strong>advantage</strong> \(\class{m-purple}{A^\pi(s,a)} = Q^\pi(s,a) - V^\pi(s)\): how much better \(a\) is than the policy's average action at \(s\).</li>
+</ul>
+<p>They are linked by two one-line identities: \(V^\pi(s) = \mathbb{E}_{a\sim\pi(\cdot\mid s)}[Q^\pi(s,a)]\) (the value is the average action value), and \(Q^\pi(s,a) = R(s,a) + \gamma\,\mathbb{E}_{s'\sim P(\cdot\mid s,a)}[V^\pi(s')]\) (one real step, then the value of wherever you land). Together they imply \(\mathbb{E}_{a\sim\pi}[A^\pi(s,a)] = 0\): the policy's average action has zero advantage by definition.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="A state with two candidate grasps, their action values, the state value as their average, and the advantages.">
+    <circle class="f-blue" cx="110" cy="110" r="40"/>
+    <text x="110" y="106" text-anchor="middle">state s</text>
+    <text x="110" y="124" text-anchor="middle" class="t-sm">V = 0.7</text>
+    <line class="ln" x1="150" y1="98" x2="330" y2="58" marker-end="url(#ah)"/>
+    <line class="ln" x1="150" y1="122" x2="330" y2="162" marker-end="url(#ah)"/>
+    <text x="230" y="62" text-anchor="middle" class="t-sm">π = 0.5</text>
+    <text x="230" y="170" text-anchor="middle" class="t-sm">π = 0.5</text>
+    <rect class="f-pink" x="334" y="36" width="150" height="44" rx="8"/>
+    <text x="409" y="63" text-anchor="middle">grasp left</text>
+    <rect class="f-pink" x="334" y="140" width="150" height="44" rx="8"/>
+    <text x="409" y="167" text-anchor="middle">grasp right</text>
+    <rect class="f-purple" x="510" y="36" width="160" height="44" rx="8"/>
+    <text x="590" y="56" text-anchor="middle" class="t-sm">Q = 0.9</text>
+    <text x="590" y="73" text-anchor="middle" class="t-sm">A = 0.9 − 0.7 = +0.2</text>
+    <rect class="f-purple" x="510" y="140" width="160" height="44" rx="8"/>
+    <text x="590" y="160" text-anchor="middle" class="t-sm">Q = 0.5</text>
+    <text x="590" y="177" text-anchor="middle" class="t-sm">A = 0.5 − 0.7 = −0.2</text>
+  </svg>
+  <figcaption>Value, action value and advantage at one state. The value is the policy-weighted average of the action values; advantages are measured relative to it and average to zero under the policy.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> From the state above, the policy grasps left or right with probability 0.5 each. Left leads to success 90% of the time (\(Q = 0.9\)), right 50% (\(Q = 0.5\)). So \(V = 0.5\cdot0.9 + 0.5\cdot 0.5 = 0.7\), \(A(\text{left}) = +0.2\), \(A(\text{right}) = -0.2\), and the policy-weighted average advantage is \(0.5(0.2) + 0.5(-0.2) = 0\).</p>
+<p><strong>Where it shows up here.</strong> DPPO learns a critic \(\tilde V(s_t)\) that depends <em>only on the environment state</em> (Sec. 4.2) and uses advantage estimates \(\hat A\) to weight every denoising step's update.</p>
+
+<h3 id="primer-logtrick">6. The log-derivative trick</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You cannot differentiate through a dice roll. But you can ask: "if I made the outcomes I liked a little more likely, how much would my average score go up?" The log-derivative trick turns "the gradient of an average over random outcomes" into "an average of (score) times (how to make that outcome more likely)".</p></div>
+<p>We often need the gradient of an expectation whose <em>distribution</em> depends on \(\theta\): \(\nabla_\theta\, \mathbb{E}_{x\sim p_\theta}[f(x)]\). Using the identity from concept 3, \(\nabla_\theta p_\theta = p_\theta \nabla_\theta \log p_\theta\):</p>
+<ol class="deriv">
+  <li>$$ \nabla_\theta \mathbb{E}_{x\sim p_\theta}[f(x)] = \nabla_\theta \int p_\theta(x) f(x)\,dx = \int \nabla_\theta p_\theta(x)\, f(x)\,dx $$<p class="why">Write the expectation as an integral; \(f\) does not depend on \(\theta\), so the gradient only hits \(p_\theta\).</p></li>
+  <li>$$ = \int p_\theta(x)\,\nabla_\theta \log p_\theta(x)\, f(x)\,dx = \mathbb{E}_{x\sim p_\theta}\big[f(x)\,\nabla_\theta\log p_\theta(x)\big]. $$<p class="why">Replace \(\nabla p\) by \(p\,\nabla\log p\), and recognize an expectation again. Now we can estimate it by sampling.</p></li>
+</ol>
+<p>Two things make this powerful: \(f\) never needs to be differentiable (a success flag from a simulator is fine), and we only need \(\nabla_\theta\log p_\theta(x)\) <em>for the samples we drew</em>. The vector \(\nabla_\theta\log p_\theta(x)\) is called the <strong>score function</strong>.</p>
+<p><strong>Tiny example.</strong> A coin lands 1 with probability \(\theta = 0.7\); \(f(1) = 1\), \(f(0) = 0\). The expectation is \(\theta\), so the true gradient is 1. The trick gives \(0.7\cdot 1\cdot\frac{1}{0.7} + 0.3\cdot 0\cdot\frac{-1}{0.3} = 1\). Same answer, computed only from samples and their log-probabilities.</p>
+<p><strong>Where it shows up here.</strong> This is exactly why DPPO needs log-likelihoods. A diffusion policy has no tractable \(\log p_\theta(a^0\mid s)\) for its final action, but every single denoising step does.</p>
+
+<h3 id="primer-pg">7. The policy gradient theorem</h3>
+<div class="analogy"><span class="label">Analogy</span><p>After each practice episode, a coach replays the tape and says: "everything you did before that goal, do a bit more of it; everything before that fumble, a bit less." Actions only get credit for what happened <em>after</em> them.</p></div>
+<p>Apply the log-derivative trick to the whole trajectory. The probability of a trajectory under \(\pi_\theta\) is</p>
+$$ p_\theta(\tau) = P_0(s_0)\prod_{t\ge0} \class{m-green}{\pi_\theta}(a_t\mid s_t)\,P(s_{t+1}\mid s_t,a_t). $$
+<ol class="deriv">
+  <li>$$ \nabla_\theta J = \nabla_\theta\,\mathbb{E}_{\tau\sim p_\theta}\Big[\sum_{t}\gamma^t R_t\Big] = \mathbb{E}_{\tau\sim p_\theta}\Big[\Big(\sum_t\gamma^tR_t\Big)\nabla_\theta\log p_\theta(\tau)\Big] $$<p class="why">The log-derivative trick with \(x = \tau\) and \(f(\tau)\) = the discounted return.</p></li>
+  <li>$$ \nabla_\theta\log p_\theta(\tau) = \nabla_\theta\Big[\log P_0(s_0) + \sum_t \log\pi_\theta(a_t\mid s_t) + \sum_t\log P(s_{t+1}\mid s_t,a_t)\Big] = \sum_t \nabla_\theta\log\pi_\theta(a_t\mid s_t) $$<p class="why">The log of a product is a sum of logs. The initial distribution and the physics do not depend on \(\theta\), so their gradients vanish. We never need a model of the world.</p></li>
+  <li>$$ \nabla_\theta J = \mathbb{E}\Big[\sum_{t}\nabla_\theta\log\pi_\theta(a_t\mid s_t)\sum_{\tau\ge t}\gamma^{\tau}R_\tau\Big] $$<p class="why">Causality: the action at time \(t\) cannot change rewards that were already received before \(t\). Those cross terms average to zero (by the zero-mean property in concept 8), so each action keeps only its reward-to-go.</p></li>
+  <li>$$ \nabla_\theta J = \mathbb{E}\Big[\sum_{t}\gamma^t\,\nabla_\theta\log\pi_\theta(a_t\mid s_t)\,Q^{\pi_\theta}(s_t,a_t)\Big] $$<p class="why">Factor \(\gamma^t\) out of the reward-to-go and replace \(G_t\) by its conditional expectation given \((s_t,a_t)\), which is \(Q^\pi(s_t,a_t)\) by definition (the tower rule of expectations).</p></li>
+</ol>
+<p>This is the <strong>policy gradient theorem</strong> in its trajectory form. Line 3 is exactly the paper's Eq. (3.2) with \(\gamma(\tau) = \gamma^\tau\) and \(r_t = \sum_{\tau\ge t}\gamma(\tau)R(s_\tau,a_\tau)\). (In practice almost every implementation, DPPO included, drops the leading \(\gamma^t\) factor and uses \(G_t\) discounted from \(t\); that is a small, standard bias toward treating every time step equally.)</p>
+<p><strong>Tiny example.</strong> In the two-grasp state of concept 5, let \(\theta\) be the probability of grasping left. Then \(J(\theta) = 0.9\theta + 0.5(1-\theta)\) and \(dJ/d\theta = 0.4\). The policy gradient: left is picked with probability 0.5 and has \(\frac{d}{d\theta}\log\theta = 1/\theta = 2\); right has \(\frac{d}{d\theta}\log(1-\theta) = -2\). So \(\mathbb{E}[Q\,\nabla\log\pi] = 0.5(0.9)(2) + 0.5(0.5)(-2) = 0.4\). It matches.</p>
+<p><strong>Where it shows up here.</strong> DPPO re-derives this formula in a bigger MDP whose "actions" are the denoising steps (Eq. (4.2)); Part 3 walks through it.</p>
+
+<h3 id="primer-baseline">8. Baselines and the advantage</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A student who always scores around 70 gets a 72. Praising them for "72 points" teaches little; praising them for "+2 above your usual" is precise. Subtracting the usual score is a baseline.</p></div>
+<p>For any function \(b(s)\) that does not depend on the action, the score has zero mean:</p>
+$$ \mathbb{E}_{a\sim\pi_\theta(\cdot\mid s)}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,b(s)\big] = b(s)\sum_a \pi_\theta(a\mid s)\frac{\nabla_\theta\pi_\theta(a\mid s)}{\pi_\theta(a\mid s)} = b(s)\,\nabla_\theta\!\sum_a\pi_\theta(a\mid s) = b(s)\,\nabla_\theta 1 = 0. $$
+<p>So we can subtract a <strong>baseline</strong> from the return without changing the expected gradient. The best simple choice is \(b(s) = V^\pi(s)\), which turns \(Q - b\) into the advantage:</p>
+$$ \nabla_\theta J = \mathbb{E}\Big[\sum_t \nabla_\theta\log\pi_\theta(a_t\mid s_t)\,\class{m-purple}{\hat A_t}\Big],\qquad \hat A_t \approx Q(s_t,a_t) - V(s_t). $$
+<p><strong>Tiny example.</strong> In the two-grasp state, a single-sample gradient estimate without a baseline is \(0.9\cdot2 = 1.8\) (if left was drawn) or \(0.5\cdot(-2) = -1.0\) (if right). Both average to 0.4, but they swing wildly (variance 1.96). With the baseline \(V = 0.7\): \((0.9-0.7)\cdot2 = 0.4\) or \((0.5-0.7)\cdot(-2) = 0.4\). Same mean, zero variance in this toy.</p>
+<p><strong>Where it shows up here.</strong> DPPO's baseline is a learned critic \(\tilde V(s_t)\) on the environment state. The proof above needs only that the baseline does not depend on the action being scored; that is what makes it legal to reuse one \(\tilde V(s_t)\) for every denoising step.</p>
+
+<h3 id="primer-gae">9. TD errors and Generalized Advantage Estimation</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To judge a move in a long game you can wait for the final score (accurate but noisy: lots of later luck mixed in) or ask an expert after one move (low noise but biased by the expert's mistakes). GAE blends every horizon in between with geometrically decaying weights.</p></div>
+<p>With a learned value \(V\), the one-step <strong>temporal-difference (TD) error</strong> is</p>
+$$ \delta_t = R_t + \gamma V(s_{t+1}) - V(s_t). $$
+<p>It is a one-step advantage estimate: "what I got plus what I now expect, minus what I expected before". The \(n\)-step estimate looks \(n\) real steps ahead; adding TD errors telescopes the intermediate values away:</p>
+$$ \hat A^{(n)}_t = \sum_{l=0}^{n-1}\gamma^l R_{t+l} + \gamma^n V(s_{t+n}) - V(s_t) = \sum_{l=0}^{n-1}\gamma^l\delta_{t+l}. $$
+<p><strong>GAE</strong> (Schulman et al., 2015) averages all \(n\)-step estimates with weights \((1-\lambda)\lambda^{n-1}\), which sum to 1:</p>
+<ol class="deriv">
+  <li>$$ \hat A^{\lambda}_t = (1-\lambda)\big(\hat A^{(1)}_t + \lambda\hat A^{(2)}_t + \lambda^2\hat A^{(3)}_t + \cdots\big) $$<p class="why">Definition: an exponentially weighted average over horizons.</p></li>
+  <li>$$ = (1-\lambda)\big[\delta_t(1+\lambda+\lambda^2+\cdots) + \gamma\delta_{t+1}(\lambda+\lambda^2+\cdots) + \gamma^2\delta_{t+2}(\lambda^2+\cdots)+\cdots\big] $$<p class="why">Substitute \(\hat A^{(n)}_t = \sum_{l\lt n}\gamma^l\delta_{t+l}\) and collect the coefficient of each \(\delta_{t+l}\): it appears in every estimate with \(n \gt l\).</p></li>
+  <li>$$ = (1-\lambda)\Big[\frac{\delta_t}{1-\lambda} + \frac{\gamma\lambda\,\delta_{t+1}}{1-\lambda} + \frac{\gamma^2\lambda^2\delta_{t+2}}{1-\lambda} + \cdots\Big] = \sum_{l\ge0}(\gamma\lambda)^l\,\delta_{t+l}. $$<p class="why">Each bracket is a geometric series: \(\lambda^l(1+\lambda+\cdots) = \lambda^l/(1-\lambda)\). The \((1-\lambda)\) cancels.</p></li>
+</ol>
+<p>\(\lambda = 0\) gives the one-step TD error (low variance, biased by \(V\)); \(\lambda = 1\) gives the Monte Carlo return minus the baseline (unbiased, high variance). In code it is a backward recursion: \(\hat A_t = \delta_t + \gamma\lambda\,\hat A_{t+1}\).</p>
+<p><strong>Tiny example.</strong> \(\gamma = 0.8\), \(\lambda = 0.5\) (so \(\gamma\lambda = 0.4\)), and TD errors \(\delta_t = 1\), \(\delta_{t+1} = 2\), \(\delta_{t+2} = -1\), then zeros. GAE gives \(1 + 0.4\cdot2 + 0.16\cdot(-1) = 1.64\). Backward: \(\hat A_{t+2} = -1\), \(\hat A_{t+1} = 2 + 0.4(-1) = 1.6\), \(\hat A_t = 1 + 0.4(1.6) = 1.64\).</p>
+<p><strong>Where it shows up here.</strong> DPPO computes GAE with \(\lambda = 0.95\) at the environment-step level only (Eq. (A2)), then copies the result down the denoising chain.</p>
+
+<h3 id="primer-is">10. Importance sampling</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You surveyed customers last week, but this week's crowd has more teenagers. Instead of resurveying, reweight last week's answers: count each teenager's answer more, each retiree's less, by the ratio of this week's share to last week's.</p></div>
+<p>To estimate an expectation under \(p\) using samples from a different distribution \(q\), multiply by the <strong>importance ratio</strong> \(p/q\):</p>
+$$ \mathbb{E}_{x\sim p}[f(x)] = \sum_x q(x)\frac{p(x)}{q(x)}f(x) = \mathbb{E}_{x\sim q}\Big[\frac{p(x)}{q(x)}f(x)\Big]. $$
+<p><strong>Tiny example.</strong> The old policy \(q\) grasps left or right 50/50. The new policy \(p\) grasps left 80% of the time. Left succeeds (reward 1), right fails (0). Under \(p\) the expected reward is 0.8. From \(q\)'s samples: left gets weight \(0.8/0.5 = 1.6\), right \(0.2/0.5 = 0.4\), so \(\mathbb{E}_q[wR] = 0.5(1.6)(1) + 0.5(0.4)(0) = 0.8\). Correct, without a single new rollout.</p>
+<p><strong>Where it shows up here.</strong> PPO collects a batch with the old policy and then takes many gradient steps on it. Every step uses the ratio \(\pi_\theta/\pi_{\theta_{\text{old}}}\); in DPPO this ratio is computed separately for every denoising step.</p>
+
+<h3 id="primer-trust">11. KL divergence and trust regions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Your map of the terrain is only accurate near where you surveyed. Taking a huge step based on it is reckless; taking a step that stays inside the surveyed region is safe. A trust region is the "surveyed region" around the current policy.</p></div>
+<p>The <strong>Kullback-Leibler (KL) divergence</strong> measures how different two distributions are: \(D_{\mathrm{KL}}(p\,\Vert\, q) = \mathbb{E}_{x\sim p}[\log p(x) - \log q(x)] \ge 0\), with equality only when \(p = q\). For two Gaussians with the same \(\sigma\), it is simply \(\lVert\mu_p - \mu_q\rVert^2/(2\sigma^2)\).</p>
+<p>Why do we need a trust region? The <strong>performance difference lemma</strong> tells us exactly how much better a new policy \(\pi'\) is than the old \(\pi\):</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}_{\tau\sim\pi'}\Big[\sum_t\gamma^tA^{\pi}(s_t,a_t)\Big] = \mathbb{E}_{\tau\sim\pi'}\Big[\sum_t\gamma^t\big(R_t + \gamma V^\pi(s_{t+1}) - V^\pi(s_t)\big)\Big] $$<p class="why">\(A^\pi(s,a) = \mathbb{E}_{s'}[R + \gamma V^\pi(s')] - V^\pi(s)\), and the next state is drawn from the same physics no matter which policy chose \(a\).</p></li>
+  <li>$$ = \mathbb{E}_{\tau\sim\pi'}\Big[\sum_t\gamma^tR_t\Big] + \mathbb{E}_{\tau\sim\pi'}\Big[\sum_t\big(\gamma^{t+1}V^\pi(s_{t+1}) - \gamma^tV^\pi(s_t)\big)\Big] = J(\pi') - \mathbb{E}_{s_0}[V^\pi(s_0)] $$<p class="why">The value terms telescope: everything cancels except \(-V^\pi(s_0)\).</p></li>
+  <li>$$ J(\pi') - J(\pi) = \mathbb{E}_{\tau\sim\pi'}\Big[\sum_t\gamma^tA^{\pi}(s_t,a_t)\Big] $$<p class="why">\(\mathbb{E}_{s_0}[V^\pi(s_0)] = J(\pi)\) because both policies start from the same \(P_0\).</p></li>
+</ol>
+<p>The right-hand side needs states visited by the <em>new</em> policy, which we have not run yet. If \(\pi'\) is close to \(\pi\), we can use the old state distribution and fix the action distribution with importance sampling, giving the <strong>surrogate objective</strong></p>
+$$ L_{\pi}(\pi') = \mathbb{E}_{s,a\sim\pi}\Big[\frac{\pi'(a\mid s)}{\pi(a\mid s)}\,A^\pi(s,a)\Big]. $$
+<p>Its gradient at \(\pi' = \pi\) equals the policy gradient (the ratio is 1 and \(\nabla\) ratio \(= \nabla\log\pi'\)). Far from \(\pi\) it becomes wrong, because the state distribution has shifted. TRPO maximizes \(L\) subject to an average KL constraint \(\le\delta\); PPO approximates that constraint with a clip.</p>
+<p><strong>Tiny example.</strong> Old and new denoising Gaussians with \(\sigma = 0.1\) whose means differ by 0.05: \(D_{\mathrm{KL}} = 0.05^2/(2\cdot0.01) = 0.125\).</p>
+<p><strong>Where it shows up here.</strong> DPPO stops an iteration's updates early if the KL between new and old policies reaches 1 (Appendix B; the authors note this never actually triggers). The clip does the real work.</p>
+
+<h3 id="primer-ppo">12. PPO's clipped surrogate objective</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A coach who loves a move tells you to do it more, but caps the change per session at 20%. A move the coach dislikes can be cut back by at most 20% per session too. However, if you somehow started doing a disliked move <em>more</em>, the coach will always push you back.</p></div>
+<p>Write the probability ratio as \(r_t(\theta) = \pi_\theta(a_t\mid s_t)/\pi_{\theta_{\text{old}}}(a_t\mid s_t)\). PPO (Schulman et al., 2017) maximizes</p>
+$$ L^{\text{CLIP}}(\theta) = \mathbb{E}\Big[\min\big(r_t(\theta)\,\hat A_t,\; \operatorname{clip}(r_t(\theta), 1-\varepsilon, 1+\varepsilon)\,\hat A_t\big)\Big]. $$
+<p>The first term is the importance-sampled surrogate from concept 11. The second clips the ratio into \([1-\varepsilon, 1+\varepsilon]\). Taking the minimum makes the objective a pessimistic lower bound. A case analysis shows what that means:</p>
+<ul>
+  <li><strong>\(\hat A \gt 0\)</strong> (good action, we want \(r\) to grow). If \(r \lt 1-\varepsilon\), clip gives \(1-\varepsilon \gt r\), so the min picks \(r\hat A\): full gradient, keep increasing. Between the bounds both terms agree. If \(r \gt 1+\varepsilon\), the min picks \((1+\varepsilon)\hat A\), a constant: zero gradient, stop. In short, \(L = \hat A\cdot\min(r, 1+\varepsilon)\).</li>
+  <li><strong>\(\hat A \lt 0\)</strong> (bad action, we want \(r\) to shrink). Multiplying by a negative number flips the order. If \(r \lt 1-\varepsilon\), the min picks \((1-\varepsilon)\hat A\): constant, stop shrinking. If \(r \gt 1+\varepsilon\), the min picks \(r\hat A\) (more negative): full gradient, push it back down. In short, \(L = \hat A\cdot\max(r, 1-\varepsilon)\).</li>
+</ul>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 270" role="img" aria-label="Two plots of the PPO clipped objective versus the probability ratio, one for positive and one for negative advantage, with the clip band shaded.">
+    <rect class="f-yellow" x="158" y="40" width="54" height="165" style="opacity:0.55"/>
+    <rect class="f-yellow" x="498" y="40" width="54" height="165" style="opacity:0.55"/>
+    <line class="ln" x1="50" y1="205" x2="330" y2="205"/>
+    <line class="ln" x1="50" y1="40" x2="50" y2="205"/>
+    <line class="ln-muted" x1="50" y1="200" x2="320" y2="50"/>
+    <path class="s-purple" style="stroke-width:3" d="M50,200 L212,110 L320,110"/>
+    <text x="185" y="225" text-anchor="middle" class="t-sm">1</text>
+    <text x="158" y="225" text-anchor="middle" class="t-sm">1−ε</text>
+    <text x="214" y="225" text-anchor="middle" class="t-sm">1+ε</text>
+    <text x="300" y="225" text-anchor="middle" class="t-sm">ratio r</text>
+    <text x="222" y="130" class="t-sm">flat: no gradient</text>
+    <text x="96" y="62" class="t-sm t-muted">dashed: r·A (unclipped)</text>
+    <text x="190" y="252" text-anchor="middle">A &gt; 0</text>
+    <line class="ln" x1="390" y1="50" x2="670" y2="50"/>
+    <line class="ln" x1="390" y1="40" x2="390" y2="205"/>
+    <line class="ln-muted" x1="390" y1="50" x2="660" y2="200"/>
+    <path class="s-purple" style="stroke-width:3" d="M390,110 L498,110 L660,200"/>
+    <text x="525" y="40" text-anchor="middle" class="t-sm">1</text>
+    <text x="498" y="70" text-anchor="middle" class="t-sm">1−ε</text>
+    <text x="555" y="70" text-anchor="middle" class="t-sm">1+ε</text>
+    <text x="398" y="130" class="t-sm">flat: no gradient</text>
+    <text x="575" y="132" class="t-sm">still penalized</text>
+    <text x="530" y="252" text-anchor="middle">A &lt; 0</text>
+  </svg></div>
+  <figcaption>PPO's objective as a function of the ratio <em>r</em> (solid), versus the unclipped surrogate <em>r·Â</em> (dashed). The shaded band is [1 − ε, 1 + ε]. The objective goes flat only in the direction the update already wanted to go.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> With \(\varepsilon = 0.2\): if \(\hat A = 2\) and \(r = 1.5\), then \(r\hat A = 3\) and \(\operatorname{clip}\cdot\hat A = 1.2\cdot2 = 2.4\); the min is 2.4, a constant, so this sample stops contributing. If \(\hat A = -2\) and \(r = 1.5\): \(-3\) versus \(-2.4\); the min is \(-3\), so the gradient still pushes \(r\) down.</p>
+<p><strong>Where it shows up here.</strong> DPPO applies this objective (Eq. (A3)) to every denoising step with a much smaller \(\varepsilon\) than usual: 0.01 for most tasks and 0.001 for furniture assembly (Tables A7 to A11).</p>
+
+<h3 id="primer-ddpm">13. Diffusion models I: the forward (noising) process</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Take a crisp photo of a correct grasp trajectory and photocopy it over and over, each copy adding a little static. After enough copies it is pure static. A diffusion model learns to run the photocopier backwards.</p></div>
+<p>A <strong>denoising diffusion probabilistic model</strong> (DDPM, Ho et al. 2020) defines a fixed forward process that adds Gaussian noise to a clean sample \(x^0\) over \(K\) steps, with a small variance \(\beta_k\) at step \(k\):</p>
+$$ q(x^k\mid x^{k-1}) = \mathcal{N}\big(x^k;\sqrt{1-\beta_k}\,x^{k-1},\,\beta_k\mathbf{I}\big). $$
+<p>Write \(\alpha_k = 1-\beta_k\) and \(\bar\alpha_k = \prod_{i=1}^k\alpha_i\). Because a sum of independent Gaussians is Gaussian, we can jump straight from \(x^0\) to any \(x^k\):</p>
+$$ q(x^k\mid x^0) = \mathcal{N}\big(x^k;\sqrt{\bar\alpha_k}\,x^0,\,(1-\bar\alpha_k)\mathbf{I}\big)\quad\Longleftrightarrow\quad x^k = \sqrt{\bar\alpha_k}\,x^0 + \sqrt{1-\bar\alpha_k}\,\class{m-orange}{\varepsilon},\;\; \class{m-orange}{\varepsilon}\sim\mathcal{N}(0,\mathbf{I}). $$
+<p>(Check for two steps: \(x^2 = \sqrt{\alpha_2}(\sqrt{\alpha_1}x^0 + \sqrt{1-\alpha_1}\varepsilon_1) + \sqrt{1-\alpha_2}\varepsilon_2\). The noise variance is \(\alpha_2(1-\alpha_1) + (1-\alpha_2) = 1-\alpha_1\alpha_2 = 1-\bar\alpha_2\). Induction does the rest.) A network \(\class{m-green}{\varepsilon_\theta}(x^k, k)\) is trained to predict the noise that was added:</p>
+$$ \mathcal{L}(\theta) = \mathbb{E}_{x^0,\,k,\,\varepsilon}\big[\lVert\class{m-orange}{\varepsilon} - \class{m-green}{\varepsilon_\theta}(\sqrt{\bar\alpha_k}x^0 + \sqrt{1-\bar\alpha_k}\varepsilon,\;k)\rVert^2\big]. $$
+<p><strong>Tiny example.</strong> One-dimensional action \(x^0 = 0.5\), a step with \(\bar\alpha_k = 0.64\), and noise draw \(\varepsilon = 1\): \(x^k = 0.8\cdot0.5 + 0.6\cdot1 = 1.0\). A perfect network, shown \(x^k = 1.0\) and \(k\), would output \(\varepsilon_\theta = 1\).</p>
+<p><strong>Where it shows up here.</strong> This is the behavior-cloning pre-training loss of Diffusion Policy, Eq. (A1), with the action chunk as \(x^0\) and the observation as an extra input. DPPO uses the cosine schedule of Nichol and Dhariwal for \(\beta_k\).</p>
+
+<h3 id="primer-reverse">14. Diffusion models II: the reverse step is a Gaussian</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Each reverse step is a sculptor's small chisel stroke: the network says where the statue's surface probably is, the sculptor moves toward it, and then adds a deliberate random wiggle of a known size.</p></div>
+<p>Sampling runs the process backward: start from \(x^K\sim\mathcal{N}(0,\mathbf{I})\) and repeatedly draw</p>
+$$ x^{k-1}\sim p_\theta(x^{k-1}\mid x^k) = \mathcal{N}\big(x^{k-1};\,\mu_k(x^k,\class{m-green}{\varepsilon_\theta}(x^k,k)),\,\class{m-orange}{\sigma_k^2}\mathbf{I}\big). \tag{3.3}$$
+<p>Where does the mean come from? If we knew \(x^0\), the true posterior \(q(x^{k-1}\mid x^k, x^0)\) is Gaussian with mean \(\tilde\mu = \frac{\sqrt{\bar\alpha_{k-1}}\beta_k}{1-\bar\alpha_k}x^0 + \frac{\sqrt{\alpha_k}(1-\bar\alpha_{k-1})}{1-\bar\alpha_k}x^k\) (standard Gaussian conditioning). We do not know \(x^0\), so we plug in the network's guess:</p>
+<ol class="deriv">
+  <li>$$ \hat x^0 = \frac{x^k - \sqrt{1-\bar\alpha_k}\,\varepsilon_\theta(x^k,k)}{\sqrt{\bar\alpha_k}} $$<p class="why">Invert \(x^k = \sqrt{\bar\alpha_k}x^0 + \sqrt{1-\bar\alpha_k}\varepsilon\) using the predicted noise.</p></li>
+  <li>$$ \mu_k = \Big[\frac{\beta_k}{(1-\bar\alpha_k)\sqrt{\alpha_k}} + \frac{\sqrt{\alpha_k}(1-\bar\alpha_{k-1})}{1-\bar\alpha_k}\Big]x^k - \frac{\beta_k}{\sqrt{1-\bar\alpha_k}\sqrt{\alpha_k}}\,\varepsilon_\theta $$<p class="why">Substitute into \(\tilde\mu\) and use \(\sqrt{\bar\alpha_{k-1}}/\sqrt{\bar\alpha_k} = 1/\sqrt{\alpha_k}\).</p></li>
+  <li>$$ \mu_k(x^k,\varepsilon_\theta) = \frac{1}{\sqrt{\alpha_k}}\Big(x^k - \frac{\beta_k}{\sqrt{1-\bar\alpha_k}}\,\varepsilon_\theta(x^k,k)\Big) $$<p class="why">The bracket simplifies: \(\beta_k + \alpha_k(1-\bar\alpha_{k-1}) = 1-\alpha_k+\alpha_k-\bar\alpha_k = 1-\bar\alpha_k\), so the coefficient of \(x^k\) is \(1/\sqrt{\alpha_k}\).</p></li>
+</ol>
+<p>Two facts make this the key to DPPO. The mean \(\mu_k\) is a <strong>fixed formula</strong> applied to the network output, and the variance \(\sigma_k^2\) follows a <strong>fixed schedule</strong> (for example \(\beta_k\)). So every reverse step is an isotropic Gaussian whose log-likelihood we can write down exactly (concept 2), and whose gradient flows into \(\theta\) only through the mean.</p>
+<p><strong>DDIM</strong> (Song et al., 2020) is a family of samplers that reuse the same trained \(\varepsilon_\theta\) but can skip steps (for example, use 5 of the 100 noise levels) and have an extra knob \(\eta\) for how much fresh noise to add: \(\eta = 0\) is deterministic, \(\eta = 1\) matches DDPM-style ancestral sampling on the chosen steps. With \(\eta \gt 0\) each DDIM step is again a Gaussian with a fixed variance.</p>
+<p><strong>Tiny example.</strong> Continue the example above with one step, \(\alpha_k = 0.8\), \(\bar\alpha_k = 0.64\) (so \(\beta_k = 0.2\), \(\bar\alpha_{k-1} = 0.8\)). From \(x^k = 1.0\) and a perfect \(\varepsilon_\theta = 1\): \(\mu = \frac{1}{\sqrt{0.8}}(1.0 - \frac{0.2}{0.6}\cdot1) = 1.118\cdot0.667 = 0.745\). Sanity check: the posterior mean formula gives \(\frac{0.894\cdot0.2}{0.36}(0.5) + \frac{0.894\cdot0.2}{0.36}(1.0) = 0.248 + 0.497 = 0.745\). They agree.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="A diffusion chain from a clean action to pure noise, with forward noising arrows on top and learned Gaussian denoising arrows on the bottom.">
+    <rect class="f-pink" x="20" y="70" width="90" height="56" rx="8"/>
+    <text x="65" y="96" text-anchor="middle">x⁰</text>
+    <text x="65" y="114" text-anchor="middle" class="t-sm">clean action</text>
+    <rect class="f-pink" x="170" y="70" width="90" height="56" rx="8"/>
+    <text x="215" y="103" text-anchor="middle">x¹</text>
+    <rect class="f-orange" x="320" y="70" width="90" height="56" rx="8" style="opacity:0.75"/>
+    <text x="365" y="103" text-anchor="middle">x²</text>
+    <text x="465" y="103" text-anchor="middle" class="t-lg">…</text>
+    <rect class="f-orange" x="520" y="70" width="140" height="56" rx="8"/>
+    <text x="590" y="96" text-anchor="middle">xᴷ</text>
+    <text x="590" y="114" text-anchor="middle" class="t-sm">pure noise 𝒩(0, I)</text>
+    <path class="ln-muted" d="M110,78 C130,55 150,55 170,78" marker-end="url(#ah-muted)"/>
+    <path class="ln-muted" d="M260,78 C280,55 300,55 320,78" marker-end="url(#ah-muted)"/>
+    <text x="215" y="40" text-anchor="middle" class="t-sm t-muted">forward q: add noise (fixed)</text>
+    <path class="ln" d="M170,120 C150,145 130,145 110,120" marker-end="url(#ah)"/>
+    <path class="ln" d="M320,120 C300,145 280,145 260,120" marker-end="url(#ah)"/>
+    <path class="ln" d="M520,120 C490,150 445,150 410,120" marker-end="url(#ah)"/>
+    <text x="350" y="178" text-anchor="middle" class="t-sm">reverse p_θ: Gaussian step, mean from ε_θ, variance σ_k² fixed</text>
+  </svg>
+  <figcaption>The diffusion chain. The forward process (top) is fixed. Each learned reverse step (bottom) is a Gaussian with a known variance, which is what makes its likelihood exact.</figcaption>
+</figure>
+<p><strong>Where it shows up here.</strong> Eq. (3.3) is the paper's statement of this reverse step, Eq. (4.1) is the same Gaussian read as a policy, and Eq. (4.3) is the DDIM version DPPO fine-tunes for pixel and furniture tasks.</p>
+
+<div class="recap"><span class="label">Recap of Part 0</span><ul>
+  <li>Policy gradients need only \(\nabla_\theta\log\pi_\theta\) of the actions actually taken, weighted by an advantage.</li>
+  <li>Baselines and GAE cut variance; importance ratios and PPO's clip let us reuse a batch safely.</li>
+  <li>A diffusion policy's final action has no tractable likelihood, but each reverse step is a Gaussian with an exact one.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+
+<p>Let's start with DPPO as a black box. Two things go in: a <strong>Diffusion Policy</strong> that was already trained by behavior cloning on demonstrations, and a <strong>simulator</strong> that can run the task many times in parallel and hand back a reward. One thing comes out: the same Diffusion Policy, with the same architecture, whose weights have been nudged by RL so it succeeds more often.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 230" role="img" aria-label="Black-box view: a pre-trained diffusion policy and a simulator with reward go into DPPO, which outputs a fine-tuned diffusion policy.">
+    <rect class="f-green" x="20" y="40" width="170" height="80" rx="10"/>
+    <text x="105" y="72" text-anchor="middle">pre-trained</text>
+    <text x="105" y="94" text-anchor="middle">Diffusion Policy</text>
+    <text x="105" y="140" text-anchor="middle" class="t-sm t-muted">behavior cloning on demos</text>
+    <rect class="f-gray" x="20" y="160" width="170" height="54" rx="10"/>
+    <text x="105" y="184" text-anchor="middle">simulator + reward</text>
+    <text x="105" y="203" text-anchor="middle" class="t-sm">40 to 1000 parallel envs</text>
+    <line class="ln" x1="190" y1="80" x2="262" y2="110" marker-end="url(#ah)"/>
+    <line class="ln" x1="190" y1="187" x2="262" y2="140" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="266" y="70" width="168" height="100" rx="12"/>
+    <text x="350" y="112" text-anchor="middle" class="t-lg">DPPO</text>
+    <text x="350" y="136" text-anchor="middle" class="t-sm">PPO through the</text>
+    <text x="350" y="152" text-anchor="middle" class="t-sm">denoising chain</text>
+    <line class="ln" x1="434" y1="120" x2="506" y2="120" marker-end="url(#ah)"/>
+    <rect class="f-green" x="510" y="80" width="170" height="80" rx="10"/>
+    <text x="595" y="112" text-anchor="middle">fine-tuned</text>
+    <text x="595" y="134" text-anchor="middle">Diffusion Policy</text>
+    <text x="595" y="182" text-anchor="middle" class="t-sm t-muted">same network, better weights</text>
+  </svg></div>
+  <figcaption>DPPO as a black box. Nothing about the policy's architecture or sampling procedure changes; only its weights do (and, for efficiency, only the weights used in the last few denoising steps).</figcaption>
+</figure>
+
+<div class="analogy"><span class="label">Analogy</span><p>Think of a sculptor who learned by copying a master's statues. Each statue is carved in \(K\) strokes, from a rough block to fine detail. A buyer now rates each finished statue, but only the finished one; nobody rates individual strokes. DPPO's insight is that every stroke was a deliberate random choice with a known probability, so when a statue sells well, we can make <em>each of the strokes that produced it</em> a bit more likely. <em>Where the analogy breaks:</em> a sculptor's strokes are not random, while DPPO's denoising steps genuinely are Gaussian samples with a fixed spread, and that randomness is exactly what supplies the exploration RL needs.</p></div>
+
+<p>What do the inputs and outputs look like for a real task? Here are three of the paper's settings (Table A6, Sec. 5.3, Tables A9 to A11):</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Task</th><th class="num">obs dim</th><th class="num">action dim</th><th class="num">chunk \(T_a\)</th><th class="num">numbers per action</th><th class="num">episode \(T\)</th><th>denoising</th></tr></thead>
+  <tbody>
+    <tr><td>Robomimic Square (state)</td><td class="num">23</td><td class="num">7</td><td class="num">4</td><td class="num">28</td><td class="num">400</td><td>\(K=20\), fine-tune last \(K'=10\)</td></tr>
+    <tr><td>Robomimic Transport (state, two arms)</td><td class="num">59</td><td class="num">14</td><td class="num">8</td><td class="num">112</td><td class="num">800</td><td>\(K=20\), \(K'=10\)</td></tr>
+    <tr><td>Robomimic Square (pixel)</td><td class="num">96×96 image + 9</td><td class="num">7</td><td class="num">4</td><td class="num">28</td><td class="num">400</td><td>\(K=100\), 5 DDIM steps</td></tr>
+    <tr><td>Furniture-Bench One-leg (state)</td><td class="num">58</td><td class="num">10</td><td class="num">8</td><td class="num">80</td><td class="num">700</td><td>\(K=100\), 5 DDIM steps</td></tr>
+  </tbody>
+</table></div>
+
+<p>So a single "action" in DPPO is a <strong>chunk</strong>: for One-leg, 8 future commands of 10 numbers each (end-effector pose targets, Appendix E.8), executed at 10 Hz before the policy is queried again. The policy produces that chunk by starting from 80 numbers of pure Gaussian noise and denoising them. All RL happens on top of this chunked, denoised output.</p>
+
+<h2 id="inside">Opening the Box</h2>
+
+<p>Now let's lift the lid. Inside DPPO there are four parts, and only two of them learn.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 300" role="img" aria-label="Inside DPPO: the state feeds a denoising chain made of frozen early steps and fine-tuned late steps, producing an action chunk that the environment executes. Rewards and a state-only critic produce advantages that drive a PPO update of the fine-tuned steps.">
+    <rect class="f-blue" x="14" y="40" width="90" height="50" rx="8"/>
+    <text x="59" y="70" text-anchor="middle">state s</text>
+    <rect class="f-orange" x="130" y="40" width="70" height="50" rx="8"/>
+    <text x="165" y="70" text-anchor="middle">noise</text>
+    <rect class="f-gray" x="220" y="30" width="150" height="70" rx="8"/>
+    <text x="295" y="60" text-anchor="middle">early steps</text>
+    <text x="295" y="80" text-anchor="middle" class="t-sm">frozen θ</text>
+    <rect class="f-green" x="390" y="30" width="150" height="70" rx="8"/>
+    <text x="465" y="60" text-anchor="middle">last K′ steps</text>
+    <text x="465" y="80" text-anchor="middle" class="t-sm">trainable θ_FT</text>
+    <rect class="f-pink" x="560" y="40" width="126" height="50" rx="8"/>
+    <text x="623" y="62" text-anchor="middle">action chunk</text>
+    <text x="623" y="80" text-anchor="middle" class="t-sm">clean a⁰</text>
+    <line class="ln" x1="200" y1="65" x2="218" y2="65" marker-end="url(#ah)"/>
+    <line class="ln" x1="370" y1="65" x2="388" y2="65" marker-end="url(#ah)"/>
+    <line class="ln" x1="540" y1="65" x2="558" y2="65" marker-end="url(#ah)"/>
+    <path class="ln-muted" d="M59,90 L59,115 L465,115 L465,102" marker-end="url(#ah-muted)"/>
+    <path class="ln-muted" d="M295,115 L295,102" marker-end="url(#ah-muted)"/>
+    <text x="140" y="110" class="t-sm t-muted">conditions every step</text>
+    <rect class="f-gray" x="560" y="150" width="126" height="56" rx="8"/>
+    <text x="623" y="175" text-anchor="middle">simulator</text>
+    <text x="623" y="194" text-anchor="middle" class="t-sm">runs the chunk</text>
+    <line class="ln" x1="623" y1="90" x2="623" y2="148" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="390" y="150" width="150" height="56" rx="8"/>
+    <text x="465" y="174" text-anchor="middle">rewards R</text>
+    <text x="465" y="194" text-anchor="middle" class="t-sm">+ critic Ṽ(s)</text>
+    <line class="ln" x1="560" y1="178" x2="542" y2="178" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="220" y="150" width="150" height="56" rx="8"/>
+    <text x="295" y="174" text-anchor="middle">advantage Â</text>
+    <text x="295" y="194" text-anchor="middle" class="t-sm">GAE, shared down chain</text>
+    <line class="ln" x1="390" y1="178" x2="372" y2="178" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="220" y="236" width="320" height="50" rx="8"/>
+    <text x="380" y="266" text-anchor="middle">PPO update, one ratio per denoising step</text>
+    <line class="ln" x1="295" y1="206" x2="295" y2="234" marker-end="url(#ah)"/>
+    <path class="ln" d="M540,261 L600,261 L600,230 L520,230 L520,104" marker-end="url(#ah)"/>
+  </svg></div>
+  <figcaption>The parts of DPPO. The denoiser's late steps (green) and the critic (purple) are trained; the early denoising steps and the simulator are fixed. Every arrow in the green box is a Gaussian sampling step whose log-probability is recorded.</figcaption>
+</figure>
+
+<ol>
+  <li><strong>The denoiser</strong> \(\class{m-green}{\varepsilon_\theta}(a^k, s, k)\). In most experiments it is an MLP with residual connections, small MLP encoders for the state and for the denoising step index (with a sinusoidal embedding), all concatenated (Appendix E.1). Some runs use the UNet of the original Diffusion Policy, and pixel runs put a ViT image encoder in front. For fine-tuning, DPPO keeps the pre-trained weights \(\theta\) frozen for the early denoising steps and trains a copy \(\theta_{\text{FT}}\) for the last \(K'\) steps (Sec. 4.3).</li>
+  <li><strong>The sampler</strong>. Running the denoiser is the usual Diffusion Policy forward pass, except that we record, for each fine-tuned step, the input \((s_t, a_t^{k+1})\), the output \(a_t^k\), and the Gaussian log-probability of that output.</li>
+  <li><strong>The critic</strong> \(\class{m-purple}{\tilde V_\phi}(s_t)\), an MLP (for example \([256, 256, 256]\) in Table A7) that predicts the return from the environment state alone. It never sees any noisy or denoised action.</li>
+  <li><strong>The PPO update</strong>. Advantages computed per environment step are copied to every denoising step of that environment step (with an extra discount), and PPO's clipped objective is applied to each denoising step's probability ratio.</li>
+</ol>
+
+<p>The next part explains each of these pieces and why it is designed the way it is. Before that, one more point about what DPPO does <em>not</em> do: it does not use the demonstrations during fine-tuning, has no replay buffer, and adds no behavior-cloning regularizer. It is plain on-policy PPO. That makes it simple and easy to parallelize across thousands of simulated environments, at the cost of sample efficiency.</p>
+
+<h3 id="qa-part1">Check your understanding</h3>
+<dl class="qa">
+  <dt>What exactly is DPPO's "action" in the environment?</dt>
+  <dd>The whole executed action chunk \(a_t^0\): \(T_a\) consecutive low-level commands (4 or 8 in the paper), produced by one run of the denoising chain.</dd>
+  <dt>Which parts of the system are updated during fine-tuning?</dt>
+  <dd>The copy \(\theta_{\text{FT}}\) of the denoiser used in the last \(K'\) denoising steps, and the critic \(\tilde V_\phi\). The early-step denoiser \(\theta\) is frozen.</dd>
+  <dt>Does DPPO need the demonstration data during RL?</dt>
+  <dd>No. Demonstrations are used only for pre-training. Fine-tuning is purely on-policy.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="diffusion-mdp">Unrolling the Denoiser Into an MDP</h2>
+
+<p>The policy gradient wants \(\log\pi_\theta(a_t\mid s_t)\) for the action the robot executed. For a diffusion policy that is the probability of landing on \(a_t^0\) after \(K\) random denoising steps, which means summing (integrating) over every possible path of intermediate noisy actions that could have led there. There is no closed form. You can estimate it by solving a probability-flow ODE, but that is slow and memory hungry (the paper tries it in Appendix C.6, more on that later).</p>
+
+<p>DPPO sidesteps the problem by changing what we call an "action". Instead of one decision per environment step, the policy makes \(K\) decisions: one per denoising step. Each decision takes the current noisy chunk \(a_t^{k+1}\) and outputs a slightly cleaner one \(a_t^k\). The <strong>state</strong> of this inner decision process is the pair \((\class{m-blue}{s_t}, \class{m-pink}{a_t^{k+1}})\): the environment observation (which conditions every step) plus the current noisy chunk. The <strong>action</strong> is \(\class{m-pink}{a_t^k}\). The <strong>reward</strong> is zero, except at the very last denoising step \(k = 0\), when the clean chunk \(a_t^0\) is actually sent to the robot and the environment's reward \(R(s_t, a_t^0)\) comes back.</p>
+
+<p>Stitch these inner chains together, one per environment step, and you get one long MDP whose "time" ticks once per denoising step. The paper calls it the <strong>Diffusion Policy MDP</strong> \(\mathcal{M}_{\text{DP}}\). It is the environment MDP with a small, fully known MDP embedded in each step.</p>
+
+<figure class="anim">
+  <video src="media/two_layer_m_d_p.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The two-layer MDP unrolling (shown with <em>K</em> = 4; the paper uses <em>K</em> = 20 or 100). Within each environment step, the policy takes <em>K</em> Gaussian denoising actions from pure noise to a clean chunk. The inner steps earn zero reward; the environment's reward arrives only after the clean action <em>a</em><sup>0</sup><sub><em>t</em></sub> is executed, and the next environment step starts from fresh noise.</figcaption>
+</figure>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 200" role="img" aria-label="A flattened timeline of the Diffusion Policy MDP: twelve ticks grouped into three environment steps of four denoising steps each, with rewards only on the last tick of each group.">
+    <line class="ln" x1="30" y1="100" x2="680" y2="100"/>
+    <g>
+      <rect class="f-gray" x="40" y="40" width="200" height="22" rx="5"/>
+      <text x="140" y="56" text-anchor="middle" class="t-sm">env step t = 0</text>
+      <rect class="f-gray" x="250" y="40" width="200" height="22" rx="5"/>
+      <text x="350" y="56" text-anchor="middle" class="t-sm">env step t = 1</text>
+      <rect class="f-gray" x="460" y="40" width="200" height="22" rx="5"/>
+      <text x="560" y="56" text-anchor="middle" class="t-sm">env step t = 2</text>
+    </g>
+    <circle class="d-orange" cx="65" cy="100" r="7"/><circle class="d-orange" cx="115" cy="100" r="7"/><circle class="d-orange" cx="165" cy="100" r="7"/><circle class="d-pink" cx="215" cy="100" r="8"/>
+    <circle class="d-orange" cx="275" cy="100" r="7"/><circle class="d-orange" cx="325" cy="100" r="7"/><circle class="d-orange" cx="375" cy="100" r="7"/><circle class="d-pink" cx="425" cy="100" r="8"/>
+    <circle class="d-orange" cx="485" cy="100" r="7"/><circle class="d-orange" cx="535" cy="100" r="7"/><circle class="d-orange" cx="585" cy="100" r="7"/><circle class="d-pink" cx="635" cy="100" r="8"/>
+    <text x="65" y="128" text-anchor="middle" class="t-sm">k=3</text><text x="115" y="128" text-anchor="middle" class="t-sm">k=2</text><text x="165" y="128" text-anchor="middle" class="t-sm">k=1</text><text x="215" y="128" text-anchor="middle" class="t-sm">k=0</text>
+    <text x="275" y="128" text-anchor="middle" class="t-sm">3</text><text x="325" y="128" text-anchor="middle" class="t-sm">2</text><text x="375" y="128" text-anchor="middle" class="t-sm">1</text><text x="425" y="128" text-anchor="middle" class="t-sm">0</text>
+    <text x="485" y="128" text-anchor="middle" class="t-sm">3</text><text x="535" y="128" text-anchor="middle" class="t-sm">2</text><text x="585" y="128" text-anchor="middle" class="t-sm">1</text><text x="635" y="128" text-anchor="middle" class="t-sm">0</text>
+    <text x="65" y="150" text-anchor="middle" class="t-sm t-muted">t̄=0</text><text x="115" y="150" text-anchor="middle" class="t-sm t-muted">1</text><text x="165" y="150" text-anchor="middle" class="t-sm t-muted">2</text><text x="215" y="150" text-anchor="middle" class="t-sm t-muted">3</text>
+    <text x="275" y="150" text-anchor="middle" class="t-sm t-muted">4</text><text x="325" y="150" text-anchor="middle" class="t-sm t-muted">5</text><text x="375" y="150" text-anchor="middle" class="t-sm t-muted">6</text><text x="425" y="150" text-anchor="middle" class="t-sm t-muted">7</text>
+    <text x="485" y="150" text-anchor="middle" class="t-sm t-muted">8</text><text x="535" y="150" text-anchor="middle" class="t-sm t-muted">9</text><text x="585" y="150" text-anchor="middle" class="t-sm t-muted">10</text><text x="635" y="150" text-anchor="middle" class="t-sm t-muted">11</text>
+    <rect class="f-purple" x="200" y="74" width="30" height="16" rx="3"/><text x="215" y="86" text-anchor="middle" class="t-sm">R</text>
+    <rect class="f-purple" x="410" y="74" width="30" height="16" rx="3"/><text x="425" y="86" text-anchor="middle" class="t-sm">R</text>
+    <rect class="f-purple" x="620" y="74" width="30" height="16" rx="3"/><text x="635" y="86" text-anchor="middle" class="t-sm">R</text>
+    <text x="355" y="185" text-anchor="middle" class="t-sm">flattened index t̄ = tK + (K − k − 1), here K = 4</text>
+  </svg></div>
+  <figcaption>The Diffusion Policy MDP flattened into one timeline. Each dot is one decision (one denoising step). Orange dots earn reward 0; pink dots are the clean actions that the environment executes and rewards.</figcaption>
+</figure>
+
+<p>Why is this a legitimate MDP? Everything the next decision needs is in the current inner state. The next noisy chunk depends only on \((s_t, a_t^{k+1})\) and the network; the environment state \(s_t\) is just carried along; and after \(k = 0\) the environment's physics move \(s_t\) to \(s_{t+1}\) while a fresh noise sample \(a_{t+1}^K\sim\mathcal{N}(0,\mathbf{I})\) starts the next chain. Nothing about the past beyond the current pair matters. Part 3 writes out the states, actions, rewards and transitions formally.</p>
+
+<p>The price is a longer horizon. A Square episode of 400 low-level steps with \(T_a = 4\) has about 100 environment decisions; with 10 fine-tuned denoising steps each, the inner MDP has about 1000 decisions per episode. Earlier work (Psenka et al., QSM) expected exactly this to make policy gradients too noisy. The rest of DPPO is about why that worry does not materialize in fine-tuning.</p>
+
+<h2 id="gaussian-steps">Every Denoising Step Is a Gaussian Policy</h2>
+
+<p>Now we can write the policy of the big MDP. Read Eq. (3.3) with the state as an extra input to the denoiser, and with the inner state and action named:</p>
+
+<div class="keyeq"><span class="label">One denoising step as a policy (paper Eq. 4.1)</span>
+$$ \begin{aligned} \bar\pi_\theta(\bar a_{\bar t(t,k)}\mid\bar s_{\bar t(t,k)}) &= \pi_\theta(\class{m-pink}{a_t^k}\mid \class{m-pink}{a_t^{k+1}}, \class{m-blue}{s_t}) \\ &= \mathcal{N}\Big(\class{m-pink}{a_t^k};\;\mu\big(a_t^{k+1}, \class{m-green}{\varepsilon_\theta}(a_t^{k+1}, k+1, \class{m-blue}{s_t})\big),\;\class{m-orange}{\sigma_{k+1}^2}\mathbf{I}\Big) \end{aligned} \tag{4.1}$$
+</div>
+
+<p>The bars mark quantities of the big MDP; \(\bar t(t,k)\) is the flattened time index of denoising step \(k\) inside environment step \(t\). The mean \(\mu\) is the fixed DDPM formula from concept 14 applied to the network's noise prediction, and \(\sigma_{k+1}\) is fixed by the noise schedule. Its log-likelihood is therefore just concept 2:</p>
+$$ \log\pi_\theta(a_t^k\mid a_t^{k+1},s_t) = -\frac{\lVert a_t^k - \mu_\theta\rVert^2}{2\sigma_{k+1}^2} - d\log\sigma_{k+1} - \tfrac d2\log 2\pi, $$
+<p>where \(d\) is the number of entries in the chunk (28 for Square, 80 for One-leg) and \(\mu_\theta\) is short for the mean above. The gradient with respect to \(\theta\) flows only through \(\mu_\theta\), i.e. through one forward pass of \(\varepsilon_\theta\). No ODE, no backpropagation through the whole chain, no extra network. This is the observation that makes everything else possible.</p>
+
+<div class="note"><span class="label">Note</span><p>Compare with DQL, a Q-learning baseline: it backpropagates a critic's gradient through all \(K\) denoising steps of the sampled action. DPPO's gradient for one sample touches only one denoising step. Steps are batched as independent training examples, which is why the paper's batch sizes are roughly "Gaussian PPO batch size times \(K'\)" (Appendix B).</p></div>
+
+<h2 id="credit">Who Gets the Credit?</h2>
+
+<p>Every denoising step is now an action, but rewards only arrive after \(k = 0\). How should credit be split among the \(K\) steps of one environment step?</p>
+
+<p>Look at what each denoising step can influence. The action \(a_t^k\) affects every later denoising step of the same chain, hence the clean chunk \(a_t^0\), hence the reward \(R_t\) and everything after it. It cannot affect earlier rewards. So every denoising step inside environment step \(t\) has the <em>same</em> reward-to-go: the environment return from step \(t\) onward. Inside the chain there is no reward and, crucially, the paper does not discount by the number of denoising steps when summing rewards; it discounts per environment step with \(\gamma_{\text{ENV}}\). (Part 3 shows this formally.)</p>
+
+<p>For a baseline DPPO uses a critic that sees only the environment state, \(\tilde V(s_t)\). It is the same number for all \(K\) steps of the chain. The baseline lemma from concept 8 says this is allowed: \(s_t\) is part of every inner state, and \(\tilde V(s_t)\) does not depend on any denoising action. The resulting advantage, one per environment step, is computed with GAE using only the environment-level rewards and values.</p>
+
+<p>Then comes one deliberate tweak. DPPO multiplies the advantage of denoising step \(k\) by \(\gamma_{\text{DENOISE}}^{k}\):</p>
+
+<div class="keyeq"><span class="label">The denoising-discounted advantage (Sec. 4.2)</span>
+$$ \class{m-purple}{\hat A}(\bar s_{\bar t}, \bar a_{\bar t}) = \gamma_{\text{DENOISE}}^{\,k}\Big(\bar r(\bar s_{\bar t},\bar a_{\bar t}) - \class{m-purple}{\tilde V}(\class{m-blue}{s_t})\Big),\qquad \bar t = \bar t(t,k). $$
+</div>
+
+<p>Since \(k\) counts down to 0 at the clean action, this gives full weight to the final, cleanest step and shrinks the weight of noisier steps (larger \(k\)). It is not a real discount (there is no reward inside the chain to discount); it is a per-step reweighting of the gradient that says "trust the late refinement steps more than the early, mostly-noise ones." The paper calls it a soft version of fine-tuning only the last \(K'\) steps (Appendix C.2).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="Bar chart of the weight gamma_denoise to the power k for denoising steps k equal 9 down to 0, for gamma_denoise of 0.99 and 0.9.">
+    <line class="ln" x1="60" y1="190" x2="680" y2="190"/>
+    <rect class="f-purple" x="80" y="62.1" width="20" height="127.9"/><rect class="f-gray" x="102" y="135.8" width="20" height="54.2"/>
+    <rect class="f-purple" x="140" y="60.8" width="20" height="129.2"/><rect class="f-gray" x="162" y="129.7" width="20" height="60.3"/>
+    <rect class="f-purple" x="200" y="59.5" width="20" height="130.5"/><rect class="f-gray" x="222" y="123" width="20" height="67"/>
+    <rect class="f-purple" x="260" y="58.2" width="20" height="131.8"/><rect class="f-gray" x="282" y="115.6" width="20" height="74.4"/>
+    <rect class="f-purple" x="320" y="56.9" width="20" height="133.1"/><rect class="f-gray" x="342" y="107.3" width="20" height="82.7"/>
+    <rect class="f-purple" x="380" y="55.5" width="20" height="134.5"/><rect class="f-gray" x="402" y="98.1" width="20" height="91.9"/>
+    <rect class="f-purple" x="440" y="54.2" width="20" height="135.8"/><rect class="f-gray" x="462" y="87.9" width="20" height="102.1"/>
+    <rect class="f-purple" x="500" y="52.8" width="20" height="137.2"/><rect class="f-gray" x="522" y="76.6" width="20" height="113.4"/>
+    <rect class="f-purple" x="560" y="51.4" width="20" height="138.6"/><rect class="f-gray" x="582" y="64" width="20" height="126"/>
+    <rect class="f-purple" x="620" y="50" width="20" height="140"/><rect class="f-gray" x="642" y="50" width="20" height="140"/>
+    <text x="101" y="208" text-anchor="middle" class="t-sm">k=9</text><text x="161" y="208" text-anchor="middle" class="t-sm">8</text><text x="221" y="208" text-anchor="middle" class="t-sm">7</text><text x="281" y="208" text-anchor="middle" class="t-sm">6</text><text x="341" y="208" text-anchor="middle" class="t-sm">5</text><text x="401" y="208" text-anchor="middle" class="t-sm">4</text><text x="461" y="208" text-anchor="middle" class="t-sm">3</text><text x="521" y="208" text-anchor="middle" class="t-sm">2</text><text x="581" y="208" text-anchor="middle" class="t-sm">1</text><text x="641" y="208" text-anchor="middle" class="t-sm">k=0</text>
+    <text x="112" y="130" text-anchor="middle" class="t-sm">0.39</text>
+    <text x="90" y="56" text-anchor="middle" class="t-sm">0.91</text>
+    <text x="370" y="232" text-anchor="middle" class="t-sm t-muted">noisier steps ← denoising step k → clean action</text>
+    <rect class="f-purple" x="70" y="18" width="14" height="14"/><text x="90" y="30" class="t-sm">γ_DENOISE = 0.99 (Gym, Robomimic state)</text>
+    <rect class="f-gray" x="380" y="18" width="14" height="14"/><text x="400" y="30" class="t-sm">γ_DENOISE = 0.9 (furniture, pixel)</text>
+  </svg></div>
+  <figcaption>How much of the shared advantage each of the <em>K′</em> = 10 fine-tuned denoising steps receives, γ<sub>DENOISE</sub><sup><em>k</em></sup>. With 0.99 the weighting is gentle (0.91 at the noisiest step); with 0.9 the noisiest step gets 0.39 of the weight. Values from Tables A7 to A11.</figcaption>
+</figure>
+
+<p>Why not learn a critic that also looks at the noisy action, \(V(s_t, a_t^{k+1})\)? In principle that is a better (lower-variance) baseline. In practice the paper finds it worse on the hard tasks (Appendix C.2, Fig. A2): estimating the value of a high-dimensional, highly stochastic action chunk is hard, and errors in that estimate leak into the policy. A Q-function critic in the style of QSM was also worse. Only on the easy Hopper-v2 did the action-aware critics win. The state-only critic is one of the most important choices in DPPO (Sec. 5.5, finding 1).</p>
+
+<h2 id="ppo-steps">Small Steps, Many Times: PPO on Every Denoising Step</h2>
+
+<p>With a likelihood and an advantage per denoising step, the PPO objective from concept 12 applies verbatim, one ratio per \((t, k)\) sample:</p>
+$$ r_{t,k}(\theta) = \frac{\pi_\theta(a_t^k\mid a_t^{k+1}, s_t)}{\pi_{\theta_{\text{old}}}(a_t^k\mid a_t^{k+1}, s_t)} $$ $$ L = \mathbb{E}\Big[\min\big(r_{t,k}\hat A_{t,k},\ \operatorname{clip}(r_{t,k},1-\varepsilon,1+\varepsilon)\hat A_{t,k}\big)\Big]. $$
+<p>Here \(\hat A_{t,k}\) is the denoising-discounted advantage of the previous section.</p>
+
+<figure class="anim">
+  <video src="media/p_p_o_clip.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>PPO's clipped objective as the ratio <em>r</em> sweeps from 0.4 to 1.85, first for a positive advantage, then for a negative one. The green arrow is the direction the gradient pushes the ratio; it disappears once the ratio has moved ε in the helpful direction. The animation uses ε = 0.2 for visibility; DPPO uses 0.01 or 0.001.</figcaption>
+</figure>
+
+<p>Three implementation details from Appendix B matter here:</p>
+<ul>
+  <li><strong>A small \(\varepsilon\).</strong> Standard PPO uses \(\varepsilon\approx0.2\). DPPO uses 0.01 on Gym, Kitchen and Robomimic and 0.001 on Furniture-Bench. The authors pick \(\varepsilon\) from \(\{0.1, 0.01, 0.001\}\) as the largest value that keeps the <strong>clip fraction</strong> (the fraction of samples whose ratio is clipped) at 10% to 20%. One reason a small value is sensible: one environment decision involves \(K'\) ratios, and the change in the whole chain's probability is roughly their product (Part 3).</li>
+  <li><strong>A clip that depends on \(k\).</strong> The paper sets \(\varepsilon_{k=K-1} = 0.1\,\varepsilon_{k=0}\) with an exponential schedule in between, so the noisiest step's ratio is held 10 times tighter than the final step's.</li>
+  <li><strong>Large batches.</strong> Because samples are (environment step, denoising step) pairs, the batch is roughly the Gaussian-PPO batch times \(K'\). On Robomimic, a much smaller batch, close to the Gaussian one, also worked and was more sample efficient.</li>
+</ul>
+
+<h2 id="knobs">Turning the Right Knobs</h2>
+
+<p>The formulation above works for any diffusion policy. Getting it to work well on long-horizon manipulation took several design decisions (Sec. 4.3). Each one answers a concrete question.</p>
+
+<h3 id="knob-kprime">Which denoising steps should we fine-tune?</h3>
+<p>Only the last few. DPPO copies the pre-trained weights into \(\theta_{\text{FT}}\), uses the frozen \(\theta\) for the first \(K-K'\) steps and \(\theta_{\text{FT}}\) for the last \(K'\) (Sec. 4.3). The frozen early steps still run (they produce the noisy chunk the fine-tuned steps start from) but nothing is stored or trained for them. GPU memory scales linearly with \(K'\) (Appendix C.2). With \(K = 20\), the paper uses \(K' = 10\); fine-tuning only 3 steps gave worse final performance and slower convergence, while \(K' = 10\) was the best trade-off overall (Fig. A5).</p>
+
+<h3 id="knob-ddim">Can we use fewer steps altogether?</h3>
+<p>Yes, with DDIM. The pixel-based and furniture policies are pre-trained with \(K = 100\) DDPM steps, then fine-tuned and run with only \(K' = 5\) DDIM steps. During fine-tuning, DDIM's noise knob is set to \(\eta = 1\) so every step is a proper Gaussian (a deterministic step would have a Dirac "likelihood" and no exploration). For evaluation it is set to \(\eta = 0\), which removes the sampling noise.</p>
+
+<h3 id="knob-sigma">How much exploration noise?</h3>
+<p>The cosine noise schedule makes \(\sigma_k\) tiny at the last step (the paper says on the order of \(10^{-4}\)). That is perfect for imitation but bad for RL: almost no exploration at the step that matters most, and a huge \(1/\sigma^2\) in the log-likelihood gradient. DPPO clips the standard deviation twice:</p>
+<ul>
+  <li>\(\sigma^{\text{exp}}_{\min}\) when <em>sampling</em>: 0.1 for most tasks, 0.08 for Transport, 0.04 for furniture (Tables A7 to A11). Larger means more exploration.</li>
+  <li>\(\sigma^{\text{prob}}_{\min} = 0.1\) when <em>evaluating</em> \(\log\bar\pi_\theta\), which keeps the gradient magnitude bounded.</li>
+</ul>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="The standard deviation of each reverse step for a 20-step cosine schedule, decreasing toward zero at the final step, with a horizontal floor at 0.1 and the last ten steps shaded as fine-tuned.">
+    <rect class="f-green" x="355" y="40" width="300" height="170" style="opacity:0.35"/>
+    <text x="505" y="56" text-anchor="middle" class="t-sm">fine-tuned last K′ = 10 steps</text>
+    <line class="ln" x1="60" y1="210" x2="670" y2="210"/>
+    <line class="ln" x1="60" y1="50" x2="60" y2="210"/>
+    <text x="50" y="64" text-anchor="end" class="t-sm">1.0</text>
+    <text x="50" y="199" text-anchor="end" class="t-sm">0.1</text>
+    <text x="50" y="214" text-anchor="end" class="t-sm">0</text>
+    <path class="s-orange" style="stroke-width:3" d="M70.0,60.5 L100.0,81.4 L130.0,100.4 L160.0,113.8 L190.0,124.0 L220.0,132.1 L250.0,138.8 L280.0,144.7 L310.0,149.9 L340.0,154.7 L370.0,159.1 L400.0,163.4 L430.0,167.6 L460.0,171.8 L490.0,176.1 L520.0,180.7 L550.0,185.7 L580.0,191.5 L610.0,198.6 L640.0,210.0"/>
+    <line class="ln-muted" x1="60" y1="195" x2="670" y2="195"/>
+    <path class="s-pink" style="stroke-width:3" d="M580.0,191.5 L610.0,195.0 L640.0,195.0"/>
+    <text x="200" y="190" class="t-sm">σ_min floor (sampling: σ^exp_min, likelihood: σ^prob_min)</text>
+    <text x="100" y="236" class="t-sm t-muted">first (noisiest) step</text>
+    <text x="660" y="236" text-anchor="end" class="t-sm t-muted">last step → clean chunk</text>
+    <text x="200" y="110" class="t-sm">σ of each reverse step</text>
+  </svg></div>
+  <figcaption>Per-step standard deviation of a 20-step cosine schedule (our computation of the DDPM posterior standard deviation, for illustration) and the effect of a floor at 0.1. With <em>K</em> = 20, only the last couple of steps sit below the floor, which is exactly where the original schedule would have removed almost all exploration.</figcaption>
+</figure>
+
+<p>The noise level has a sweet spot (Sec. 5.5, finding 2; Fig. A4). On Square, \(\sigma^{\text{exp}}_{\min} = 0.1\) was needed to stop the policy from collapsing, while 0.001 and 0.01 collapsed; on Can the choice did not matter. Even with the higher floor, sampled trajectories stay near the two modes of the demonstration data, just with wider coverage.</p>
+
+<h3 id="knob-chunk">How long should the action chunk be?</h3>
+<p>Diffusion Policy predicts \(T_p\) future actions and executes the first \(T_a \le T_p\). DPPO benefits from pre-training with larger \(T_p\) (better prediction) and fine-tuning with smaller \(T_a\) (more amenable to policy gradient). A UNet, which convolves over the chunk, allows \(T_a \lt T_p\) (for example \(T_p = 16\), \(T_a = 8\)); with an MLP, \(T_a \lt T_p\) made fine-tuning unstable, so MLP runs use \(T_a = T_p\) (Sec. 4.3, footnote 5). MLPs generally fine-tune more stably and somewhat faster. In the Avoid analysis, DPPO stayed stable with chunks up to \(T_a = 16\), where Gaussian and GMM policies sometimes failed to improve at all (Sec. 6).</p>
+
+<h2 id="shapes">Shapes in Flight</h2>
+
+<p>Let's follow one fine-tuning iteration on Robomimic Square with state input, using the paper's numbers (Tables A2, A6, A7, A9) and some arithmetic of our own.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Quantity</th><th>Shape or size</th><th>Where it comes from</th></tr></thead>
+  <tbody>
+    <tr><td>observation \(s_t\)</td><td>\((B, 23)\)</td><td>Table A6</td></tr>
+    <tr><td>noisy chunk \(a_t^{k}\), denoiser output \(\varepsilon_\theta\)</td><td>\((B, 4, 7)\), flattened to \((B, 28)\) for the MLP</td><td>\(T_a = 4\), action dim 7</td></tr>
+    <tr><td>denoising step index \(k\)</td><td>\((B,)\), sinusoidal embedding</td><td>Appendix E.1</td></tr>
+    <tr><td>parallel environments</td><td>50 MuJoCo envs, 4 episodes each per iteration</td><td>Table A2</td></tr>
+    <tr><td>env time steps per iteration</td><td>\(50 \times 4 \times 400 = 80{,}000\)</td><td>Table A2</td></tr>
+    <tr><td>environment decisions per iteration</td><td>\(80{,}000 / 4 = 20{,}000\)</td><td>our arithmetic</td></tr>
+    <tr><td>stored \((\bar s, \bar a)\) samples per iteration</td><td>\(20{,}000\times K' = 200{,}000\)</td><td>our arithmetic, \(K' = 10\)</td></tr>
+    <tr><td>PPO minibatch</td><td>10,000 (Table A7) or 100,000 (Table A9)</td><td>two comparison setups</td></tr>
+    <tr><td>passes over the data</td><td>\(N_\theta = N_\phi = 10\)</td><td>Tables A7, A9</td></tr>
+    <tr><td>model size, DPPO-MLP</td><td>2.31M parameters</td><td>Table A9</td></tr>
+  </tbody>
+</table></div>
+
+<p>One such iteration takes 65.6 seconds of wall-clock time on 50 CPU threads plus an NVIDIA L40 GPU (Table A2), comparable to the other diffusion RL methods (59.8 to 73.3 s). For the furniture tasks the scale is very different: 1000 parallel IsaacGym environments on one L40, one 700-step episode each, so 700,000 environment steps per iteration in 148.4 s for One-leg (Table A5).</p>
+
+<h3 id="qa-part2">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why is \(\log\pi_\theta(a_t^k\mid a_t^{k+1}, s_t)\) cheap while \(\log\pi_\theta(a_t^0\mid s_t)\) is not?</dt>
+  <dd>The first is a single Gaussian with a mean from one network call and a fixed variance. The second integrates over every possible sequence of intermediate noisy chunks.</dd>
+  <dt>Why is it legal to use the same baseline \(\tilde V(s_t)\) for all denoising steps of environment step \(t\)?</dt>
+  <dd>A baseline only needs to be independent of the action being scored. \(\tilde V(s_t)\) depends on the environment state, which is part of every inner state, and on no denoising action.</dd>
+  <dt>What would go wrong without \(\sigma^{\text{exp}}_{\min}\)?</dt>
+  <dd>The last denoising step would add almost no noise (around \(10^{-4}\)), so rollouts would explore very little. The paper's Square runs collapsed with floors of 0.001 or 0.01.</dd>
+  <dt>What does \(\gamma_{\text{DENOISE}}\) do that \(K'\) also does?</dt>
+  <dd>Both reduce the influence of the early, noisy denoising steps on the update: \(K'\) removes them entirely; \(\gamma_{\text{DENOISE}}^k\) shrinks their gradient smoothly.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="notation">The Notation in One Place</h2>
+
+<p>The paper juggles two MDPs and two time indices, so it is worth fixing the notation before deriving anything. Quantities with a bar belong to the big Diffusion Policy MDP; quantities without a bar belong to the environment.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(t\), \(T\)</td><td>environment step, episode length</td></tr>
+    <tr><td>\(k\), \(K\), \(K'\)</td><td>denoising step (counts <em>down</em> from \(K-1\) to 0), total denoising steps, fine-tuned denoising steps</td></tr>
+    <tr><td>\(\class{m-blue}{s_t}\)</td><td>environment state (observation) at step \(t\)</td></tr>
+    <tr><td>\(\class{m-pink}{a_t^k}\)</td><td>the action chunk after denoising down to level \(k\); \(a_t^K\sim\mathcal{N}(0,\mathbf{I})\) is pure noise, \(a_t^0\) is executed</td></tr>
+    <tr><td>\(\bar t(t,k) = tK + (K-k-1)\)</td><td>flattened time index of the Diffusion Policy MDP</td></tr>
+    <tr><td>\(\bar s, \bar a, \bar R, \bar P, \bar P_0, \bar\pi_\theta\)</td><td>state, action, reward, transition, initial distribution and policy of the Diffusion Policy MDP</td></tr>
+    <tr><td>\(\class{m-green}{\varepsilon_\theta}(a^{k}, k, s)\)</td><td>noise-prediction network; \(\mu\) its derived mean; \(\class{m-orange}{\sigma_k}\) the fixed standard deviation</td></tr>
+    <tr><td>\(\gamma_{\text{ENV}}\), \(\gamma_{\text{DENOISE}}\), \(\lambda\), \(\varepsilon\)</td><td>environment discount, denoising discount, GAE parameter, PPO clip ratio</td></tr>
+    <tr><td>\(\class{m-purple}{\tilde V}(s_t)\), \(V_\phi\)</td><td>the state-only critic (the paper uses both names)</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="derive-mdp">Deriving the Diffusion Policy MDP</h2>
+
+<p>We start from the environment MDP \(\mathcal{M}_{\text{ENV}} = (\mathcal{S},\mathcal{A},P_0,P,R)\) and a diffusion policy that samples via Eq. (3.3) with the state as an extra input. We want an MDP \(\mathcal{M}_{\text{DP}}\) whose single steps are denoising steps.</p>
+
+<ol class="deriv">
+  <li>$$ \begin{aligned} &\bar t(t,k) = tK + (K-k-1), \\ &\bar t(t, K-1) = tK,\qquad \bar t(t,0) = tK + K - 1, \\ &\bar t(t+1,K-1) = \bar t(t,0) + 1. \end{aligned} $$<p class="why">The first denoising step of environment step \(t\) gets index \(tK\), the last gets \(tK+K-1\), and the next environment step continues at \(tK + K\). So every pair \((t,k)\) gets a unique integer and the integers are covered without gaps: the map is a valid clock for one long MDP. It increases in \(t\) and decreases in \(k\), matching diffusion's convention of counting noise levels down.</p></li>
+  <li>$$ \bar s_{\bar t(t,k)} = (\class{m-blue}{s_t}, \class{m-pink}{a_t^{k+1}}),\qquad \bar a_{\bar t(t,k)} = \class{m-pink}{a_t^{k}},\qquad \bar R_{\bar t(t,k)}(\bar s, \bar a) = \begin{cases}0 & k \gt 0\\ R(s_t, a_t^0) & k = 0\end{cases} $$<p class="why">The inner state is "where we are in the world plus how noisy our chunk currently is"; the inner action is the next, slightly cleaner chunk; and the environment's reward is paid only when the clean chunk is executed.</p></li>
+  <li>$$ \bar P_0 = P_0 \otimes \mathcal{N}(0,\mathbf{I}) $$<p class="why">The first inner state is \((s_0, a_0^K)\): an environment initial state and, independently (\(\otimes\) means product distribution), a pure-noise chunk.</p></li>
+  <li>$$ \bar P(\bar s_{\bar t+1}\mid\bar s_{\bar t},\bar a_{\bar t}) = \begin{cases} \delta_{(s_t,\,a_t^k)} & \bar t = \bar t(t,k),\ k\gt0\\[2pt] P(s_{t+1}\mid s_t, a_t^0)\otimes\mathcal{N}(0,\mathbf{I}) & \bar t = \bar t(t,k),\ k = 0\end{cases} $$<p class="why">For \(k \gt 0\) the next inner state is deterministic (\(\delta\) is a Dirac point mass): we keep \(s_t\) and the chunk we just produced becomes the "current noisy chunk". For \(k = 0\) the real physics move the world, and fresh noise \(a_{t+1}^K\) starts the next chain. The paper treats that fresh noise as part of the environment, not of the policy.</p></li>
+  <li>$$ \bar\pi_\theta(\bar a_{\bar t(t,k)}\mid\bar s_{\bar t(t,k)}) = \mathcal{N}\big(a_t^k;\ \mu(a_t^{k+1}, \varepsilon_\theta(a_t^{k+1}, k+1, s_t)),\ \sigma_{k+1}^2\mathbf{I}\big) $$<p class="why">The reverse step of Eq. (3.3), going from level \(k+1\) to \(k\), conditioned on \(s_t\). This is Eq. (4.1). It is Markov in \(\bar s\): it uses only \(s_t\) and \(a_t^{k+1}\).</p></li>
+</ol>
+
+<p>One property is worth proving because the whole method relies on it: <strong>the big MDP has the same objective as the original one.</strong> Choose the big MDP's discount so that it depends only on the environment step, \(\bar\gamma(\bar t(t,k)) = \gamma_{\text{ENV}}^t\) (this is what the paper's environment-discounted return amounts to). Then</p>
+<ol class="deriv">
+  <li>$$ \bar J(\bar\pi_\theta) = \mathbb{E}\Big[\sum_{\bar t\ge0}\bar\gamma(\bar t)\bar R_{\bar t}\Big] = \mathbb{E}\Big[\sum_{t\ge0}\sum_{k=0}^{K-1}\gamma_{\text{ENV}}^t\,\bar R_{\bar t(t,k)}\Big] $$<p class="why">Regroup the flattened sum by environment step.</p></li>
+  <li>$$ = \mathbb{E}\Big[\sum_{t\ge0}\gamma_{\text{ENV}}^t R(s_t,a_t^0)\Big] = \mathcal{J}(\pi_\theta). $$<p class="why">Only the \(k = 0\) terms are nonzero. And the distribution of \(a_t^0\) given \(s_t\) produced by running the inner chain is exactly the diffusion policy's action distribution, so this is Eq. (3.1).</p></li>
+</ol>
+<p>So we have not changed the problem, only how its randomness is bookkept. That is why improving \(\bar\pi_\theta\) in the big MDP improves the robot.</p>
+
+<h2 id="derive-pg">The Policy Gradient Through the Denoising Chain</h2>
+
+<p>Now apply concept 7 to \(\mathcal{M}_{\text{DP}}\). A trajectory \(\bar\tau\) contains all environment states and every noisy chunk at every level. Its probability factorizes:</p>
+$$ \bar p_\theta(\bar\tau) = P_0(s_0)\prod_{t\ge0}\Big[\mathcal{N}(a_t^K;0,\mathbf{I})\Big(\prod_{k=K-1}^{0}\pi_\theta(a_t^k\mid a_t^{k+1},s_t)\Big)P(s_{t+1}\mid s_t,a_t^0)\Big]. $$
+<ol class="deriv">
+  <li>$$ \nabla_\theta\bar J = \mathbb{E}_{\bar\tau\sim\bar p_\theta}\Big[\Big(\sum_{t'}\gamma_{\text{ENV}}^{t'}R(s_{t'},a_{t'}^0)\Big)\nabla_\theta\log\bar p_\theta(\bar\tau)\Big] $$<p class="why">Log-derivative trick on the trajectory distribution (concept 6).</p></li>
+  <li>$$ \nabla_\theta\log\bar p_\theta(\bar\tau) = \sum_{t\ge0}\sum_{k=0}^{K-1}\nabla_\theta\log\pi_\theta(a_t^k\mid a_t^{k+1},s_t) $$<p class="why">\(P_0\), the noise draws \(\mathcal{N}(a_t^K;0,\mathbf{I})\) and the physics \(P\) do not depend on \(\theta\). Only the \(K\) Gaussian denoising factors per environment step remain, and each has the closed-form log-likelihood of concept 2.</p></li>
+  <li>$$ \nabla_\theta\bar J = \mathbb{E}\Big[\sum_{t\ge0}\sum_{k=0}^{K-1}\nabla_\theta\log\pi_\theta(a_t^k\mid a_t^{k+1},s_t)\sum_{t'\ge t}\gamma_{\text{ENV}}^{t'}R(s_{t'},a_{t'}^0)\Big] $$<p class="why">Causality. The denoising action \(a_t^k\) happens after rewards \(R_0,\dots,R_{t-1}\) were paid, so those terms multiply a zero-mean score and drop out. It happens before \(R_t\) (which depends on \(a_t^0\), downstream of \(a_t^k\)), so \(R_t\) and later rewards stay. Note: all \(K\) denoising steps of step \(t\) see the same reward-to-go.</p></li>
+</ol>
+
+<div class="keyeq"><span class="label">Policy gradient of the Diffusion Policy MDP (paper Eq. 4.2)</span>
+$$ \begin{aligned} \nabla_\theta\bar{\mathcal J}(\bar\pi_\theta) &= \mathbb{E}^{\bar\pi_\theta,\bar P,\bar P_0}\Big[\sum_{\bar t\ge0}\nabla_\theta\log\bar\pi_\theta(\bar a_{\bar t}\mid\bar s_{\bar t})\,\bar r(\bar s_{\bar t},\bar a_{\bar t})\Big], \\ \bar r(\bar s_{\bar t},\bar a_{\bar t}) &= \sum_{\tau\ge\bar t}\gamma(\tau)\bar R(\bar s_\tau,\bar a_\tau) \end{aligned} \tag{4.2}$$
+</div>
+
+<p>Line 3 is exactly this, with \(\gamma(\tau)\) equal to \(\gamma_{\text{ENV}}\) raised to the environment step of \(\tau\). Evaluating it requires nothing but the normal Diffusion Policy forward pass: sample the chain, keep the per-step log-probabilities.</p>
+
+<p>Adding a baseline follows concept 8, step by step. For any denoising step,</p>
+$$ \mathbb{E}_{a_t^k\sim\pi_\theta(\cdot\mid a_t^{k+1},s_t)}\big[\nabla_\theta\log\pi_\theta(a_t^k\mid a_t^{k+1},s_t)\big]\,\tilde V(s_t) = \tilde V(s_t)\,\nabla_\theta\!\int\pi_\theta(a\mid a_t^{k+1},s_t)\,da = 0, $$
+<p>because \(\tilde V(s_t)\) is fixed once the inner state is known. So subtracting \(\gamma_{\text{ENV}}^t\tilde V(s_t)\) from every denoising step's reward-to-go leaves the gradient unbiased. Dropping the leading \(\gamma_{\text{ENV}}^t\) as usual, we get</p>
+$$ \nabla_\theta\bar J \approx \mathbb{E}\Big[\sum_{t}\sum_{k}\nabla_\theta\log\pi_\theta(a_t^k\mid a_t^{k+1},s_t)\,\big(G_t - \tilde V(s_t)\big)\Big],\qquad G_t = \sum_{t'\ge t}\gamma_{\text{ENV}}^{t'-t}R(s_{t'},a_{t'}^0). \tag{D1}$$
+
+<div class="deeper"><span class="label">Going deeper: the two-layer gradient equals the intractable one</span>
+<p>Is Eq. (4.2) secretly a different (worse) gradient than the one we really wanted, \(\mathbb{E}[\nabla\log p_\theta(a^0\mid s)\,A]\)? No. The marginal likelihood is \(p_\theta(a^0\mid s) = \int p_\theta(a^{0:K}\mid s)\,da^{1:K}\). Differentiating,</p>
+$$ \nabla_\theta\log p_\theta(a^0\mid s) = \frac{\int p_\theta(a^{0:K}\mid s)\,\nabla_\theta\log p_\theta(a^{0:K}\mid s)\,da^{1:K}}{p_\theta(a^0\mid s)} = \mathbb{E}_{a^{1:K}\sim p_\theta(\cdot\mid a^0,s)}\Big[\sum_{k}\nabla_\theta\log\pi_\theta(a^k\mid a^{k+1},s)\Big]. $$
+<p>When we sample the chain forward, the intermediate chunks are exactly a draw from \(p_\theta(a^{1:K}\mid a^0, s)\) given the final chunk. So the sum of per-step scores along the sampled chain is an unbiased single-sample estimate of the true marginal score, and Eq. (4.2) has the same expectation as the single-layer policy gradient. What it adds is variance (from not averaging over chains), and what it removes is the need to compute \(p_\theta(a^0\mid s)\) at all. This is our own short argument; the paper does not spell it out, but it explains why the "longer horizon" did not hurt as much as feared.</p></div>
+
+<p>The paper also contrasts its formulation with Psenka et al. (Appendix A.2): that work derives a similar sum over denoising steps, but sums over denoising steps inside an expectation over environment steps and does not treat the chain as an MDP or apply PPO. It concluded that this "vanilla" policy gradient was ineffective; DPPO's PPO machinery and design choices are what turn it into a strong method.</p>
+
+<h2 id="derive-adv">The Denoising-Discounted Advantage</h2>
+
+<p>Next, the advantage estimator of Sec. 4.2. The paper first defines an environment-discounted return. As printed, it reads</p>
+$$ \bar r(\bar s_{\bar t},\bar a_{\bar t}) := \sum_{t'\ge t}\gamma_{\text{ENV}}^{\,t}\,\bar r(\bar s_{\bar t(t',0)},\bar a_{\bar t(t',0)}),\qquad \bar t = \bar t(t,k). $$
+<p>Two small slips: the exponent should be \(t'-t\) (otherwise every term gets the same weight), and the summand should be the reward \(\bar R\), not the return \(\bar r\) (otherwise it is recursive). The intended definition, consistent with Eq. (A4) and with the GAE in Eq. (A2), is</p>
+$$ \begin{aligned} \bar r(\bar s_{\bar t(t,k)},\bar a_{\bar t(t,k)}) &= \sum_{t'\ge t}\gamma_{\text{ENV}}^{\,t'-t}\,\bar R(\bar s_{\bar t(t',0)},\bar a_{\bar t(t',0)}) \\ &= \sum_{t'\ge t}\gamma_{\text{ENV}}^{\,t'-t}R(s_{t'},a_{t'}^0) = G_t\quad\text{for every }k. \end{aligned} $$
+<p>Because \(\bar R = 0\) whenever \(k \gt 0\), the return seen by every denoising step of environment step \(t\) is the ordinary environment return \(G_t\). That is the formal version of "all \(K\) steps share credit", and it is why no value has to be estimated at intermediate denoising steps. The advantage of Sec. 4.2 then reads:</p>
+
+<div class="keyeq"><span class="label">DPPO advantage for denoising step k of environment step t</span>
+$$ \begin{aligned} \class{m-purple}{\hat A^{\pi_{\theta_{\text{old}}}}}(\bar s_{\bar t},\bar a_{\bar t}) &= \gamma_{\text{DENOISE}}^{\,k}\Big(\bar r(\bar s_{\bar t},\bar a_{\bar t}) - \hat V^{\bar\pi_{\theta_{\text{old}}}}(\bar s_{\bar t(t,0)})\Big), \\ \hat V^{\bar\pi_{\theta_{\text{old}}}}(\bar s_{\bar t(t,0)}) &:= \class{m-purple}{\tilde V^{\bar\pi_{\theta_{\text{old}}}}}(\class{m-blue}{s_t}) \end{aligned} \tag{D2}$$
+</div>
+
+<p>Comparing with Eq. (D1): the part in parentheses is the unbiased baseline-subtracted return. The factor \(\gamma_{\text{DENOISE}}^k\) is extra. It does not come out of the derivation; it rescales the gradient contribution of each denoising step and therefore introduces a deliberate bias toward updating the cleaner steps. The paper's sweep (Fig. A3, \(\gamma_{\text{DENOISE}}\in\{0.5, 0.8, 0.9, 1\}\)) shows 0.8 was most efficient on Hopper-v2 and HalfCheetah-v2, 0.5 slowed training there, the choice barely mattered on Can, and 0.5 was slightly better on Square. Default values are 0.99 (Tables A7, A9) or 0.9 (pixel, furniture, PH data).</p>
+
+<p>In practice the Monte Carlo return is replaced by GAE, computed only at the environment level (\(k = 0\)):</p>
+<div class="keyeq"><span class="label">GAE at the environment level (paper Eq. A2)</span>
+$$ \begin{aligned} \hat A^{\lambda}_{\bar t(t,0)} &= \sum_{l=0}^{\infty}(\gamma_{\text{ENV}}\lambda)^l\,\bar\delta_{\bar t(t+l,0)}, \\ \bar\delta_{\bar t(t,0)} &= \bar R_{\bar t(t,0)} + \gamma_{\text{ENV}}V_\phi(s_{t+1}) - V_\phi(s_t) \end{aligned} \tag{A2}$$
+</div>
+<p>(The paper writes \(\gamma\lambda\) in the sum and \(V_\phi(\bar s)\) in \(\delta\); with the state-only critic these are \(\gamma_{\text{ENV}}\lambda\) and \(V_\phi(s)\).) This is concept 9 verbatim, applied to the sequence of environment steps. Then each denoising step gets its share (Algorithm 1, line 19): \(\hat A_{\bar t(t,k)} = \gamma_{\text{DENOISE}}^k\hat A^\lambda_{\bar t(t,0)}\). The paper uses \(\lambda = 0.95\) everywhere.</p>
+<p><strong>Tiny example.</strong> Suppose GAE gives \(\hat A^\lambda = 0.5\) for some environment step of a furniture run (\(\gamma_{\text{DENOISE}} = 0.9\), 5 DDIM steps). The five fine-tuned steps \(k = 4,3,2,1,0\) receive \(0.5\times(0.656, 0.729, 0.81, 0.9, 1) = (0.328, 0.365, 0.405, 0.45, 0.5)\).</p>
+
+<p>The critic is fit by regression to the discounted return (Eq. (A4)):</p>
+$$ L_\phi = \mathbb{E}_{\mathcal{D}_{\text{itr}}}\Big[\Big\lVert\sum_{l=0}^{T-t}\gamma_{\text{ENV}}^l\bar R_{\bar t(t+l,0)} - V_\phi(s_t)\Big\rVert^2\Big]. \tag{A4}$$
+
+<h2 id="derive-ppo">The DPPO Objective, Term by Term</h2>
+
+<p>Definition 4.1 of the paper is the clipping variant of PPO for a general MDP, instantiated with \((s,a,t)\leftarrow(\bar s,\bar a,\bar t)\). Written as the quantity to maximize over the rollout buffer \(\mathcal{D}_{\text{itr}}\):</p>
+
+<div class="keyeq"><span class="label">DPPO policy objective (paper Eq. A3)</span>
+$$ \begin{aligned} L_\theta &= \mathbb{E}_{\mathcal{D}_{\text{itr}}}\Big[\min\Big(\class{m-purple}{\hat A}(\bar s_{\bar t},\bar a_{\bar t})\,\rho_\theta,\ \class{m-purple}{\hat A}(\bar s_{\bar t},\bar a_{\bar t})\operatorname{clip}(\rho_\theta,1-\varepsilon,1+\varepsilon)\Big)\Big], \\ \rho_\theta &= \frac{\bar\pi_\theta(\bar a_{\bar t}\mid\bar s_{\bar t})}{\bar\pi_{\theta_{\text{old}}}(\bar a_{\bar t}\mid\bar s_{\bar t})} \end{aligned} \tag{A3}$$
+</div>
+<p>(In code one minimizes \(-L_\theta\); the paper calls it a "loss".) If only the last \(K'\) steps are fine-tuned, only those samples are drawn from \(\mathcal{D}_{\text{itr}}\).</p>
+
+<p>Because both policies in the ratio are Gaussians with the same fixed variance, the ratio has a neat closed form:</p>
+<ol class="deriv">
+  <li>$$ \log r_{t,k} = \log\mathcal{N}(a_t^k;\mu_\theta,\sigma^2\mathbf{I}) - \log\mathcal{N}(a_t^k;\mu_{\text{old}},\sigma^2\mathbf{I}) $$<p class="why">Definition of the ratio, in logs. \(\mu_\theta\) and \(\mu_{\text{old}}\) are the means computed by the current and the old network from the same stored \((s_t, a_t^{k+1})\).</p></li>
+  <li>$$ = \frac{\lVert a_t^k - \mu_{\text{old}}\rVert^2 - \lVert a_t^k - \mu_\theta\rVert^2}{2\sigma^2} $$<p class="why">Plug in the Gaussian log-likelihood; the \(-d\log\sigma - \frac d2\log2\pi\) normalizers are identical and cancel.</p></li>
+  <li>$$ \nabla_\theta\log r_{t,k} = \frac{(a_t^k-\mu_\theta)^\top}{\sigma^2}\,\nabla_\theta\mu_\theta $$<p class="why">Only \(\mu_\theta\) depends on \(\theta\). The update moves the predicted mean toward sampled chunks with positive advantage and away from those with negative advantage, scaled by \(1/\sigma^2\).</p></li>
+</ol>
+<p>Line 3 is why \(\sigma^{\text{prob}}_{\min} = 0.1\) matters. The \(\sigma\) used here is \(\max(\sigma_{k+1}, \sigma^{\text{prob}}_{\min})\). Without the floor, the final step's \(\sigma\approx10^{-4}\) would multiply gradients by about \(10^8\) relative to \(\sigma = 1\), and a single sample could dominate an update. With the floor, the per-step gradient is bounded like that of an ordinary Gaussian policy with standard deviation 0.1. When \(\sigma^{\text{exp}}_{\min}\lt\sigma^{\text{prob}}_{\min}\) (furniture: 0.04 versus 0.1), the likelihood used for the ratio is deliberately wider than the distribution the actions were sampled from, which further damps the update. That is a pragmatic approximation, not an exact likelihood.</p>
+
+<p><strong>Tiny example.</strong> One action coordinate, \(\sigma = 0.1\), sample \(a = 0.30\), old mean \(0.25\). If an update moves the mean to \(0.26\): \(\log r = (0.0025 - 0.0016)/0.02 = 0.045\), so \(r = 1.046\). With DPPO's \(\varepsilon = 0.01\), a positive-advantage sample is clipped as soon as \(\log r \gt \log 1.01 \approx 0.00995\), which here happens after the mean has moved only about 0.002 toward the sample (solve \((0.05-\Delta)^2 = 0.0025 - 0.000199\), giving \(\Delta\approx0.002\)). Each denoising step is allowed to change only a tiny bit per iteration.</p>
+
+<p><strong>Why such a small \(\varepsilon\)?</strong> One environment action involves \(K'\) ratios. The probability of the whole fine-tuned part of the chain changes by their product, \(\prod_k r_{t,k}\). PPO stops pushing each factor once it has moved past \(1\pm\varepsilon\) in the helpful direction, so one iteration can push the chain's probability up by roughly \((1+\varepsilon)^{K'}\) at most (ignoring overshoot); with \(\varepsilon = 0.01\) and \(K' = 10\) that is \(1.01^{10}\approx1.105\), comparable to a single standard PPO clip of about 0.1. (This is our own reading of why the small value works; the paper reports choosing \(\varepsilon\) empirically from the clip fraction.)</p>
+
+<p><strong>The \(k\)-dependent clip.</strong> Appendix B says that "using a higher \(\varepsilon\) for earlier denoising steps" improves stability, and then sets \(\varepsilon_{k=K-1} = 0.1\,\varepsilon_{k=0}\) with an exponential schedule in between. Read literally, the formula gives the <em>noisiest</em> step (\(k = K-1\), which runs first) the <em>smallest</em> clip. The sentence and the formula agree only if "earlier" means "lower \(k\)" (closer to the clean action). We follow the formula; it also matches the spirit of \(\gamma_{\text{DENOISE}}\), which likewise restrains the noisy steps.</p>
+
+<p>Finally, two safety rails from Appendix B: updates within an iteration would stop if the KL between \(\pi_\theta\) and \(\pi_{\theta_{\text{old}}}\) reached 1 (it never did), and the actor and critic use the same number of passes, \(N_\theta = N_\phi\).</p>
+
+<h2 id="derive-ddim">DDIM, Partial Chains and the Noise Floor</h2>
+
+<p>For DDIM fine-tuning the paper replaces the DDPM step by</p>
+<div class="keyeq"><span class="label">DDIM step used in fine-tuning (paper Eq. 4.3)</span>
+$$ \begin{aligned} x^{k-1}\sim p^{\text{DDIM}}_\theta(x^{k-1}\mid x^k) &:= \mathcal{N}\big(x^{k-1};\ \mu^{\text{DDIM}}(x^k,\varepsilon_\theta(x^k,k)),\ \eta\,\sigma_k^2\mathbf{I}\big), \\ &\qquad k = K^{\text{DDIM}},\dots,0 \end{aligned} \tag{4.3}$$
+</div>
+<p>where \(k\) now runs over a short, strided subsequence of noise levels (5 out of 100 in the paper). For reference, the DDIM mean of Song et al. is</p>
+$$ \mu^{\text{DDIM}} = \sqrt{\bar\alpha_{k-1}}\,\hat x^0 + \sqrt{1-\bar\alpha_{k-1}-\sigma_k^2}\;\varepsilon_\theta(x^k,k),\qquad \hat x^0 = \frac{x^k-\sqrt{1-\bar\alpha_k}\,\varepsilon_\theta}{\sqrt{\bar\alpha_k}}, $$
+<p>with \(\bar\alpha_{k-1}\) meaning the next level in the subsequence: move to the predicted clean point, then re-noise to the next level, partly with the predicted noise and partly with fresh noise of standard deviation \(\sigma_k\). Song et al. scale the fresh-noise standard deviation by \(\eta\) (so the variance by \(\eta^2\)); the paper writes \(\eta\sigma_k^2\). The two agree for the only values used, \(\eta = 1\) during fine-tuning and \(\eta = 0\) for evaluation. Since it is again a Gaussian with fixed variance whenever \(\eta \gt 0\), everything derived above applies unchanged.</p>
+
+<p><strong>Partial chains.</strong> When only the last \(K'\) steps use the trainable copy \(\theta_{\text{FT}}\), the first \(K-K'\) steps are sampled from the frozen \(\theta\). Look back at step 2 of the policy-gradient derivation: factors that do not depend on the trained parameters drop out of \(\nabla\log\bar p\). So the frozen steps behave exactly like part of the environment: from \(\theta_{\text{FT}}\)'s point of view, each inner chain simply starts from \(a_t^{K'}\) drawn from a fixed distribution \(p_\theta(a^{K'}\mid s_t)\) instead of from \(\mathcal{N}(0,\mathbf{I})\). The derivation and Eq. (D1) go through with \(k\) restricted to \(K'-1,\dots,0\).</p>
+
+<p><strong>Evaluation.</strong> Reported success rates and rewards are measured with the extra exploration noise removed: \(\sigma^{\text{exp}}_{\min} = 0.001\) for Gym, Robomimic and furniture evaluations (Appendix E), and \(\eta = 0\) for DDIM. The Avoid analysis is the exception: there the training noise is kept on purpose, because a Gaussian policy can only show two modes when it has noise.</p>
+
+<h3 id="qa-part3">Check your understanding</h3>
+<dl class="qa">
+  <dt>Why does the Diffusion Policy MDP have the same objective as the environment MDP?</dt>
+  <dd>Its reward is zero except at \(k = 0\), where it equals the environment reward of the executed chunk, and its discount depends only on the environment step. So the sum of its rewards is the environment return.</dd>
+  <dt>In the PPO ratio for a denoising step, why do the Gaussian normalizing constants cancel?</dt>
+  <dd>Old and new policies use the same fixed \(\sigma\) at a given step; only the mean depends on \(\theta\).</dd>
+  <dt>Is \(\gamma_{\text{DENOISE}}\) part of the unbiased policy gradient?</dt>
+  <dd>No. The unbiased gradient gives every denoising step the same advantage. \(\gamma_{\text{DENOISE}}^k\) is a deliberate reweighting that trusts the cleaner steps more.</dd>
+  <dt>What is the GPU-memory benefit of fine-tuning only \(K'\) of the \(K\) steps, and why is it still a correct policy gradient?</dt>
+  <dd>Memory scales linearly with \(K'\). The frozen early steps do not depend on \(\theta_{\text{FT}}\), so they drop out of the score, like the environment's own randomness.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="algorithm">Training and Inference, Step by Step</h2>
+
+<p>Here is the whole method as pseudocode, following the paper's Algorithm 1 and Appendix B, with the design choices of Sec. 4.3 written in.</p>
+
+<pre class="algo"><code>Algorithm  DPPO fine-tuning
+Input: denoiser θ pre-trained with the BC loss (Eq. A1); K, K', γ_ENV,
+       γ_DENOISE, λ, clips ε_k, σ_min^exp, σ_min^prob, N_θ passes
+ 1: θ_FT ← copy(θ)          # θ: frozen early steps; θ_FT: last K' steps
+ 2: initialize critic V_φ(s)  # sees the environment state only
+ 3: for iteration = 1, 2, ... do
+ 4:   θ_old ← θ_FT;  D ← empty buffer
+ 5:   for each of N parallel environments do
+ 6:     for environment step t = 0 .. T-1 do
+ 7:       a^K ~ N(0, I)
+ 8:       for k = K-1 down to 0 do
+ 9:         net ← θ if k ≥ K' else θ_old
+10:         μ ← μ(a^{k+1}, ε_net(a^{k+1}, k+1, s_t))
+11:         a^k ~ N(μ, max(σ_{k+1}, σ_min^exp)² I)
+12:         if k &lt; K': store (s_t, a^{k+1}, a^k, k) and
+13:           log π_old(a^k | a^{k+1}, s_t), using σ = max(σ_{k+1}, σ_min^prob)
+14:       execute chunk a^0 (T_a commands); observe R_t, s_{t+1}
+15:   GAE advantages Â_t from R_t and V_φ (Eq. A2); returns G_t
+16:   for pass = 1 .. N_θ do
+17:     for each minibatch of (t, k) samples from D do
+18:       Â_{t,k} ← γ_DENOISE^k · Â_t
+19:       r ← exp(log π_θFT(a^k | a^{k+1}, s_t) − stored log π_old)
+20:       L_θ ← mean(min(r·Â_{t,k}, clip(r, 1−ε_k, 1+ε_k)·Â_{t,k}))  # A3
+21:       L_φ ← mean((G_t − V_φ(s_t))²)                            # A4
+22:       ascend L_θ in θ_FT, descend L_φ in φ (stop early if KL ≥ 1)
+23: return θ, θ_FT</code></pre>
+
+<pre class="algo"><code>Algorithm  DPPO inference (deployment)
+1: observe s
+2: a^K ~ N(0, I)
+3: for each denoising step (K DDPM steps, or the 5-step DDIM subsequence) do
+4:     use frozen θ for early steps and θ_FT for the last K'
+5:     DDPM: a^k ~ N(μ, max(σ_{k+1}, 0.001)² I);  DDIM: η = 0
+6: execute the T_a actions of a^0 (10 Hz on the real Franka); go to 1</code></pre>
+
+<p>Pre-training, before all of this, is ordinary Diffusion Policy behavior cloning with Eq. (A1): batch 128 (256 for furniture), learning rate \(10^{-4}\) cosine-decayed to \(10^{-5}\) (\(10^{-3}\) to \(10^{-4}\) for Gym), weight decay \(10^{-6}\), and 8000 epochs for diffusion policies on Robomimic and furniture (3000 for Gym, with an EMA of 0.995) (Appendix E).</p>
+
+<h2 id="hyperparams">The Numbers Behind the Runs</h2>
+
+<p>The fine-tuning hyperparameters vary by benchmark. Here are four representative columns, copied from the paper's tables.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Parameter</th><th>Gym (A7)</th><th>Square, state (A9)</th><th>Square, pixel (A10)</th><th>Furniture (A11)</th></tr></thead>
+  <tbody>
+    <tr><td>\(\gamma_{\text{ENV}}\), GAE \(\lambda\)</td><td>0.99, 0.95</td><td>0.999, 0.95</td><td>0.999, 0.95</td><td>0.999, 0.95</td></tr>
+    <tr><td>\(K\) / fine-tuned steps</td><td>20 / 10</td><td>20 / 10</td><td>100 / 5 DDIM</td><td>100 / 5 DDIM</td></tr>
+    <tr><td>\(\gamma_{\text{DENOISE}}\)</td><td>0.99</td><td>0.99</td><td>0.9</td><td>0.9</td></tr>
+    <tr><td>\(\sigma^{\text{exp}}_{\min}\) / \(\sigma^{\text{prob}}_{\min}\)</td><td>0.1 / 0.1</td><td>0.1 / 0.1</td><td>0.1 / 0.1</td><td>0.04 / 0.1</td></tr>
+    <tr><td>\(T_a\) (\(= T_p\))</td><td>4</td><td>4</td><td>4</td><td>8</td></tr>
+    <tr><td>PPO clip \(\varepsilon\)</td><td>0.01</td><td>0.01 (annealed)</td><td>0.01 (annealed)</td><td>0.001</td></tr>
+    <tr><td>actor / critic learning rate</td><td>1e-4 / 1e-3</td><td>1e-5 / 1e-3</td><td>1e-5 / 1e-3</td><td>1e-5 (to 1e-6) / 1e-3</td></tr>
+    <tr><td>\(N_\theta = N_\phi\) passes</td><td>5</td><td>10</td><td>10</td><td>5</td></tr>
+    <tr><td>batch size</td><td>50,000</td><td>100,000</td><td>50,000</td><td>44,000</td></tr>
+    <tr><td>actor</td><td>MLP [512, 512, 512]</td><td>MLP, 2.31M params</td><td>ViT + MLP, 1.06M</td><td>UNet, 6.86M (One-leg)</td></tr>
+    <tr><td>parallel environments</td><td>40 MuJoCo</td><td>50 MuJoCo</td><td>50 MuJoCo</td><td>1000 IsaacGym</td></tr>
+  </tbody>
+</table></div>
+
+<p>Two patterns stand out. The longer and more precise the task, the more conservative the settings (smaller \(\varepsilon\), smaller \(\sigma^{\text{exp}}_{\min}\), smaller learning rate). And the cheap DDIM fine-tuning with 5 steps is used exactly where per-step cost is high: pixels and 1000-environment furniture runs.</p>
+
+<h2 id="results-diffusion">Results I: Against Other Diffusion RL Methods</h2>
+
+<p>The first comparison (Sec. 5.1, Fig. 5) fine-tunes the same pre-trained diffusion policy with seven methods on three Gym locomotion tasks (dense reward, D4RL medium data) and four Robomimic tasks (sparse reward, Multi-Human data, state input). The baselines (Appendix E.3):</p>
+<ul>
+  <li><strong>DRWR</strong> and <strong>DAWR</strong>, the authors' own diffusion versions of reward-weighted and advantage-weighted regression: re-weight the BC loss by \(\min(e^{\beta r}, w_{\max})\) or \(\min(e^{\beta\hat A}, w_{\max})\).</li>
+  <li><strong>DIPO</strong>: move replay-buffer actions up the gradient of a learned Q, then fit the diffusion policy to them.</li>
+  <li><strong>IDQL</strong>: implicit Q-learning critic; sample several actions and pick by Q.</li>
+  <li><strong>DQL</strong>: backpropagate Q through the whole denoising chain, plus the BC loss.</li>
+  <li><strong>QSM</strong>: match the diffusion score to \(\nabla_a Q\).</li>
+</ul>
+<p>What the curves show (Fig. 5): in Gym, IDQL and DIPO are competitive with DPPO, while the others are worse or unstable; several baselines also dip at the start of fine-tuning, likely from misestimated Q values of the pre-trained policy. On Robomimic, DPPO is the strongest everywhere. IDQL and, surprisingly, DRWR are strong on Lift, Can and Square but fall short on Transport, where DPPO climbs above 0.9 success within \(2\times10^7\) environment steps while every other method ends near zero. The authors attribute the baselines' failures to propagating gradients from an imperfect Q-function in sparse-reward tasks with continuous, chunked actions.</p>
+
+<p>DPPO is not slow per iteration either. Wall-clock seconds per training iteration in Gym (Table A1; 20,000 environment steps on 40 CPU threads and one RTX 2080):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th class="num">Hopper</th><th class="num">Walker2D</th><th class="num">HalfCheetah</th></tr></thead>
+  <tbody>
+    <tr><td>QSM</td><td class="num">9.6</td><td class="num">9.9</td><td class="num">9.7</td></tr>
+    <tr><td>DRWR</td><td class="num">11.3</td><td class="num">12.7</td><td class="num">10.4</td></tr>
+    <tr><td>IDQL</td><td class="num">16.3</td><td class="num">16.1</td><td class="num">15.5</td></tr>
+    <tr><td><strong>DPPO</strong></td><td class="num"><strong>16.6</strong></td><td class="num"><strong>18.3</strong></td><td class="num"><strong>16.8</strong></td></tr>
+    <tr><td>DQL</td><td class="num">20.5</td><td class="num">20.5</td><td class="num">17.6</td></tr>
+    <tr><td>DIPO</td><td class="num">27.8</td><td class="num">27.9</td><td class="num">26.0</td></tr>
+    <tr><td>DAWR</td><td class="num">30.4</td><td class="num">30.7</td><td class="num">27.1</td></tr>
+  </tbody>
+</table></div>
+<p>On Robomimic the simulator dominates, and all methods take similar time (for example 59.8 to 73.3 s per iteration on Square, Table A2).</p>
+
+<h2 id="results-demo">Results II: Against Demo-Augmented RL</h2>
+
+<p>Next (Sec. 5.2, Fig. 6), DPPO is compared with off-policy methods that keep the demonstrations in their replay buffer: <strong>RLPD</strong> (SAC with 50/50 offline/online batches and a critic ensemble), <strong>Cal-QL</strong> (calibrated conservative Q-learning pre-training, then online), and <strong>IBRL</strong> (BC pre-training, with the BC policy proposing actions alongside the RL policy). These baselines use Gaussian policies with single actions (\(T_a = 1\) worked better for them).</p>
+<ul>
+  <li><strong>HalfCheetah-v2</strong>: the off-policy methods are much more sample efficient than DPPO. This is the honest cost of on-policy RL.</li>
+  <li><strong>Franka Kitchen</strong>: RLPD and IBRL learn poorly, especially on the noisier Partial and Mixed datasets. Cal-QL is competitive, but DPPO is best overall, especially on Kitchen-Complete-v0. On Partial and Mixed, which contain only incomplete demonstrations, DPPO's final score depends on how well pre-training captured the many modes, and it can stop short of perfect (Appendix E.5 explains its larger seed-to-seed variance there).</li>
+  <li><strong>Robomimic Can and Square, PH and MH data</strong>: RLPD and Cal-QL fail to learn at all; IBRL saturates at lower success; DPPO reaches much higher final performance. Baselines were capped at \(10^6\) samples, partly because their performance had saturated and partly because DPPO runs far faster in wall-clock time with parallel environments.</li>
+</ul>
+<p>Appendix C.1 repeats this comparison with diffusion policies inside RLPD, Cal-QL and IBRL. The conclusions hold: RLPD and Cal-QL still fail, and IBRL saturates below DPPO, which converges to about 100%.</p>
+
+<h2 id="results-param">Results III: Against Gaussian and GMM Policies</h2>
+
+<p>This is the cleanest test of the "diffusion parameterization" itself (Sec. 5.3, Fig. 7, Fig. A9): every policy is fine-tuned with the same PPO objective, and only the policy class changes. Baselines are a unimodal diagonal Gaussian and a 5-component Gaussian mixture (GMM), each with an MLP or a Transformer. The authors note they spent significant effort tuning the Gaussian baseline (Appendix E.7).</p>
+<ul>
+  <li><strong>State input.</strong> DPPO converges faster to about 100% on Lift and Can, reaches higher final success on Square, and exceeds 90% on Transport. The MLP and UNet variants perform similarly, with MLP training somewhat faster. GMM is poor throughout.</li>
+  <li><strong>Pixel input</strong> (ViT encoder + MLP head, DPPO with 5 DDIM steps). The two are comparable on Lift and Can. DPPO trains faster and higher on Square, and on Transport it reaches high success while the Gaussian policy never improves from its 0% pre-trained success. The authors state that, to their knowledge, DPPO is the first RL algorithm to solve Transport from either state or pixels to above 50% success.</li>
+</ul>
+<p>The cost is wall-clock time per iteration (Tables A3, A4): DPPO-MLP is 21% to 24% slower than the Gaussian and GMM baselines on state input, DPPO-UNet is another 49% slower than DPPO-MLP, and DPPO-ViT-MLP is 14% slower than Gaussian-ViT-MLP with pixels.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Seconds per iteration (Table A3)</th><th class="num">Lift</th><th class="num">Can</th><th class="num">Square</th><th class="num">Transport</th></tr></thead>
+  <tbody>
+    <tr><td>Gaussian-MLP</td><td class="num">27.7</td><td class="num">35.7</td><td class="num">56.2</td><td class="num">255.6</td></tr>
+    <tr><td>GMM-MLP</td><td class="num">28.0</td><td class="num">36.2</td><td class="num">55.2</td><td class="num">254.5</td></tr>
+    <tr><td>DPPO-MLP</td><td class="num">35.6</td><td class="num">43.3</td><td class="num">65.0</td><td class="num">350.5</td></tr>
+    <tr><td>DPPO-UNet</td><td class="num">83.6</td><td class="num">92.7</td><td class="num">130.4</td><td class="num">431.1</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="furniture">Results IV: Furniture Assembly and the Real Robot</h2>
+
+<p>The hardest tests are three long-horizon assembly tasks from Furniture-Bench (Sec. 5.4): <strong>One-leg</strong> (place the tabletop in a corner fixture, grasp and insert a leg, screw it in), <strong>Lamp</strong> (place the base, insert and screw in the bulb, place the shade) and <strong>Round-table</strong> (tabletop, then leg, then base, each inserted and screwed). Each is pre-trained on 50 human demonstrations collected in simulation with a SpaceMouse, with sparse rewards for completing task stages, at two levels of initial-state randomness (Low and Med). DPPO-UNet is compared with Gaussian-MLP, the best baseline from Results III.</p>
+
+<p>In simulation (Fig. 8, top), DPPO improves the policy in all six settings and trains stably. Gaussian-MLP collapses to zero success in all three Med settings (except one seed in Lamp) and on Round-table Low. Gaussian is better in exactly one place: Lamp with Low randomness, where it reaches about 100% and DPPO slightly underperforms. The authors suggest that DPPO's on-manifold exploration (next section) can hinder fine-tuning when aggressive, unstructured exploration is what the task needs.</p>
+
+<p>Then the real test. The One-leg policies are deployed <strong>zero-shot</strong> on a real Franka Panda: no real-world data, no fine-tuning on hardware. The policy outputs end-effector pose targets at 10 Hz, converted to joint targets with differential inverse kinematics and tracked by a 1 kHz joint impedance controller (Polymetis). Part poses come from AprilTags seen by four RealSense D435 cameras, with outlier rejection (reject jumps above 5 cm or 20°), exponential smoothing (\(\alpha = 0.25\)), averaging across tags and cameras, and caching the leg's pose in the gripper once grasped (Appendix E.8). In simulation the authors added observation noise matched to the hardware's measured noise, and zero-mean noise with standard deviation 0.03 on DPPO's sampled actions to mimic an imperfect low-level controller. Each policy got 20 trials, with a single-blind protocol.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 290" role="img" aria-label="Bar chart of One-leg success rates in simulation and on the real robot for pre-trained diffusion and Gaussian policies, and after fine-tuning for DPPO, Gaussian, and Gaussian with a behavior cloning loss.">
+    <line class="ln" x1="30" y1="220" x2="680" y2="220"/>
+    <line class="ln-muted" x1="290" y1="30" x2="290" y2="228"/>
+    <text x="150" y="24" text-anchor="middle" class="t-sm t-muted">pre-training only</text>
+    <text x="490" y="24" text-anchor="middle" class="t-sm t-muted">after fine-tuning</text>
+    <rect class="f-gray" x="64" y="144.8" width="34" height="75.2"/><rect class="f-purple" x="100" y="124" width="34" height="96"/>
+    <text x="81" y="138" text-anchor="middle" class="t-sm">.47</text><text x="117" y="117" text-anchor="middle" class="t-sm">.60</text>
+    <rect class="f-gray" x="184" y="148" width="34" height="72"/><rect class="f-purple" x="220" y="172" width="34" height="48"/>
+    <text x="201" y="141" text-anchor="middle" class="t-sm">.45</text><text x="237" y="165" text-anchor="middle" class="t-sm">.30</text>
+    <rect class="f-gray" x="324" y="80.8" width="34" height="139.2"/><rect class="f-purple" x="360" y="92" width="34" height="128"/>
+    <text x="341" y="74" text-anchor="middle" class="t-sm">.87</text><text x="377" y="85" text-anchor="middle" class="t-sm">.80</text>
+    <rect class="f-gray" x="444" y="79.2" width="34" height="140.8"/><rect class="f-purple" x="480" y="218" width="34" height="2"/>
+    <text x="461" y="72" text-anchor="middle" class="t-sm">.88</text><text x="497" y="211" text-anchor="middle" class="t-sm">0</text>
+    <rect class="f-gray" x="564" y="135.2" width="34" height="84.8"/><rect class="f-purple" x="600" y="140" width="34" height="80"/>
+    <text x="581" y="128" text-anchor="middle" class="t-sm">.53</text><text x="617" y="133" text-anchor="middle" class="t-sm">.50</text>
+    <text x="99" y="240" text-anchor="middle" class="t-sm">Diffusion</text>
+    <text x="219" y="240" text-anchor="middle" class="t-sm">Gaussian</text>
+    <text x="359" y="240" text-anchor="middle" class="t-sm">DPPO</text>
+    <text x="479" y="240" text-anchor="middle" class="t-sm">Gaussian</text>
+    <text x="599" y="240" text-anchor="middle" class="t-sm">Gaussian + BC loss</text>
+    <rect class="f-gray" x="210" y="258" width="14" height="14"/><text x="230" y="270" class="t-sm">simulation</text>
+    <rect class="f-purple" x="330" y="258" width="14" height="14"/><text x="350" y="270" class="t-sm">real Franka (20 trials)</text>
+  </svg></div>
+  <figcaption>One-leg success rates in simulation and zero-shot on hardware, values from the paper's Fig. 8 (bottom). DPPO raises real-world success from 60% to 80% (16 of 20). The fine-tuned Gaussian policy looks as good as DPPO in simulation (88%) but fails every real trial.</figcaption>
+</figure>
+
+<p>The fine-tuned Gaussian policy fails entirely on hardware; the supplementary videos show volatile, jittery motion. Adding a behavior-cloning regularizer (\(\alpha_{\text{BC}} = 0.1\)) to keep it near the pre-trained policy shrinks the sim-to-real gap, but also limits fine-tuning: 53% in simulation, 50% on the robot. Qualitatively, the fine-tuned DPPO policy shows more corrective behavior than the pre-trained one, especially during insertion: when the leg is misaligned, it re-adjusts instead of pushing down and toppling it (Fig. 9).</p>
+
+<div class="note"><span class="label">Note</span><p>Two numbers are easy to misread. The pre-trained diffusion policy did <em>better</em> on hardware (60%) than in simulation (47%); 20 trials is a small sample, so treat differences of 10 to 20 points cautiously. And the two policies could not share an identical recipe: the authors report that adding the same action noise to the Gaussian policy led to zero task success, while DPPO was robust to it (Appendix E.8).</p></div>
+
+<h2 id="why-it-works">Why Does It Work? Exploration, Stability, Robustness</h2>
+
+<p>DPPO solves a longer MDP than Gaussian PPO, so why does it fine-tune better? Sec. 6 studies this on <strong>Avoid</strong> from the D3IL benchmark: a robot reaches across a table past an array of obstacles, with a 2D end-effector target as action, and demonstrations with two distinct path modes in each of three subsets M1, M2, M3. The fine-tuning reward is sparse: reach the goal line via the topmost mode. Three benefits emerge.</p>
+
+<h3 id="benefit-exploration">Benefit 1: structured, on-manifold exploration</h3>
+<p>Sampled trajectories at the first fine-tuning iteration (Fig. 10) show DPPO exploring widely but <em>around</em> the demonstration paths. The Gaussian policy (with its exploration noise) scatters less structured noise, especially on M2; the GMM covers a narrower region. The mechanism: a Gaussian policy adds noise once, to the final action. A diffusion policy adds noise at every denoising step, and each subsequent step pulls the sample back toward the data manifold. And because whole chunks are denoised, the noise is structured across action dimensions and across time.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 270" role="img" aria-label="Toy sketch: at a branching point between two demonstration modes, Gaussian exploration noise forms an isotropic blob that spills off both branches, while diffusion samples spread along the two branches.">
+    <path class="ln-thick" style="opacity:0.35" d="M40.0,130.0 L53.0,128.6 L66.0,126.5 L79.0,124.1 L92.0,121.4 L105.0,118.5 L118.0,115.4 L131.0,112.1 L144.0,108.7 L157.0,105.2 L170.0,101.6 L183.0,97.8 L196.0,94.0 L209.0,90.0 L222.0,86.0 L235.0,81.8 L248.0,77.6 L261.0,73.3 L274.0,69.0 L287.0,64.5 L300.0,60.0"/>
+    <path class="ln-thick" style="opacity:0.35" d="M40.0,130.0 L53.0,131.4 L66.0,133.5 L79.0,135.9 L92.0,138.6 L105.0,141.5 L118.0,144.6 L131.0,147.9 L144.0,151.3 L157.0,154.8 L170.0,158.4 L183.0,162.2 L196.0,166.0 L209.0,170.0 L222.0,174.0 L235.0,178.2 L248.0,182.4 L261.0,186.7 L274.0,191.0 L287.0,195.5 L300.0,200.0"/>
+    <circle class="d-orange" cx="303" cy="152" r="3.5"/> <circle class="d-orange" cx="186" cy="228" r="3.5"/> <circle class="d-orange" cx="256" cy="105" r="3.5"/> <circle class="d-orange" cx="178" cy="143" r="3.5"/> <circle class="d-orange" cx="192" cy="86" r="3.5"/> <circle class="d-orange" cx="173" cy="109" r="3.5"/> <circle class="d-orange" cx="269" cy="112" r="3.5"/> <circle class="d-orange" cx="167" cy="158" r="3.5"/> <circle class="d-orange" cx="228" cy="165" r="3.5"/> <circle class="d-orange" cx="273" cy="123" r="3.5"/> <circle class="d-orange" cx="219" cy="128" r="3.5"/> <circle class="d-orange" cx="180" cy="158" r="3.5"/> <circle class="d-orange" cx="280" cy="137" r="3.5"/> <circle class="d-orange" cx="216" cy="119" r="3.5"/> <circle class="d-orange" cx="194" cy="96" r="3.5"/> <circle class="d-orange" cx="209" cy="95" r="3.5"/> <circle class="d-orange" cx="208" cy="64" r="3.5"/> <circle class="d-orange" cx="239" cy="132" r="3.5"/> <circle class="d-orange" cx="179" cy="33" r="3.5"/> <circle class="d-orange" cx="225" cy="176" r="3.5"/> <circle class="d-orange" cx="196" cy="110" r="3.5"/> <circle class="d-orange" cx="202" cy="157" r="3.5"/> <circle class="d-orange" cx="188" cy="171" r="3.5"/> <circle class="d-orange" cx="213" cy="169" r="3.5"/> <circle class="d-orange" cx="226" cy="120" r="3.5"/> <circle class="d-orange" cx="166" cy="101" r="3.5"/> <circle class="d-orange" cx="215" cy="158" r="3.5"/> <circle class="d-orange" cx="235" cy="101" r="3.5"/> <circle class="d-orange" cx="241" cy="171" r="3.5"/> <circle class="d-orange" cx="219" cy="112" r="3.5"/> <circle class="d-orange" cx="209" cy="164" r="3.5"/> <circle class="d-orange" cx="247" cy="91" r="3.5"/> <circle class="d-orange" cx="240" cy="110" r="3.5"/> <circle class="d-orange" cx="195" cy="182" r="3.5"/> <circle class="d-orange" cx="258" cy="100" r="3.5"/> <circle class="d-orange" cx="228" cy="151" r="3.5"/> <circle class="d-orange" cx="199" cy="125" r="3.5"/> <circle class="d-orange" cx="252" cy="55" r="3.5"/> <circle class="d-orange" cx="238" cy="161" r="3.5"/> <circle class="d-orange" cx="245" cy="74" r="3.5"/> <circle class="d-orange" cx="238" cy="94" r="3.5"/> <circle class="d-orange" cx="248" cy="155" r="3.5"/> <circle class="d-orange" cx="234" cy="98" r="3.5"/> <circle class="d-orange" cx="201" cy="166" r="3.5"/> <circle class="d-orange" cx="189" cy="151" r="3.5"/> <circle class="d-orange" cx="245" cy="118" r="3.5"/>
+    <path class="ln-thick" style="opacity:0.35" d="M400.0,130.0 L413.0,128.6 L426.0,126.5 L439.0,124.1 L452.0,121.4 L465.0,118.5 L478.0,115.4 L491.0,112.1 L504.0,108.7 L517.0,105.2 L530.0,101.6 L543.0,97.8 L556.0,94.0 L569.0,90.0 L582.0,86.0 L595.0,81.8 L608.0,77.6 L621.0,73.3 L634.0,69.0 L647.0,64.5 L660.0,60.0"/>
+    <path class="ln-thick" style="opacity:0.35" d="M400.0,130.0 L413.0,131.4 L426.0,133.5 L439.0,135.9 L452.0,138.6 L465.0,141.5 L478.0,144.6 L491.0,147.9 L504.0,151.3 L517.0,154.8 L530.0,158.4 L543.0,162.2 L556.0,166.0 L569.0,170.0 L582.0,174.0 L595.0,178.2 L608.0,182.4 L621.0,186.7 L634.0,191.0 L647.0,195.5 L660.0,200.0"/>
+    <circle class="d-pink" cx="529" cy="95" r="3.5"/> <circle class="d-pink" cx="594" cy="176" r="3.5"/> <circle class="d-pink" cx="597" cy="82" r="3.5"/> <circle class="d-pink" cx="632" cy="191" r="3.5"/> <circle class="d-pink" cx="535" cy="102" r="3.5"/> <circle class="d-pink" cx="564" cy="192" r="3.5"/> <circle class="d-pink" cx="629" cy="60" r="3.5"/> <circle class="d-pink" cx="516" cy="156" r="3.5"/> <circle class="d-pink" cx="600" cy="86" r="3.5"/> <circle class="d-pink" cx="618" cy="179" r="3.5"/> <circle class="d-pink" cx="608" cy="89" r="3.5"/> <circle class="d-pink" cx="589" cy="181" r="3.5"/> <circle class="d-pink" cx="546" cy="111" r="3.5"/> <circle class="d-pink" cx="570" cy="173" r="3.5"/> <circle class="d-pink" cx="615" cy="84" r="3.5"/> <circle class="d-pink" cx="649" cy="188" r="3.5"/> <circle class="d-pink" cx="558" cy="96" r="3.5"/> <circle class="d-pink" cx="651" cy="189" r="3.5"/> <circle class="d-pink" cx="641" cy="70" r="3.5"/> <circle class="d-pink" cx="527" cy="160" r="3.5"/> <circle class="d-pink" cx="651" cy="53" r="3.5"/> <circle class="d-pink" cx="541" cy="166" r="3.5"/> <circle class="d-pink" cx="575" cy="83" r="3.5"/> <circle class="d-pink" cx="589" cy="181" r="3.5"/> <circle class="d-pink" cx="592" cy="92" r="3.5"/> <circle class="d-pink" cx="650" cy="190" r="3.5"/> <circle class="d-pink" cx="639" cy="78" r="3.5"/> <circle class="d-pink" cx="519" cy="155" r="3.5"/> <circle class="d-pink" cx="641" cy="82" r="3.5"/> <circle class="d-pink" cx="588" cy="172" r="3.5"/> <circle class="d-pink" cx="613" cy="79" r="3.5"/> <circle class="d-pink" cx="584" cy="188" r="3.5"/> <circle class="d-pink" cx="543" cy="111" r="3.5"/> <circle class="d-pink" cx="657" cy="204" r="3.5"/> <circle class="d-pink" cx="507" cy="110" r="3.5"/> <circle class="d-pink" cx="518" cy="148" r="3.5"/> <circle class="d-pink" cx="541" cy="100" r="3.5"/> <circle class="d-pink" cx="502" cy="136" r="3.5"/> <circle class="d-pink" cx="598" cy="92" r="3.5"/> <circle class="d-pink" cx="546" cy="166" r="3.5"/> <circle class="d-pink" cx="643" cy="75" r="3.5"/> <circle class="d-pink" cx="660" cy="199" r="3.5"/> <circle class="d-pink" cx="546" cy="106" r="3.5"/> <circle class="d-pink" cx="495" cy="154" r="3.5"/> <circle class="d-pink" cx="522" cy="95" r="3.5"/> <circle class="d-pink" cx="516" cy="160" r="3.5"/>
+    <text x="175" y="252" text-anchor="middle">Gaussian: noise added once</text>
+    <text x="535" y="252" text-anchor="middle">Diffusion: noise at every step</text>
+    <text x="60" y="190" class="t-sm t-muted">demo modes</text>
+  </svg></div>
+  <figcaption>A toy sketch (our illustration, not the paper's data) of exploration samples near a branch between two demonstration modes (gray). Gaussian noise added to one mean spills into the empty space between and around the modes; repeated noise-and-denoise keeps diffusion samples spread along the modes. The paper's Fig. 10 shows the real version on Avoid.</figcaption>
+</figure>
+
+<p>The structured exploration was also ablated directly (Appendix C.7): with DDIM, the authors added noise only at the last step instead of at every step. Trajectories on Avoid became less structured (especially on M3), and on Can and Square the original every-step noise converged faster. On Avoid, DPPO with enough fine-tuned steps (\(K' \in\{15, 20\}\) of \(K = 20\)) trained fastest of all methods; \(K' = 10\) was roughly on par with Gaussian (Fig. A8).</p>
+
+<h3 id="benefit-stability">Benefit 2: stability from the multi-step denoising process</h3>
+<p>To try to break fine-tuning on M2, the authors injected uniform noise into the executed actions from iteration 5 on, ramping the noise range up to \([0.1, 0.2]\) over 5 iterations (Appendix E.9). Gaussian and GMM collapsed; DPPO stayed robust as long as at least four denoising steps were fine-tuned (Fig. 11, left). DPPO also stayed stable with long chunks, up to \(T_a = 16\), where Gaussian and GMM sometimes failed to improve at all (Fig. 11, right). Watching the denoising steps over training (Fig. 12) shows why: the action distribution changes gradually across all the fine-tuned steps, so the iterative refinement is preserved rather than collapsing at one step.</p>
+
+<h3 id="benefit-robustness">Benefit 3: robust fine-tuned policies</h3>
+<p>After fine-tuning (no noise during training), the authors perturbed the actions and the initial states at test time (Fig. 13). The DPPO policy recovered toward the near-optimal path from a wider range of initial states and under action noise, while the Gaussian policy did not. The paper connects this to theory showing that diffusion policies can "deconvolve" noise from noisy states, and conjectures it is the mechanism behind the small sim-to-real gap.</p>
+
+<p>The honest caveats from the same section: on-manifold exploration may hurt when the task needs aggressive exploration away from the demonstrations (the Lamp-Low case), and when training from scratch DPPO was not better than Gaussian (and took about 6 times more wall-clock time; Appendix C.3, Fig. A7). The benefits are largest when pre-training already covers the relevant success modes.</p>
+
+<h2 id="ablations">What the Ablations Teach</h2>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Ablation (Appendix)</th><th>What was varied</th><th>What it teaches</th></tr></thead>
+  <tbody>
+    <tr><td>Advantage estimator (C.2, Fig. A2)</td><td>state-only \(\tilde V(s_t)\) vs value of \((s_t, a_t^{1})\) vs QSM-style \(\tilde Q(s_t, a_t^0)\)</td><td>Action-aware critics win only on easy Hopper-v2; on HalfCheetah, Can and Square the state-only critic is clearly best.</td></tr>
+    <tr><td>\(\gamma_{\text{DENOISE}}\) (C.2, Fig. A3)</td><td>0.5, 0.8, 0.9, 1</td><td>0.8 best on Hopper and HalfCheetah, 0.5 slows them; little effect on Can; 0.5 slightly better on Square. Manipulation is fairly robust to it.</td></tr>
+    <tr><td>\(\sigma^{\text{exp}}_{\min}\) (C.2, Fig. A4)</td><td>0.001, 0.01, 0.1, 0.2</td><td>No effect on Can; on Square a floor of 0.1 is needed to avoid collapse. Higher floors widen coverage but keep the two-mode structure.</td></tr>
+    <tr><td>\(K'\) (C.2, Fig. A5)</td><td>3, 5, 10, 15, 20 fine-tuned steps</td><td>Too few (3) hurts asymptotic performance and speed, especially on Can; 10 is the best overall efficiency; memory grows linearly with \(K'\).</td></tr>
+    <tr><td>Expert data (C.3, Fig. A6)</td><td>number of demonstrations</td><td>DPPO uses pre-training data better than Gaussian; 60% One-leg success from only 10 demonstrations.</td></tr>
+    <tr><td>From scratch (C.3, Fig. A7)</td><td>no pre-training, \(T_a = 1\)</td><td>Gaussian trains faster; DPPO reaches reasonable final performance at about 6× wall-clock.</td></tr>
+    <tr><td>Exact likelihood (C.6, Fig. A10)</td><td>single-layer PG with \(\log p_\theta(a^0\mid s)\) from the probability-flow ODE</td><td>Improves Hopper but below DPPO, needs more time and memory, collapses to 0 on Can, and cannot fine-tune a subset of steps.</td></tr>
+    <tr><td>Noise placement (C.7, Fig. A11)</td><td>noise at all steps vs only at the last step</td><td>Every-step noise gives more structured exploration and faster convergence on Can and Square.</td></tr>
+  </tbody>
+</table></div>
+
+<p>The exact-likelihood ablation deserves a second look because it isolates DPPO's central idea. It uses the "right" likelihood, the one the single-layer policy gradient asks for, and still loses to the two-layer formulation. The two-layer view is not just a computational shortcut; with per-step clipping, partial fine-tuning and denoising discounts, it is easier to optimize.</p>
+
+<h2 id="limitations">Limitations and Open Questions</h2>
+<ul>
+  <li><strong>Sample efficiency.</strong> DPPO is on-policy. Off-policy methods are far more sample efficient when they work (HalfCheetah in Sec. 5.2). DPPO's results lean on massive simulation parallelism (up to 1000 IsaacGym environments and \(10^8\) to \(10^9\) environment steps in the furniture plots), which rules out fine-tuning directly on a real robot for now. The authors name this as the main limitation and suggest model-based planning or video prediction as remedies.</li>
+  <li><strong>Dependence on pre-training.</strong> DPPO fine-tunes the pre-trained policy without revisiting the data, so modes the BC policy missed are hard to recover (Kitchen-Partial and Mixed).</li>
+  <li><strong>Exploration style.</strong> On-manifold exploration can be a disadvantage when the solution lies away from the demonstrations (Lamp-Low).</li>
+  <li><strong>Many knobs.</strong> \(K'\), \(\gamma_{\text{DENOISE}}\), \(\sigma^{\text{exp}}_{\min}\), \(\sigma^{\text{prob}}_{\min}\), \(\varepsilon\) and its per-step schedule interact, and \(\varepsilon\) has to be tuned per task against a clip-fraction target.</li>
+  <li><strong>State-based sim-to-real.</strong> The hardware result uses a state-based policy fed by a carefully engineered AprilTag pipeline. Zero-shot transfer of a pixel-based DPPO policy is left to future work, as is fine-tuning large multi-task diffusion policies, which the authors expect to benefit most from on-manifold exploration.</li>
+</ul>
+
+<h2 id="connections">How It Connects</h2>
+
+<p>DPPO is a hinge between the imitation-learning posts and the RL posts in this series.</p>
+<ul>
+  <li><strong>The Illustrated Diffusion Policy</strong> builds the policy that DPPO starts from: the \(\varepsilon\)-prediction network, the action chunks, the UNet. DPPO keeps all of it and adds a second training phase. <strong>Imitating Human Behaviour with Diffusion Models</strong> is the other early diffusion-for-control paper DPPO cites as motivation.</li>
+  <li><strong>The Illustrated ACT / ALOHA</strong> and <strong>Real-Time Action Chunking (RTC)</strong> are about how chunks are predicted and executed. DPPO treats the whole executed chunk as one action, and finds that shorter executed chunks are friendlier to policy gradients, while longer chunks remain stable for DPPO where they are not for Gaussian policies.</li>
+  <li><strong>The Illustrated π0</strong> generates actions with flow matching, typically sampled with a deterministic ODE. A deterministic step has no Gaussian likelihood, so applying DPPO's recipe there requires a stochastic sampler, the same reason DPPO sets \(\eta = 1\) for DDIM during fine-tuning.</li>
+  <li><strong>Dynamics Randomization</strong> and <strong>Overcoming the Sim-to-Real Gap</strong> are about making simulation-trained policies survive reality. DPPO's hardware result uses a light version of that toolkit (observation noise matched to the real sensors, action noise), and suggests the policy class itself matters: the Gaussian policy failed on hardware under the same recipe.</li>
+  <li><strong>Asymmetric Actor-Critic</strong> separates what the critic sees from what the actor sees. DPPO makes a related choice inside its own MDP: the critic sees only the environment state, never the noisy action chunk the actor is conditioned on.</li>
+  <li><strong>HIL-SERL</strong> and <strong>RLDG</strong> fine-tune on real robots with sample-efficient off-policy RL. They sit on the other side of DPPO's main trade-off: DPPO is stable and scales with parallel simulation, but needs far more samples.</li>
+  <li><strong>DreamerV3</strong>, <strong>TD-MPC</strong> and <strong>PETS</strong> use learned models to cut sample cost, exactly the direction the DPPO authors propose for future work.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+
+<div class="recap"><span class="label">Recap</span><ul>
+  <li>A diffusion policy's final action has no tractable likelihood, but each denoising step is a Gaussian with an exact one.</li>
+  <li>Treating the \(K\) denoising steps as an inner MDP nested in the environment MDP gives a valid policy gradient, Eq. (4.2), with the same objective as the original problem.</li>
+  <li>All denoising steps of an environment step share its GAE advantage, computed with a critic on the environment state only and reweighted by \(\gamma_{\text{DENOISE}}^k\).</li>
+  <li>PPO's clipped objective is applied per denoising step with a small clip ratio (0.01 or 0.001).</li>
+  <li>Practical keys: fine-tune only the last \(K'\) steps or 5 DDIM steps, floor the noise for exploration (\(\sigma^{\text{exp}}_{\min}\)) and for stable likelihoods (\(\sigma^{\text{prob}}_{\min} = 0.1\)), use large batches.</li>
+  <li>Results: best diffusion RL method on Gym and Robomimic, first RL method above 50% on Transport (state and pixels), stable on long-horizon furniture assembly, and 80% zero-shot success on a real Franka where a sim-equal Gaussian policy scored 0%.</li>
+  <li>Why: exploration stays near the data manifold, multi-step refinement resists collapse, and the fine-tuned policies are robust to perturbations.</li>
+</ul></div>
+
+<p>If you want to go further, here is where the ideas lead:</p>
+<ul>
+  <li>Black et al.'s DDPO (2023) first treated the denoising chain as an MDP for text-to-image models; DPPO embeds that idea in a control MDP.</li>
+  <li>Ankile et al., "From Imitation to Refinement" (2024), the paper's reference [6], trains a small residual Gaussian policy with PPO on top of a frozen chunked diffusion policy: a different way to get RL improvements without touching the diffusion weights.</li>
+  <li>Later work extends the recipe to flow-matching policies by injecting noise into the flow sampler, and explores steering a frozen diffusion policy by doing RL in its input-noise space instead of its weights. These came after DPPO and are not evaluated in this paper.</li>
+  <li>The official code (linked from the project site, diffusion-ppo.github.io) contains all the configurations in Tables A7 to A11.</li>
+</ul>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>A. Z. Ren, J. Lidard, L. L. Ankile, A. Simeonov, P. Agrawal, A. Majumdar, B. Burchfiel, H. Dai, M. Simchowitz. <a href="https://arxiv.org/abs/2409.00588">Diffusion Policy Policy Optimization</a>. ICLR 2025.</li>
+  <li>C. Chi et al. <a href="https://arxiv.org/abs/2303.04137">Diffusion Policy: Visuomotor Policy Learning via Action Diffusion</a>. RSS 2023 / IJRR 2024.</li>
+  <li>J. Ho, A. Jain, P. Abbeel. <a href="https://arxiv.org/abs/2006.11239">Denoising Diffusion Probabilistic Models</a>. NeurIPS 2020.</li>
+  <li>J. Song, C. Meng, S. Ermon. <a href="https://arxiv.org/abs/2010.02502">Denoising Diffusion Implicit Models</a>. ICLR 2021.</li>
+  <li>A. Nichol, P. Dhariwal. <a href="https://arxiv.org/abs/2102.09672">Improved Denoising Diffusion Probabilistic Models</a>. ICML 2021 (the cosine schedule).</li>
+  <li>J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. <a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a>. 2017.</li>
+  <li>J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel. <a href="https://arxiv.org/abs/1506.02438">High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>. ICLR 2016.</li>
+  <li>J. Schulman, S. Levine, P. Moritz, M. Jordan, P. Abbeel. <a href="https://arxiv.org/abs/1502.05477">Trust Region Policy Optimization</a>. ICML 2015.</li>
+  <li>R. J. Williams. Simple statistical gradient-following algorithms for connectionist reinforcement learning. Machine Learning, 1992.</li>
+  <li>R. S. Sutton, D. McAllester, S. Singh, Y. Mansour. Policy gradient methods for reinforcement learning with function approximation. NeurIPS 1999.</li>
+  <li>K. Black, M. Janner, Y. Du, I. Kostrikov, S. Levine. <a href="https://arxiv.org/abs/2305.13301">Training Diffusion Models with Reinforcement Learning</a>. 2023.</li>
+  <li>M. Psenka, A. Escontrela, P. Abbeel, Y. Ma. <a href="https://arxiv.org/abs/2312.11752">Learning a Diffusion Model Policy from Rewards via Q-Score Matching</a>. 2023.</li>
+  <li>P. Hansen-Estruch et al. <a href="https://arxiv.org/abs/2304.10573">IDQL: Implicit Q-Learning as an Actor-Critic Method with Diffusion Policies</a>. 2023.</li>
+  <li>Z. Wang, J. J. Hunt, M. Zhou. <a href="https://arxiv.org/abs/2208.06193">Diffusion Policies as an Expressive Policy Class for Offline Reinforcement Learning</a> (DQL). ICLR 2023.</li>
+  <li>L. Yang et al. <a href="https://arxiv.org/abs/2305.13122">Policy Representation via Diffusion Probability Model for Reinforcement Learning</a> (DIPO). 2023.</li>
+  <li>P. J. Ball, L. Smith, I. Kostrikov, S. Levine. Efficient Online Reinforcement Learning with Offline Data (RLPD). ICML 2023.</li>
+  <li>M. Nakamoto et al. Cal-QL: Calibrated Offline RL Pre-Training for Efficient Online Fine-Tuning. NeurIPS 2023.</li>
+  <li>H. Hu, S. Mirchandani, D. Sadigh. <a href="https://arxiv.org/abs/2311.02198">Imitation Bootstrapped Reinforcement Learning</a> (IBRL). 2023.</li>
+  <li>A. Mandlekar et al. <a href="https://arxiv.org/abs/2108.03298">What Matters in Learning from Offline Human Demonstrations for Robot Manipulation</a> (Robomimic). CoRL 2021.</li>
+  <li>M. Heo, Y. Lee, D. Lee, J. J. Lim. <a href="https://arxiv.org/abs/2305.12821">FurnitureBench: Reproducible Real-World Benchmark for Long-Horizon Complex Manipulation</a>. RSS 2023.</li>
+  <li>X. Jia et al. <a href="https://arxiv.org/abs/2402.14606">Towards Diverse Behaviors: A Benchmark for Imitation Learning with Human Demonstrations</a> (D3IL). ICLR 2024.</li>
+  <li>J. Fu, A. Kumar, O. Nachum, G. Tucker, S. Levine. <a href="https://arxiv.org/abs/2004.07219">D4RL: Datasets for Deep Data-Driven Reinforcement Learning</a>. 2020.</li>
+  <li>L. Ankile, A. Simeonov, I. Shenfeld, M. Torne, P. Agrawal. <a href="https://arxiv.org/abs/2407.16677">From Imitation to Refinement: Residual RL for Precise Visual Assembly</a>. 2024.</li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated Hindsight Experience Replay</title>
+<meta name="description" content="How relabeling failed robot episodes with the goals they actually reached turns sparse, binary rewards into a learning signal: Hindsight Experience Replay from MDPs and DDPG to every derivation.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure mjx-container svg { display: inline; margin: 0; max-width: none; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated Hindsight Experience Replay</h1>
+<p class="post-date">Paper: Marcin Andrychowicz, Filip Wolski, Alex Ray, Jonas Schneider, Rachel Fong, Peter Welinder, Bob McGrew, Josh Tobin, Pieter Abbeel, Wojciech Zaremba (NeurIPS 2017) · <a href="https://arxiv.org/abs/1707.01495">arXiv</a></p>
+
+<p>Picture a robot arm learning to push a box to a red dot on a table. The only feedback it gets is a single bit at every step: "is the box within a few centimeters of the dot, yes or no?" At the start of training the arm flails, the box wanders off somewhere, and the answer is "no" every single time. A learning algorithm that only sees "no" has nothing to learn from. The usual fix is to hand-craft a <em>shaped</em> reward ("a bit of credit for getting closer, a bit for touching the box, a penalty for..."), which takes expertise, time, and often breaks in surprising ways.</p>
+
+<p><strong>Hindsight Experience Replay</strong> (HER) takes a different route. After a failed episode it asks: "the box did not reach the red dot, but it did end up <em>somewhere</em>. What if that somewhere had been the goal?" It then stores the same episode a second time with the goal rewritten to the place the box actually reached. In that rewritten version the episode is a success, and the robot gets a real, non-trivial reward signal from every episode it ever runs, even from day one.</p>
+
+<p>That is the whole idea in one sentence: <strong>replay each episode as if the goal had been one of the outcomes you actually achieved</strong>. It works with any off-policy RL algorithm (the paper uses DQN and DDPG), and it let a simulated 7-DOF Fetch arm learn pushing, sliding and pick-and-place from sparse, binary rewards alone, with the pick-and-place policy then running on the physical robot.</p>
+
+<p>In this post we build everything needed to understand why that rewrite is legal, why it works so well, and where it quietly breaks. We start with a math toolkit (MDPs, Bellman equations, off-policy learning, DQN, DDPG, goal-conditioned value functions), then open HER up one layer at a time, derive every equation, and finish with the paper's experiments, including the comparison of goal-sampling strategies and the deployment on a real robot.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results.</p>
+  <p><strong>Paper.</strong> Andrychowicz et al., "Hindsight Experience Replay", NeurIPS 2017 (arXiv 1707.01495, v3). Section and figure numbers below refer to that version.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">A high-level look</a></li>
+    <li><a href="#bit-flip">A toy that breaks standard RL</a></li>
+    <li><a href="#fetch">Opening the box: Fetch, its tasks and its numbers</a></li>
+    <li><a href="#relabel">The failed push that taught something</a></li>
+    <li><a href="#why-legal">Why the rewrite is legal</a></li>
+    <li><a href="#strategies">Which goals should we pretend?</a></li>
+    <li><a href="#curriculum">An accidental curriculum</a></li>
+    <li><a href="#single-goal">One goal or many?</a></li>
+    <li><a href="#shaping">Why not just shape the reward?</a></li>
+    <li><a href="#math">The math, fully derived</a></li>
+    <li><a href="#training">Training and running HER</a></li>
+    <li><a href="#results">What the experiments show</a></li>
+    <li><a href="#limits">Limitations and open questions</a></li>
+    <li><a href="#connections">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+
+<p>HER itself is almost embarrassingly simple: it is a few lines in the replay buffer. But to see <em>why</em> those few lines are correct, we need the language of reinforcement learning: what a state and a policy are, what a Q-function measures, why the Bellman equation lets us learn from single transitions, and why "off-policy" algorithms can learn from data some other behavior produced. We build these from the ground up, each with a small numeric example you can check by hand.</p>
+
+<p>We use one color code for the whole post. A <span class="w-blue">state</span> \(\class{m-blue}{s}\) is blue, an <span class="w-pink">action</span> \(\class{m-pink}{a}\) is pink, the <span class="w-orange">intended goal</span> \(\class{m-orange}{g}\) is orange, a <span class="w-green">hindsight goal</span> \(\class{m-green}{g'}\) (one we pretend after the fact) is green, and <span class="w-purple">rewards, Q-values and targets</span> are purple.</p>
+
+<h3 id="primer-mdp">1. Markov decision processes: the robot loop</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot arm at a table runs a loop: read the sensors, pick a motion, the world moves, read the sensors again. Each tick it might also be told how it is doing. That loop, written down precisely, is a Markov decision process.</p></div>
+
+<p>A <strong>Markov decision process</strong> (MDP) is the tuple \((\mathcal{S}, \mathcal{A}, p(\class{m-blue}{s_0}), r, p(\class{m-blue}{s_{t+1}} \mid \class{m-blue}{s_t}, \class{m-pink}{a_t}), \gamma)\):</p>
+<ul>
+  <li>\(\mathcal{S}\): the set of <span class="w-blue">states</span>. For the Fetch arm, a state lists joint angles and velocities plus the positions, rotations and velocities of the objects (Sec. 4.1).</li>
+  <li>\(\mathcal{A}\): the set of <span class="w-pink">actions</span>. For Fetch, a 4-number command (gripper displacement plus finger opening).</li>
+  <li>\(p(\class{m-blue}{s_0})\): how the first state of an episode is drawn (for example, the box is dropped at a random spot).</li>
+  <li>\(r(\class{m-blue}{s}, \class{m-pink}{a})\): the <span class="w-purple">reward</span> received after taking action \(\class{m-pink}{a}\) in state \(\class{m-blue}{s}\).</li>
+  <li>\(p(\class{m-blue}{s_{t+1}} \mid \class{m-blue}{s_t}, \class{m-pink}{a_t})\): the <strong>transition probabilities</strong> or <strong>dynamics</strong>: the physics of the world.</li>
+  <li>\(\gamma \in [0,1]\): the <strong>discount factor</strong>, how much a reward one step later is worth compared with a reward now.</li>
+</ul>
+<p>A <strong>deterministic policy</strong> \(\pi : \mathcal{S} \to \mathcal{A}\) picks an action for every state: \(\class{m-pink}{a_t} = \pi(\class{m-blue}{s_t})\). An <strong>episode</strong> is one run of the loop: \(\class{m-blue}{s_0}, \class{m-pink}{a_0}, \class{m-purple}{r_0}, \class{m-blue}{s_1}, \class{m-pink}{a_1}, \class{m-purple}{r_1}, \dots\) A single step \((\class{m-blue}{s_t}, \class{m-pink}{a_t}, \class{m-purple}{r_t}, \class{m-blue}{s_{t+1}})\) is called a <strong>transition</strong>. "Markov" means the next state depends only on the current state and action, not on the earlier history.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 230" role="img" aria-label="The agent-environment loop: the policy sends an action to the environment, which returns the next state and a reward">
+    <rect class="f-green" x="40" y="70" width="190" height="80" rx="10"/>
+    <text x="135" y="104" text-anchor="middle" class="t-lg">Policy π</text>
+    <text x="135" y="128" text-anchor="middle" class="t-sm t-muted">the robot's brain</text>
+    <rect class="f-gray" x="470" y="70" width="190" height="80" rx="10"/>
+    <text x="565" y="104" text-anchor="middle" class="t-lg">Environment</text>
+    <text x="565" y="128" text-anchor="middle" class="t-sm t-muted">physics p(s' | s, a)</text>
+    <path class="s-pink" d="M230,90 L466,90" marker-end="url(#ah)"/>
+    <text x="350" y="80" text-anchor="middle">action a<tspan class="t-sm" dy="4">t</tspan></text>
+    <path class="s-blue" d="M565,150 C565,205 135,205 135,154" marker-end="url(#ah)"/>
+    <text x="350" y="192" text-anchor="middle">next state s<tspan class="t-sm" dy="4">t+1</tspan></text>
+    <path class="s-purple" d="M470,132 L234,132" marker-end="url(#ah)"/>
+    <text x="350" y="124" text-anchor="middle">reward r<tspan class="t-sm" dy="4">t</tspan></text>
+    <text x="350" y="30" text-anchor="middle" class="t-muted t-sm">one tick of the loop = one transition (s, a, r, s')</text>
+  </svg></div>
+  <figcaption>The MDP loop. Blue arrows carry states, pink arrows carry actions, purple arrows carry rewards. HER never changes this loop; it only changes what we write in the notebook afterwards.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> A 1-D slider has positions \(\mathcal{S} = \{0,1,2,3\}\) and actions \(\mathcal{A} = \{\text{left}, \text{right}\}\). The physics is deterministic: \(p(\class{m-blue}{s'} = 2 \mid \class{m-blue}{s} = 1, \class{m-pink}{\text{right}}) = 1\), and pushing into a wall leaves you where you are, so \(p(\class{m-blue}{s'} = 3 \mid \class{m-blue}{s}=3, \class{m-pink}{\text{right}}) = 1\). The policy "always right" from \(\class{m-blue}{s_0}=0\) produces the state sequence 0, 1, 2, 3, 3, 3, ...</p>
+<p><strong>Where it shows up here.</strong> Sec. 2.1 of the paper; every environment in the paper (bit flipping and the three Fetch tasks) is an MDP.</p>
+
+<h3 id="primer-expect">2. Expectation and conditional probability</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Slide the same puck with the same flick a hundred times. It does not stop in the same place every time. The <em>expected</em> stopping point is the average over all those repeats; a <em>conditional</em> probability is what you get when you only count the repeats where something else also happened.</p></div>
+<p>For a random quantity \(X\) that takes values \(x\) with probabilities \(p(x)\), the <strong>expectation</strong> is the probability-weighted average</p>
+$$ \mathbb{E}[X] = \sum_x x\, p(x). $$
+<p>The <strong>conditional probability</strong> of \(A\) given \(B\) is \(p(A \mid B) = p(A, B) / p(B)\): out of the cases where \(B\) happened, the fraction where \(A\) also happened. Rearranging both ways gives <strong>Bayes' rule</strong>, \(p(A \mid B) = p(B \mid A)\, p(A) / p(B)\). A <strong>conditional expectation</strong> \(\mathbb{E}[X \mid Y = y]\) is the average of \(X\) using \(p(x \mid y)\) in place of \(p(x)\). When we write \(\mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}[\,\cdot\,]\), the subscript says which random thing we average over and from which distribution.</p>
+<p><strong>Tiny example.</strong> A flicked puck stops "short" or "long" with probability 0.5 each. From "short" a later push reaches the goal region with probability 0.2; from "long", with probability 0.8. Expected success: \(0.5 \cdot 0.2 + 0.5 \cdot 0.8 = 0.5\). Now condition on success: \(p(\text{long} \mid \text{success}) = 0.8 \cdot 0.5 / 0.5 = 0.8\). Knowing how the story ended changes our belief about what happened in the middle. Keep that in mind: it is exactly the subtle catch in HER that we derive in Part 3.</p>
+<p><strong>Where it shows up here.</strong> Every Q-function is an expectation; the hindsight-bias analysis in <a href="#math-bias">Part 3</a> is Bayes' rule.</p>
+
+<h3 id="primer-return">3. Return, discounting and the Q-function</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A parking-meter that charges one coin per minute until you leave. The total you pay depends on how fast you finish. A discount means coins far in the future feel a bit cheaper than coins now.</p></div>
+<p>The <strong>return</strong> from time \(t\) is the discounted sum of future rewards (paper, Sec. 2.1):</p>
+$$ R_t = \sum_{i=t}^{\infty} \gamma^{\,i-t}\, \class{m-purple}{r_i}. $$
+<p>The agent wants a large expected return. The <strong>Q-function</strong> (action-value function) of a policy \(\pi\) is the expected return if we are in state \(\class{m-blue}{s}\), take action \(\class{m-pink}{a}\) now, and then follow \(\pi\) forever after:</p>
+$$ \class{m-purple}{Q^\pi}(\class{m-blue}{s_t}, \class{m-pink}{a_t}) = \mathbb{E}\big[R_t \mid \class{m-blue}{s_t}, \class{m-pink}{a_t}\big]. $$
+<p><strong>Tiny example.</strong> With the paper's \(\gamma = 0.98\) (Appendix A) and a reward of \(-1\) at every step forever, the return is a geometric series:</p>
+$$ R = -\sum_{i=0}^{\infty} 0.98^{\,i} = -\frac{1}{1 - 0.98} = -50. $$
+<p>If instead the task is solved after three \(-1\) steps and the reward is \(0\) afterwards, \(R = -1 - 0.98 - 0.9604 = -2.9404\). Every return in a "\(-1\) until success" task lies between \(-50\) and \(0\), which is exactly why the paper clips its critic targets to \([-\tfrac{1}{1-\gamma}, 0] = [-50, 0]\) (Appendix A).</p>
+<p><strong>Where it shows up here.</strong> The critic in DDPG estimates \(\class{m-purple}{Q}\); the target clipping in the training recipe; reading a goal-conditioned Q-value as "minus the expected number of steps to the goal".</p>
+
+<h3 id="primer-bellman">4. The Bellman optimality equation</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To know how far you are from home, you do not need the whole route: you need the cost of the next block plus how far the next corner is from home. Value is "one step now, plus the value of where you land".</p></div>
+<p>An <strong>optimal policy</strong> \(\pi^*\) has a Q-function at least as large as any other policy's, at every state and action. All optimal policies share one Q-function, \(\class{m-purple}{Q^*}\), and it satisfies the <strong>Bellman optimality equation</strong> (paper, Sec. 2.1):</p>
+$$ \class{m-purple}{Q^*}(\class{m-blue}{s}, \class{m-pink}{a}) = \mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}\Big[\, \class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}) + \gamma \max_{\class{m-pink}{a'} \in \mathcal{A}} \class{m-purple}{Q^*}(\class{m-blue}{s'}, \class{m-pink}{a'}) \Big]. $$
+<p>Read it as: "the best you can do from \((\class{m-blue}{s}, \class{m-pink}{a})\) is the reward now, plus the discounted best you can do from wherever the physics drops you." Once you have \(\class{m-purple}{Q^*}\), the optimal policy is just \(\pi^*(\class{m-blue}{s}) = \arg\max_{\class{m-pink}{a}} \class{m-purple}{Q^*}(\class{m-blue}{s}, \class{m-pink}{a})\). We derive this equation from the definition of \(Q\) in <a href="#math-bellman">Part 3</a>.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 210" role="img" aria-label="A four-state chain with the goal at state 3 and the optimal Q-values for moving right">
+    <rect class="f-blue" x="40" y="80" width="90" height="60" rx="8"/><text x="85" y="116" text-anchor="middle" class="t-lg">0</text>
+    <rect class="f-blue" x="210" y="80" width="90" height="60" rx="8"/><text x="255" y="116" text-anchor="middle" class="t-lg">1</text>
+    <rect class="f-blue" x="380" y="80" width="90" height="60" rx="8"/><text x="425" y="116" text-anchor="middle" class="t-lg">2</text>
+    <rect class="f-orange" x="550" y="80" width="90" height="60" rx="8"/><text x="595" y="116" text-anchor="middle" class="t-lg">3 = g</text>
+    <path class="ln" d="M130,100 L206,100" marker-end="url(#ah)"/>
+    <path class="ln" d="M300,100 L376,100" marker-end="url(#ah)"/>
+    <path class="ln" d="M470,100 L546,100" marker-end="url(#ah)"/>
+    <text x="168" y="72" text-anchor="middle" class="t-sm">r = −1</text>
+    <text x="338" y="72" text-anchor="middle" class="t-sm">r = −1</text>
+    <text x="508" y="72" text-anchor="middle" class="t-sm">r = 0</text>
+    <text x="85" y="172" text-anchor="middle" class="t-sm">Q*(0,→) = −1.98</text>
+    <text x="255" y="172" text-anchor="middle" class="t-sm">Q*(1,→) = −1</text>
+    <text x="425" y="172" text-anchor="middle" class="t-sm">Q*(2,→) = 0</text>
+    <text x="595" y="172" text-anchor="middle" class="t-sm">Q*(3,→) = 0</text>
+    <text x="350" y="30" text-anchor="middle" class="t-sm t-muted">reward −1 unless the next state is the goal; γ = 0.98; values filled in right to left</text>
+  </svg></div>
+  <figcaption>The Bellman equation on a tiny chain. Each Q-value is "reward of this step plus 0.98 times the best value of the next state", computed from the goal backwards.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Use the slider with goal 3, the paper-style reward \(\class{m-purple}{r} = -1\) unless the <em>next</em> state is the goal (then \(0\)), and \(\gamma = 0.98\). Work backwards:</p>
+<ul>
+  <li>\(\class{m-purple}{Q^*}(3, \rightarrow) = 0 + 0.98 \cdot 0 = 0\) (stay at the goal forever, never pay).</li>
+  <li>\(\class{m-purple}{Q^*}(2, \rightarrow) = 0 + 0.98 \cdot 0 = 0\) (the next state is the goal, so this step is free).</li>
+  <li>\(\class{m-purple}{Q^*}(1, \rightarrow) = -1 + 0.98 \cdot 0 = -1\).</li>
+  <li>\(\class{m-purple}{Q^*}(0, \rightarrow) = -1 + 0.98 \cdot (-1) = -1.98\).</li>
+  <li>\(\class{m-purple}{Q^*}(1, \leftarrow) = -1 + 0.98 \cdot \class{m-purple}{Q^*}(0,\rightarrow) = -1 - 1.9404 = -2.9404\), which is worse than \(-1\), so the greedy policy at 1 goes right.</li>
+</ul>
+<p>Notice that with this reward, \(-\class{m-purple}{Q^*}\) is roughly "how many more paid steps until I reach the goal", softened by discounting.</p>
+<p><strong>Where it shows up here.</strong> Every critic update in DQN and DDPG regresses towards the right-hand side; HER's validity argument is a statement about this equation with a goal added.</p>
+
+<h3 id="primer-offpolicy">5. Q-learning and off-policy learning</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A chess student can learn from the recorded games of other players, not only from games they played themselves, as long as the recorded moves are real moves with real consequences. Q-learning is that kind of student.</p></div>
+<p><strong>Q-learning</strong> turns the Bellman equation into an update. Given one observed transition \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-purple}{r}, \class{m-blue}{s'})\), compute a <strong>target</strong> and nudge the current estimate towards it with step size \(\alpha\):</p>
+$$ \class{m-purple}{y} = \class{m-purple}{r} + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q}(\class{m-blue}{s'}, \class{m-pink}{a'}), \qquad \class{m-purple}{Q}(\class{m-blue}{s}, \class{m-pink}{a}) \leftarrow \class{m-purple}{Q}(\class{m-blue}{s}, \class{m-pink}{a}) + \alpha\big(\class{m-purple}{y} - \class{m-purple}{Q}(\class{m-blue}{s}, \class{m-pink}{a})\big). $$
+<p>Look at what the target needs: the reward, the next state, and the current Q-estimate. It does <em>not</em> need to know which policy chose \(\class{m-pink}{a}\), or why. The \(\max\) asks "what would the <em>best</em> policy do next", regardless of what the data-collecting policy actually did next. That property is called <strong>off-policy</strong>: the policy being learned (greedy w.r.t. \(Q\)) differs from the <strong>behavioral policy</strong> that generated the data (for example, a noisy or random one). The only requirement on a stored transition is that \(\class{m-blue}{s'}\) really was drawn from \(p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})\) and \(\class{m-purple}{r}\) really is \(r(\class{m-blue}{s}, \class{m-pink}{a})\).</p>
+<p><strong>Tiny example.</strong> Suppose \(\class{m-purple}{Q}(1, \rightarrow) = -1.5\) now, we observe \(\class{m-purple}{r} = -1\), \(\class{m-blue}{s'} = 2\), and \(\max_{\class{m-pink}{a'}} \class{m-purple}{Q}(2, \class{m-pink}{a'}) = -0.4\). Then \(\class{m-purple}{y} = -1 + 0.98 \cdot (-0.4) = -1.392\), and with \(\alpha = 0.5\): \(\class{m-purple}{Q}(1,\rightarrow) \leftarrow -1.5 + 0.5\,(-1.392 + 1.5) = -1.446\). It does not matter whether a random policy, a human teleoperator or a scripted controller produced that transition.</p>
+<p><strong>Where it shows up here.</strong> This is the single fact that makes HER legal: a transition can be reused, and (as we will see) even reinterpreted under a different goal, because off-policy targets do not care who collected it.</p>
+
+<h3 id="primer-dqn">6. Function approximation, gradient descent and DQN</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A table with one cell per state is fine for a 4-position slider, hopeless for a robot with continuous joint angles. Instead we fit a smooth function (a neural network) that guesses Q for any input, and correct it a little each time it is wrong.</p></div>
+<p>A <strong>Deep Q-Network</strong> (DQN, Mnih et al. 2015) replaces the table with a network \(\class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a})\) with weights \(\theta\), trained by <strong>gradient descent</strong> on the squared Bellman error over transitions drawn from a <strong>replay buffer</strong> (a big FIFO memory of past transitions):</p>
+$$ \mathcal{L}(\theta) = \mathbb{E}\big[(\class{m-purple}{Q_\theta}(\class{m-blue}{s_t}, \class{m-pink}{a_t}) - \class{m-purple}{y_t})^2\big], \qquad \class{m-purple}{y_t} = \class{m-purple}{r_t} + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q_{\bar\theta}}(\class{m-blue}{s_{t+1}}, \class{m-pink}{a'}), $$
+<p>with the update \(\theta \leftarrow \theta - \eta\, \nabla_\theta \mathcal{L}\) for a learning rate \(\eta\). The gradient \(\nabla_\theta \mathcal{L}\) is the vector of partial derivatives: it points in the direction that increases the loss fastest, so we step the other way. Two details matter:</p>
+<ul>
+  <li>The target \(\class{m-purple}{y_t}\) is treated as a constant during backpropagation (paper, footnote 1). This is called a <strong>semi-gradient</strong>.</li>
+  <li>The target uses a separate <strong>target network</strong> \(\bar\theta\) that changes slowly, either copied from \(\theta\) every so often or updated by <strong>Polyak averaging</strong> \(\bar\theta \leftarrow \tau \bar\theta + (1 - \tau)\theta\). The paper uses this with "decay coefficient" \(\tau = 0.95\), applied once per training cycle (Appendix A).</li>
+</ul>
+<p><strong>Tiny example.</strong> Let the "network" be one number, \(\class{m-purple}{Q_\theta} = \theta = -1.5\), with target \(\class{m-purple}{y} = -1.392\). The loss is \((\theta - y)^2 = 0.108^2 = 0.011664\); its gradient is \(2(\theta - y) = -0.216\). With \(\eta = 0.25\): \(\theta \leftarrow -1.5 - 0.25 \cdot (-0.216) = -1.446\), the same as the Q-learning update above with \(\alpha = 2\eta\). For Polyak: if \(\bar\theta = 1.0\) and \(\theta = 2.0\), then \(\bar\theta \leftarrow 0.95 \cdot 1.0 + 0.05 \cdot 2.0 = 1.05\): the target net moves 5% of the way.</p>
+<p><strong>Where it shows up here.</strong> Sec. 2.2; the bit-flipping experiment uses DQN; the replay buffer is where HER does its work (the paper's buffer holds \(10^6\) transitions, minibatches of 128).</p>
+
+<h3 id="primer-ddpg">7. The chain rule, deterministic policy gradients and DDPG</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A coach (the critic) watches the robot and can say "if your hand had been 1 cm further left, the score would have been a little higher." The robot (the actor) does not need to know why; it just shifts its habit in the direction the coach's slope points.</p></div>
+<p>DQN needs \(\max_{\class{m-pink}{a'}}\) over all actions, which is easy for a handful of discrete buttons and impossible for a continuous 4-D gripper command. <strong>DDPG</strong> (Deep Deterministic Policy Gradients, Lillicrap et al. 2015) keeps two networks:</p>
+<ul>
+  <li>an <strong>actor</strong> \(\pi_\phi(\class{m-blue}{s})\) that outputs a continuous action directly, and</li>
+  <li>a <strong>critic</strong> \(\class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a})\) trained like DQN, except that the hard \(\max\) is replaced by "whatever the actor would do": \(\class{m-purple}{y_t} = \class{m-purple}{r_t} + \gamma\, \class{m-purple}{Q}(\class{m-blue}{s_{t+1}}, \pi(\class{m-blue}{s_{t+1}}))\) (paper, Sec. 2.3).</li>
+</ul>
+<p>The actor is trained to <em>maximize</em> the critic's opinion of its actions, by minimizing \(\mathcal{L}_a = -\mathbb{E}_{\class{m-blue}{s}}\, \class{m-purple}{Q}(\class{m-blue}{s}, \pi(\class{m-blue}{s}))\). The gradient of that loss goes through the critic into the actor by the <strong>chain rule</strong>: if \(\class{m-pink}{a} = \pi_\phi(\class{m-blue}{s})\), then</p>
+$$ \frac{\partial}{\partial \phi}\, \class{m-purple}{Q}(\class{m-blue}{s}, \pi_\phi(\class{m-blue}{s})) = \frac{\partial \class{m-purple}{Q}(\class{m-blue}{s}, \class{m-pink}{a})}{\partial \class{m-pink}{a}}\bigg|_{\class{m-pink}{a} = \pi_\phi(\class{m-blue}{s})} \cdot \frac{\partial \pi_\phi(\class{m-blue}{s})}{\partial \phi}. $$
+<p>Data is collected with a <strong>behavioral policy</strong> that adds noise to the actor, \(\pi_b(\class{m-blue}{s}) = \pi(\class{m-blue}{s}) + \text{noise}\), so DDPG is off-policy just like DQN: the critic target never asks what the noisy behavior policy would do.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 220" role="img" aria-label="Actor network maps state to action, critic maps state and action to a Q value, and the gradient flows back from Q through the action into the actor">
+    <rect class="f-blue" x="20" y="80" width="90" height="56" rx="8"/><text x="65" y="113" text-anchor="middle">state s</text>
+    <rect class="f-green" x="160" y="80" width="130" height="56" rx="8"/><text x="225" y="106" text-anchor="middle">actor π<tspan class="t-sm" dy="4">φ</tspan></text><text x="225" y="126" text-anchor="middle" class="t-sm t-muted">tanh output</text>
+    <rect class="f-pink" x="340" y="80" width="90" height="56" rx="8"/><text x="385" y="113" text-anchor="middle">action a</text>
+    <rect class="f-purple" x="480" y="80" width="130" height="56" rx="8"/><text x="545" y="106" text-anchor="middle">critic Q<tspan class="t-sm" dy="4">θ</tspan></text><text x="545" y="126" text-anchor="middle" class="t-sm t-muted">sees s and a</text>
+    <path class="ln" d="M110,108 L156,108" marker-end="url(#ah)"/>
+    <path class="ln" d="M290,108 L336,108" marker-end="url(#ah)"/>
+    <path class="ln" d="M430,108 L476,108" marker-end="url(#ah)"/>
+    <path class="ln" d="M65,80 C65,40 545,40 545,76" marker-end="url(#ah)"/>
+    <text x="300" y="34" text-anchor="middle" class="t-sm t-muted">the critic also gets the state</text>
+    <path class="ln" d="M610,108 L660,108" marker-end="url(#ah)"/><text x="672" y="113" class="t-lg">Q</text>
+    <path class="s-purple" d="M545,140 C545,190 385,190 385,142" marker-end="url(#ah)" stroke-dasharray="6 4"/>
+    <path class="s-purple" d="M385,142 C385,195 225,195 225,142" marker-end="url(#ah)" stroke-dasharray="6 4"/>
+    <text x="470" y="206" text-anchor="middle" class="t-sm">∂Q/∂a</text>
+    <text x="300" y="210" text-anchor="middle" class="t-sm">· ∂a/∂φ</text>
+  </svg></div>
+  <figcaption>DDPG's actor update. The critic tells the actor which way to move its action (∂ <em>Q</em>/∂ <em>a</em>); the chain rule turns that into a change of the actor's weights. The critic itself is trained with Bellman targets.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Let the critic be \(\class{m-purple}{Q}(\class{m-blue}{s}, \class{m-pink}{a}) = -(\class{m-pink}{a} - 2)^2\) (best action is 2) and the actor \(\pi_\phi(\class{m-blue}{s}) = \phi\, \class{m-blue}{s}\) with \(\phi = 0.5\), \(\class{m-blue}{s} = 1\). Then \(\class{m-pink}{a} = 0.5\), \(\partial \class{m-purple}{Q}/\partial \class{m-pink}{a} = -2(0.5 - 2) = 3\), \(\partial \pi / \partial \phi = \class{m-blue}{s} = 1\), so \(\partial \class{m-purple}{Q}/\partial \phi = 3\). One gradient-<em>ascent</em> step with learning rate 0.1 gives \(\phi = 0.8\), action 0.8: closer to 2. We derive the full deterministic policy gradient in <a href="#math-dpg">Part 3</a>.</p>
+<p><strong>Where it shows up here.</strong> Sec. 2.3; all Fetch experiments use DDPG with Adam (learning rate 0.001), actor and critic MLPs with 3 hidden layers of 64 units (Appendix A).</p>
+
+<h3 id="primer-sparse">8. Sparse binary rewards, indicators and a tolerance ball</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A referee who only says "goal" or "no goal". No "close!", no "nice try". Easy to write down, honest about what we want, and brutally uninformative while you are still bad at the game.</p></div>
+<p>The paper writes reward conditions with the <strong>Iverson bracket</strong> \([P]\), which equals 1 if the statement \(P\) is true and 0 otherwise. A goal is a <strong>predicate</strong> \(f_{\class{m-orange}{g}} : \mathcal{S} \to \{0, 1\}\) ("is this state good enough?"), and the <strong>sparse binary reward</strong> is</p>
+$$ \class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) = -\big[f_{\class{m-orange}{g}}(\class{m-blue}{s'}) = 0\big], $$
+<p>that is, \(-1\) on every step that ends outside the goal, and \(0\) on steps that end inside it, where \(\class{m-blue}{s'}\) is the state after executing \(\class{m-pink}{a}\) in \(\class{m-blue}{s}\) (Sec. 4.1). For the Fetch tasks the goal is a 3-D target position for the object, satisfied within a tolerance \(\epsilon\):</p>
+$$ f_{\class{m-orange}{g}}(\class{m-blue}{s}) = \big[\,|\class{m-orange}{g} - \class{m-blue}{s}_{\text{object}}| \le \epsilon\,\big]. $$
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 230" role="img" aria-label="A goal with a tolerance circle; one object position inside the circle earns reward 0, one outside earns minus 1">
+    <rect class="f-gray" x="30" y="20" width="420" height="190" rx="10"/>
+    <text x="45" y="44" class="t-sm t-muted">table (top view)</text>
+    <circle class="f-orange" cx="230" cy="115" r="62" style="fill-opacity:0.45"/>
+    <circle class="d-orange" cx="230" cy="115" r="5"/>
+    <text x="230" y="102" text-anchor="middle" class="t-sm">g</text>
+    <line class="ln-muted" x1="230" y1="115" x2="292" y2="115"/>
+    <text x="262" y="132" text-anchor="middle" class="t-sm">ε</text>
+    <rect class="f-blue" x="252" y="140" width="22" height="22" rx="3"/>
+    <text x="300" y="168" class="t-sm">inside</text>
+    <rect class="f-blue" x="360" y="55" width="22" height="22" rx="3"/>
+    <text x="352" y="48" class="t-sm">outside</text>
+    <rect class="f-purple" x="490" y="55" width="180" height="50" rx="8"/>
+    <text x="580" y="86" text-anchor="middle">outside: r = −1</text>
+    <rect class="f-purple" x="490" y="135" width="180" height="50" rx="8"/>
+    <text x="580" y="166" text-anchor="middle">inside: r = 0</text>
+  </svg></div>
+  <figcaption>A sparse binary goal reward. Everything outside the tolerance ball looks the same to the learner: −1, whether the box missed by 8 cm or by 80 cm.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Work in 2-D on the table, in meters, and suppose \(\epsilon = 0.07\) (7 cm is the paper's success radius for pushing; the paper does not print the value of \(\epsilon\) used inside the reward). With the box at \((0.30, 0.10)\) and the goal at \((0.34, 0.13)\), the distance is \(\sqrt{0.04^2 + 0.03^2} = 0.05\) m, so \(f = 1\) and \(\class{m-purple}{r} = 0\). With the goal at \((0.36, 0.18)\), the distance is \(\sqrt{0.06^2 + 0.08^2} = 0.10\) m, so \(\class{m-purple}{r} = -1\). A box 10 cm away and a box 1 m away get the same \(-1\).</p>
+<p><strong>Where it shows up here.</strong> Sec. 3.2 and 4.1. This reward is all the Fetch arm ever sees in the main experiments.</p>
+
+<h3 id="primer-uvfa">9. Goal-conditioned RL and universal value functions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Instead of a separate driver trained for every destination, you have one driver who takes the destination as input. A navigation app does not ship one model per address.</p></div>
+<p>In <strong>multi-goal RL</strong> each episode samples a goal \(\class{m-orange}{g}\) from a goal space \(\mathcal{G}\) together with the start state, and the goal stays fixed for the episode. A <strong>universal policy</strong> \(\pi : \mathcal{S} \times \mathcal{G} \to \mathcal{A}\) and a <strong>universal value function approximator</strong> (UVFA, Schaul et al. 2015) take the goal as an extra input:</p>
+$$ \class{m-purple}{Q^\pi}(\class{m-blue}{s_t}, \class{m-pink}{a_t}, \class{m-orange}{g}) = \mathbb{E}\big[R_t \mid \class{m-blue}{s_t}, \class{m-pink}{a_t}, \class{m-orange}{g}\big], \qquad \class{m-pink}{a_t} = \pi(\class{m-blue}{s_t} \Vert \class{m-orange}{g}). $$
+<p>The symbol \(\Vert\) means <strong>concatenation</strong>: glue the goal vector onto the end of the state vector and feed the result to an ordinary network. HER also needs a map \(m : \mathcal{S} \to \mathcal{G}\) that reads off "which goal is satisfied in this state", with \(f_{m(\class{m-blue}{s})}(\class{m-blue}{s}) = 1\) for every state. For Fetch, \(m(\class{m-blue}{s}) = \class{m-blue}{s}_{\text{object}}\): the goal achieved by a state is wherever the object is.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 200" role="img" aria-label="State vector and goal vector are concatenated and fed to one network that outputs Q for that goal">
+    <g><rect class="f-blue" x="30" y="50" width="34" height="34"/><rect class="f-blue" x="64" y="50" width="34" height="34"/><rect class="f-blue" x="98" y="50" width="34" height="34"/><rect class="f-blue" x="132" y="50" width="34" height="34"/></g>
+    <text x="98" y="40" text-anchor="middle" class="t-sm">state s</text>
+    <g><rect class="f-orange" x="30" y="122" width="34" height="34"/><rect class="f-orange" x="64" y="122" width="34" height="34"/><rect class="f-orange" x="98" y="122" width="34" height="34"/></g>
+    <text x="81" y="178" text-anchor="middle" class="t-sm">goal g</text>
+    <path class="ln" d="M170,67 C210,67 210,100 240,100" marker-end="url(#ah)"/>
+    <path class="ln" d="M136,139 C200,139 210,104 240,104" marker-end="url(#ah)"/>
+    <g><rect class="f-blue" x="244" y="85" width="26" height="30"/><rect class="f-blue" x="270" y="85" width="26" height="30"/><rect class="f-blue" x="296" y="85" width="26" height="30"/><rect class="f-blue" x="322" y="85" width="26" height="30"/><rect class="f-orange" x="348" y="85" width="26" height="30"/><rect class="f-orange" x="374" y="85" width="26" height="30"/><rect class="f-orange" x="400" y="85" width="26" height="30"/></g>
+    <text x="335" y="76" text-anchor="middle" class="t-sm">s ‖ g</text>
+    <path class="ln" d="M430,100 L466,100" marker-end="url(#ah)"/>
+    <rect class="f-green" x="470" y="72" width="110" height="56" rx="8"/><text x="525" y="105" text-anchor="middle">network</text>
+    <path class="ln" d="M580,100 L616,100" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="620" y="78" width="66" height="44" rx="8"/><text x="653" y="105" text-anchor="middle">Q</text>
+  </svg></div>
+  <figcaption>A universal value function: the goal is just more input. Because the goal is an input, the same transition can be fed with a different goal vector, which is exactly what HER will exploit.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> A 2-D "state" made only of the box position \((0.30, 0.10)\) and the goal \((0.36, 0.18)\) give the network input \(\class{m-blue}{s} \Vert \class{m-orange}{g} = (0.30, 0.10, 0.36, 0.18)\). If the box had stopped at \((0.31, 0.12)\), then \(m(\class{m-blue}{s}) = (0.31, 0.12)\) is a goal this state satisfies, and feeding \((0.31, 0.12, 0.31, 0.12)\) asks "how good is this state for the goal it already achieves?"</p>
+<p><strong>Where it shows up here.</strong> Sec. 2.4 and 3.2. HER is built on UVFA: without a goal input there is nothing to relabel.</p>
+
+<h3 id="primer-bits">10. The bit-flipping toy and a union bound</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A combination lock with 50 switches. You may flip one switch per second, for 50 seconds, and you only hear a click if the whole pattern is right. Random fiddling will essentially never produce that click.</p></div>
+<p>The paper's motivating environment (Sec. 3.1): the state is a string of \(n\) bits, \(\mathcal{S} = \{0,1\}^n\); action \(i \in \{0, \dots, n-1\}\) flips bit \(i\); the start state and target are drawn uniformly; the reward is \(\class{m-purple}{r_g}(\class{m-blue}{s}, \class{m-pink}{a}) = -[\class{m-blue}{s} \ne \class{m-orange}{g}]\); an episode lasts \(n\) steps (Appendix A). To bound the chance of stumbling onto the goal we use the <strong>union bound</strong>: for any events \(A_1, \dots, A_T\), \(P(A_1 \cup \dots \cup A_T) \le \sum_t P(A_t)\), because the right side counts overlapping cases more than once.</p>
+<p><strong>Tiny example.</strong> Take any policy that ignores the goal (a random policy, or a network that has not learned anything about goals yet). Then the state \(\class{m-blue}{s_t}\) is independent of the uniformly drawn \(\class{m-orange}{g}\), so \(P(\class{m-blue}{s_t} = \class{m-orange}{g}) = 2^{-n}\) at every step, whatever \(\class{m-blue}{s_t}\) is. Over \(n\) steps, \(P(\text{ever hit}) \le n \cdot 2^{-n}\). For \(n = 13\): \(13/8192 \approx 0.0016\), about one lucky episode in 630. For \(n = 50\): \(50 / 2^{50} \approx 4.4 \times 10^{-14}\). No amount of training time will produce a single non-\(-1\) reward at \(n = 50\).</p>
+<p><strong>Where it shows up here.</strong> Sec. 3.1 and Fig. 1: plain DQN solves the task only up to \(n = 13\), DQN with HER up to \(n = 50\).</p>
+
+<h3 id="primer-shaping">11. Reward shaping</h3>
+<div class="analogy"><span class="label">Analogy</span><p>The "hot or cold" game: instead of only shouting when the hidden object is found, you say "warmer" or "colder" at every step. Much easier to play, but only if "warmer" really means closer to the thing you want.</p></div>
+<p><strong>Reward shaping</strong> replaces or augments the sparse reward with a dense one that grades progress. The paper tests (Sec. 4.4)</p>
+$$ \class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) = \lambda\, |\class{m-orange}{g} - \class{m-blue}{s}_{\text{object}}|^p - |\class{m-orange}{g} - \class{m-blue}{s}'_{\text{object}}|^p, \qquad \lambda \in \{0, 1\},\ p \in \{1, 2\}. $$
+<p>A classic result (Ng, Harada and Russell 1999) says that adding a <strong>potential-based</strong> term \(F(\class{m-blue}{s}, \class{m-blue}{s'}) = \gamma \Phi(\class{m-blue}{s'}) - \Phi(\class{m-blue}{s})\), for any function \(\Phi\) of the state, never changes which policies are optimal. Shapings that are not of this form can change the optimal behavior.</p>
+<p><strong>Tiny example.</strong> Take \(\Phi(\class{m-blue}{s}) = -|\class{m-orange}{g} - \class{m-blue}{s}_{\text{object}}|\) and \(\gamma = 1\). Pushing the box from 0.30 m to 0.25 m away from the goal earns \(F = -0.25 + 0.30 = +0.05\); pushing it from 0.30 m to 0.35 m earns \(-0.05\). That is the paper's \(\lambda = 1, p = 1\) reward. We show in <a href="#math-shaping">Part 3</a> why it telescopes and why it can still hurt.</p>
+<p><strong>Where it shows up here.</strong> Sec. 4.4 and Fig. 5: every shaped reward the authors tried failed, with or without HER.</p>
+
+<div class="recap"><span class="label">Recap of the toolkit</span><ul>
+  <li>An MDP is a loop of states, actions, rewards and physics; a transition is one tick \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-purple}{r}, \class{m-blue}{s'})\).</li>
+  <li>\(\class{m-purple}{Q}\) is expected discounted return; the Bellman equation writes it as "reward now plus discounted value next".</li>
+  <li>Off-policy learners (Q-learning, DQN, DDPG) can learn from any real transition, whoever collected it.</li>
+  <li>Goal-conditioned (UVFA) learners take the goal as an input, and a sparse goal reward only says "inside the ball" or "not".</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+
+<p>The paper opens with a hockey story. You shoot a puck at the net and miss on the right. A standard RL algorithm concludes "that sequence of actions did not score", and learns little or nothing. A human draws a second conclusion as well: "that sequence of actions <em>would</em> have scored if the net had been a bit further to the right." The miss is a perfectly good demonstration of how to hit a different target.</p>
+
+<p>Translate that to a robot. The Fetch arm is asked to push a box to an orange target. It pushes, the box slides 15 cm too far left, the episode ends, and every reward was \(-1\). HER keeps that episode in the replay buffer as it happened, and also stores a <em>second copy</em> in which the goal is "the place where the box actually stopped". In the second copy the last step earns \(0\): a success. The robot now has a correct example of "how to push a box to that spot", and because its policy takes the goal as an input, that lesson transfers to nearby goals too.</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>A darts player who keeps a notebook. Under every throw they write the target they aimed at and where the dart landed. Later they study the notebook twice: once as "how did I do at hitting what I aimed for?" and once as "how do I hit the spot where this dart landed?". The second reading turns every throw into a correct example. Where the analogy breaks: a dart has no dynamics after release, while a robot episode is a sequence of decisions, and the relabeled lesson has to be propagated backwards through all of them by the Bellman equation.</p></div>
+
+<p>As a black box, HER has the shape below. The learner, the network and the environment are unchanged. HER is a rule for <strong>what gets written into the replay buffer</strong>.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 720 300" role="img" aria-label="HER pipeline: the environment produces an episode, which is stored once with the original goal and again with hindsight goals; minibatches from the buffer train an off-policy learner whose policy acts in the environment">
+    <rect class="f-gray" x="20" y="40" width="150" height="70" rx="10"/>
+    <text x="95" y="70" text-anchor="middle">Environment</text><text x="95" y="92" text-anchor="middle" class="t-sm t-muted">sim Fetch arm</text>
+    <path class="ln" d="M170,75 L226,75" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="230" y="40" width="160" height="70" rx="10"/>
+    <text x="310" y="68" text-anchor="middle">episode</text><text x="310" y="90" text-anchor="middle" class="t-sm">s₀ … s<tspan class="t-sm" baseline-shift="sub">T</tspan>, goal g</text>
+    <path class="ln" d="M390,62 L466,40" marker-end="url(#ah)"/>
+    <path class="ln" d="M390,90 L466,120" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="470" y="14" width="230" height="48" rx="8"/>
+    <text x="585" y="43" text-anchor="middle" class="t-sm">store (s‖g, a, r, s'‖g)</text>
+    <rect class="f-green" x="470" y="96" width="230" height="62" rx="8"/>
+    <text x="585" y="122" text-anchor="middle" class="t-sm">HER: also store (s‖g', a, r', s'‖g')</text>
+    <text x="585" y="144" text-anchor="middle" class="t-sm">for g' from strategy S</text>
+    <path class="ln" d="M585,62 L585,92" style="stroke-dasharray:3 3"/>
+    <path class="ln" d="M585,158 L585,196" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="470" y="200" width="230" height="56" rx="8"/>
+    <text x="585" y="225" text-anchor="middle">replay buffer R</text><text x="585" y="245" text-anchor="middle" class="t-sm t-muted">10⁶ transitions</text>
+    <path class="ln" d="M470,228 L396,228" marker-end="url(#ah)"/>
+    <text x="433" y="218" text-anchor="middle" class="t-sm">batch</text>
+    <rect class="f-green" x="230" y="196" width="162" height="64" rx="10"/>
+    <text x="311" y="223" text-anchor="middle">off-policy learner</text><text x="311" y="245" text-anchor="middle" class="t-sm t-muted">DDPG or DQN</text>
+    <path class="ln" d="M230,228 L100,228 L100,114" marker-end="url(#ah)"/>
+    <text x="165" y="218" text-anchor="middle" class="t-sm">policy π(s‖g)</text>
+  </svg></div>
+  <figcaption>HER as a black box. Everything except the green "also store" box is standard off-policy RL with a goal-conditioned network. The hindsight copies are what give the learner non-trivial rewards.</figcaption>
+</figure>
+
+<p>HER asks for four ingredients, all listed as inputs to the paper's Algorithm 1:</p>
+<ol>
+  <li><strong>An off-policy RL algorithm</strong> \(\mathbb{A}\) (DQN, DDPG, NAF, SDQN...). On-policy methods such as vanilla policy gradient or PPO cannot simply consume relabeled data, because that data was not generated by the current policy acting for that goal.</li>
+  <li><strong>Goal-conditioned networks</strong> (UVFA): the policy and critic take \(\class{m-blue}{s} \Vert \class{m-orange}{g}\).</li>
+  <li><strong>A reward function you can evaluate for any goal</strong>, \(\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\). For "is the object within \(\epsilon\) of \(\class{m-orange}{g}\)" that is a single line of code.</li>
+  <li><strong>A strategy</strong> \(\mathbb{S}\) for choosing replay goals, built from the map \(m : \mathcal{S} \to \mathcal{G}\) that reads off which goal a state achieves.</li>
+</ol>
+<p>Before we open the box on the real robot tasks, let's look at the toy problem the paper uses to show how hopeless sparse rewards can be without it.</p>
+
+<h2 id="bit-flip">A Toy That Breaks Standard RL</h2>
+
+<p>The bit-flipping environment (Sec. 3.1) strips away everything except the sparsity. The state is \(n\) bits, an action flips one bit, start and target are random, and the reward is \(-1\) on every step until the bit string equals the target. An episode lasts \(n\) steps, which is exactly enough to fix every wrong bit if you know what you are doing, and counts as a success if the target appears at any step (Appendix A).</p>
+
+<p>Knowing what to do is trivial for us: flip each bit where \(\class{m-blue}{s}\) and \(\class{m-orange}{g}\) disagree. The trouble is learning it. As we computed in the primer, a policy that has not learned anything about goals hits the target in an \(n\)-step episode with probability at most \(n \cdot 2^{-n}\). Below about \(n = 13\) the learner sees an occasional success and can bootstrap from it. Beyond that, it effectively never sees a reward other than \(-1\), and \(\class{m-purple}{Q} = -50\) everywhere is a perfectly consistent (and useless) solution of its Bellman equation.</p>
+
+<p>The paper makes a sharp point here: exploration bonuses (VIME, count-based exploration, bootstrapped DQN) do not fix this. The problem is not that the agent visits too few <em>different</em> states; a random walk on the hypercube is already very diverse. The problem is that \(2^{50}\) states is too many to cover, so finding one particular target by visiting states is impractical no matter how cleverly you diversify.</p>
+
+<p>HER sidesteps the search. Take an episode that ended in \(\class{m-blue}{s_T} \ne \class{m-orange}{g}\). Store it once as is, and once with \(\class{m-orange}{g}\) replaced by \(\class{m-green}{g'} = \class{m-blue}{s_T}\). The second copy ends exactly at its goal, so its last transition carries reward \(0\). Since every episode now produces one copy that contains a success, "at least half of the replayed trajectories contain rewards different from \(-1\)" (Sec. 3.1).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 270" role="img" aria-label="A 4-bit episode table: three flips, rewards for the intended goal all minus 1, rewards for the relabeled goal end in 0">
+    <text x="20" y="30" class="t-sm t-muted">n = 4 bits, so T = 4 steps (illustrative episode)</text>
+    <text x="40" y="62" class="t-sm">t</text><text x="100" y="62" class="t-sm">state s<tspan class="t-sm" baseline-shift="sub">t</tspan></text><text x="230" y="62" class="t-sm">action</text>
+    <text x="320" y="62" class="t-sm">r for g = 0101</text><text x="510" y="62" class="t-sm">r for g' = s<tspan class="t-sm" baseline-shift="sub">T</tspan> = 1011</text>
+    <line class="ln-muted" x1="20" y1="72" x2="690" y2="72"/>
+    <text x="40" y="100" class="t-mono">0</text><text x="100" y="100" class="t-mono">0010</text><text x="230" y="100" class="t-mono">flip 0</text>
+    <text x="40" y="136" class="t-mono">1</text><text x="100" y="136" class="t-mono">1010</text><text x="230" y="136" class="t-mono">flip 3</text>
+    <text x="40" y="172" class="t-mono">2</text><text x="100" y="172" class="t-mono">1011</text><text x="230" y="172" class="t-mono">flip 1</text>
+    <text x="40" y="208" class="t-mono">3</text><text x="100" y="208" class="t-mono">1111</text><text x="230" y="208" class="t-mono">flip 1</text>
+    <text x="40" y="244" class="t-mono">4</text><text x="100" y="244" class="t-mono">1011</text><text x="230" y="244" class="t-sm t-muted">(final)</text>
+    <rect class="f-purple" x="340" y="84" width="60" height="24" rx="4"/><text x="370" y="101" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-purple" x="340" y="120" width="60" height="24" rx="4"/><text x="370" y="137" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-purple" x="340" y="156" width="60" height="24" rx="4"/><text x="370" y="173" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-purple" x="340" y="192" width="60" height="24" rx="4"/><text x="370" y="209" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-purple" x="550" y="84" width="60" height="24" rx="4"/><text x="580" y="101" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-green" x="550" y="120" width="60" height="24" rx="4"/><text x="580" y="137" text-anchor="middle" class="t-sm">0</text>
+    <rect class="f-purple" x="550" y="156" width="60" height="24" rx="4"/><text x="580" y="173" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-green" x="550" y="192" width="60" height="24" rx="4"/><text x="580" y="209" text-anchor="middle" class="t-sm">0</text>
+    <text x="640" y="137" class="t-sm t-muted">s₂ = g'</text><text x="640" y="209" class="t-sm t-muted">s₄ = g'</text>
+  </svg></div>
+  <figcaption>One illustrative 4-bit episode stored twice. The reward for transition <em>t</em> is 0 when the state it lands in, <em>s</em><sub>t+1</sub>, equals the goal. For the intended goal every reward is −1; for the hindsight goal <em>g</em>′ = <em>s</em><sub>T</sub> the step into <em>s</em><sub>4</sub> earns 0, and so does the step into <em>s</em><sub>2</sub>, which happened to visit the same string earlier. The wasted flip-and-unflip of bit 1 is also visible to the learner: under <em>g</em>′ it is a detour that the Bellman equation will learn to avoid.</figcaption>
+</figure>
+
+<p>The result (Fig. 1 of the paper, a DQN with one hidden layer of 256 units): DQN without HER solves the task only for \(n \le 13\); its success rate collapses to zero just above that. DQN with HER solves it "easily" for \(n\) up to 50, the largest size tried. The animation below shows the mechanics on 8 bits and then the learning curves from a small re-run we did for this post at \(n = 15\), just past the point where the paper's plain DQN fails.</p>
+
+<figure class="anim">
+  <video src="media/bit_flip.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption id="bitflip-caption">Top: an 8-bit episode misses its orange goal, so every reward is −1; relabeling the goal to the final state turns the last reward into 0. Bottom: test success rate during training in our own small re-run at <em>n</em> = 15 (details in the text below; these are not the paper's numbers).</figcaption>
+</figure>
+
+<p id="bitflip-rerun"><strong>Our re-run, in numbers.</strong> To make the learning curves concrete we ran the paper's bit-flipping setup at \(n = 15\) on a laptop CPU: a DQN with one hidden layer of 256 units on input \(\class{m-blue}{s} \Vert \class{m-orange}{g}\), Adam with learning rate 0.001, \(\gamma = 0.98\), targets clipped to \([-50, 0]\), a Polyak-averaged target network (0.95 per cycle), cycles of 16 episodes followed by 40 minibatches of 128, \(\epsilon\)-greedy exploration with \(\epsilon = 0.2\), and 400 cycles (6,400 episodes). For HER we used the <code>future</code> strategy with \(k = 4\), implemented the common way: at sampling time, 80% of minibatch transitions get their goal replaced by a state from later in the same episode. With two seeds per method, plain DQN reached a greedy test success rate of 0.00 at the end (its best evaluation was 0.005, one lucky episode in 200), while DQN+HER passed 50% after 640 and 800 episodes, passed 90% after 1,920 and 1,760 episodes, and finished at 1.00 for both seeds. A single extra run at \(n = 25\) (one seed each, same settings) told the same story: plain DQN never succeeded in any evaluation, while DQN+HER passed 50% after 3,680 episodes and ended at 0.93. This is a sanity check of the mechanism, not a reproduction of the paper's Fig. 1, which reports final success against \(n\) rather than learning curves.</p>
+
+<p>There is a second, quieter claim in Sec. 3.1 worth holding on to: combined with a function approximator, HER "allows the agent to learn how to achieve the goal \(\class{m-orange}{g}\) even if it has never observed it during training." The network is trained on goals that happened to be reached, but because \(\class{m-orange}{g}\) is an input, it learns a <em>rule</em> ("flip the bits where \(\class{m-blue}{s}\) and \(\class{m-orange}{g}\) differ") that applies to goals it never reached.</p>
+
+<h2 id="fetch">Opening the Box: Fetch, Its Tasks and Its Numbers</h2>
+
+<p>Now the real setting. The paper builds its own multi-goal environments around a robot that exists in hardware, a <strong>7-DOF Fetch arm with a two-fingered parallel gripper</strong>, simulated in MuJoCo (Sec. 4.1). All training happens in simulation; the trained pick-and-place policy is later run on the physical robot without fine-tuning. (These environments became the standard <code>FetchPush</code>, <code>FetchSlide</code> and <code>FetchPickAndPlace</code> benchmarks after Plappert et al. 2018 released them.)</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 720 250" role="img" aria-label="Three task sketches: pushing a box on a table, sliding a puck to a far target, and picking a box up to a target in the air">
+    <text x="120" y="28" text-anchor="middle" class="t-lg">Pushing</text>
+    <rect class="f-gray" x="20" y="150" width="200" height="16" rx="3"/>
+    <rect class="f-blue" x="70" y="128" width="22" height="22" rx="2"/>
+    <circle class="f-orange" cx="170" cy="139" r="9"/>
+    <path class="ln-thick" d="M60,50 L60,118"/><rect class="f-gray" x="48" y="118" width="24" height="12" rx="2"/>
+    <path class="ln-muted" d="M95,139 L156,139" marker-end="url(#ah-muted)"/>
+    <text x="120" y="196" text-anchor="middle" class="t-sm">fingers locked; goal on the table</text>
+    <text x="120" y="216" text-anchor="middle" class="t-sm t-muted">success: within 7 cm</text>
+
+    <text x="360" y="28" text-anchor="middle" class="t-lg">Sliding</text>
+    <rect class="f-gray" x="250" y="150" width="220" height="16" rx="3"/>
+    <rect class="f-blue" x="280" y="132" width="24" height="18" rx="8"/>
+    <circle class="f-orange" cx="440" cy="141" r="9"/>
+    <path class="ln-thick" d="M268,50 L268,124"/><rect class="f-gray" x="256" y="124" width="24" height="12" rx="2"/>
+    <path class="ln-muted" d="M308,141 L426,141" marker-end="url(#ah-muted)"/>
+    <line class="ln-muted" x1="330" y1="60" x2="330" y2="146"/>
+    <text x="336" y="72" class="t-sm t-muted">reach limit</text>
+    <text x="360" y="196" text-anchor="middle" class="t-sm">hit the puck so friction stops it</text>
+    <text x="360" y="216" text-anchor="middle" class="t-sm t-muted">success: within 20 cm</text>
+
+    <text x="600" y="28" text-anchor="middle" class="t-lg">Pick-and-place</text>
+    <rect class="f-gray" x="500" y="150" width="200" height="16" rx="3"/>
+    <rect class="f-blue" x="550" y="128" width="22" height="22" rx="2"/>
+    <circle class="f-orange" cx="650" cy="78" r="9"/>
+    <path class="ln-thick" d="M561,46 L561,100"/><rect class="f-gray" x="546" y="100" width="6" height="26"/><rect class="f-gray" x="570" y="100" width="6" height="26"/>
+    <path class="ln-muted" d="M575,124 C600,90 620,80 636,79" marker-end="url(#ah-muted)"/>
+    <text x="600" y="196" text-anchor="middle" class="t-sm">grasp, lift, hold at a goal in the air</text>
+    <text x="600" y="216" text-anchor="middle" class="t-sm t-muted">success: within 7 cm</text>
+  </svg></div>
+  <figcaption>The three tasks (Sec. 4.1, success radii from the Fig. 3 caption). Orange dots are goals (red balls in the paper's renders). Objects are 5 cm wide.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Pushing.</strong> A box on the table must be moved to a target on the table; the fingers are locked so the robot cannot grasp. The learned behavior is a mix of pushing and rolling.</li>
+  <li><strong>Sliding.</strong> A puck on a long, slippery table; the target is outside the robot's reach, so the arm must hit the puck with just the right force for friction to stop it on target.</li>
+  <li><strong>Pick-and-place.</strong> The target is in the air, the fingers are free. To ease exploration, half of the training episodes start from one recorded state in which the box is already grasped (footnote 3 adds that they later found training works without this trick if goals are sometimes on the table and sometimes in the air).</li>
+</ul>
+
+<h3 id="fetch-sizes">The real sizes</h3>
+<p>Here is everything the paper specifies about inputs, outputs and timing (Sec. 4.1 and Appendix A):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Quantity</th><th>Value in the paper</th></tr></thead>
+  <tbody>
+    <tr><td>State \(\class{m-blue}{s}\) (simulator)</td><td>angles and velocities of all robot joints; positions, rotations, linear and angular velocities of all objects</td></tr>
+    <tr><td>Goal \(\class{m-orange}{g}\)</td><td>desired 3-D object position, \(\mathcal{G} = \mathbb{R}^3\); \(m(\class{m-blue}{s}) = \class{m-blue}{s}_{\text{object}}\)</td></tr>
+    <tr><td>Reward</td><td>\(-[f_{\class{m-orange}{g}}(\class{m-blue}{s'}) = 0]\): \(-1\) unless the object is within \(\epsilon\) of the goal after the step</td></tr>
+    <tr><td>Actor input</td><td>absolute gripper position, object position relative to the gripper, target position relative to the object, distance between the fingers (10 numbers by our count)</td></tr>
+    <tr><td>Critic input (extra)</td><td>also gripper and finger linear velocities, object linear and angular velocity relative to the gripper, plus the action</td></tr>
+    <tr><td>Action \(\class{m-pink}{a}\)</td><td>4-D: desired relative gripper displacement for the next step (3), desired finger distance (1); actor tanh output rescaled to \([-5\text{ cm}, 5\text{ cm}]\); gripper rotation fixed</td></tr>
+    <tr><td>Episode</td><td>50 environment steps; each step = 10 MuJoCo steps of \(\Delta t = 0.002\) s, so 0.02 s per step (50 Hz) and 1 s of simulated time per episode (our arithmetic)</td></tr>
+    <tr><td>Start and goal</td><td>gripper start fixed; object uniform in a 30 cm × 30 cm square under the gripper (20 cm × 20 cm for sliding); pushing goal in the same square; pick-and-place goal xy in the square, height 10 to 45 cm; sliding goal in a 60 cm × 60 cm square centered 40 cm away; pairs whose goal is already satisfied are discarded</td></tr>
+    <tr><td>Success (evaluation)</td><td>final object-goal distance below 7 cm (pushing, pick-and-place) or 20 cm (sliding)</td></tr>
+  </tbody>
+</table></div>
+
+<p>Two design choices stand out for anyone deploying on hardware. First, the actor sees fewer inputs than the critic: no velocities at all. The authors restrict the policy input "to make deployment on the physical robot easier", while the critic, which is only needed during training in simulation, gets the full privileged state. That is the asymmetric actor-critic idea in miniature. Second, the action is a small Cartesian displacement target, executed in simulation with MuJoCo constraints; the paper notes that Jacobian-based control could be used instead.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 220" role="img" aria-label="The actor receives a reduced observation while the critic also receives velocities and the action">
+    <rect class="f-blue" x="20" y="30" width="250" height="70" rx="8"/>
+    <text x="145" y="56" text-anchor="middle" class="t-sm">gripper pos, object pos (rel.),</text>
+    <text x="145" y="76" text-anchor="middle" class="t-sm">goal pos (rel.), finger gap</text>
+    <rect class="f-orange" x="20" y="120" width="250" height="34" rx="8"/>
+    <text x="145" y="142" text-anchor="middle" class="t-sm">+ velocities (critic only)</text>
+    <path class="ln" d="M270,65 L346,65" marker-end="url(#ah)"/>
+    <rect class="f-green" x="350" y="37" width="130" height="56" rx="8"/><text x="415" y="62" text-anchor="middle">actor</text><text x="415" y="82" text-anchor="middle" class="t-sm t-muted">3×64 ReLU, tanh</text>
+    <path class="ln" d="M480,65 L536,65" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="540" y="37" width="140" height="56" rx="8"/><text x="610" y="62" text-anchor="middle">a ∈ ℝ⁴</text><text x="610" y="82" text-anchor="middle" class="t-sm t-muted">Δxyz, finger gap</text>
+    <path class="ln" d="M270,137 L346,160" marker-end="url(#ah)"/>
+    <path class="ln" d="M200,100 L350,155" marker-end="url(#ah)" style="stroke-dasharray:4 3"/>
+    <rect class="f-purple" x="350" y="140" width="130" height="56" rx="8"/><text x="415" y="165" text-anchor="middle">critic</text><text x="415" y="185" text-anchor="middle" class="t-sm t-muted">3×64 ReLU</text>
+    <path class="ln" d="M610,93 C610,168 520,168 484,168" marker-end="url(#ah)"/>
+    <path class="ln" d="M480,180 L536,180" marker-end="url(#ah)"/><text x="548" y="186">Q</text>
+  </svg></div>
+  <figcaption>What each network sees. The actor (deployed on the robot) gets a small observation; the critic (used only in training) also gets velocities. Both take the goal as input and both are MLPs with 3 hidden layers of 64 units (Appendix A).</figcaption>
+</figure>
+
+<div class="note"><span class="label">A small typo in the appendix</span><p>Appendix A says the gripper starts "just above the table surface" for pushing and sliding and then "for pushing it is located 20cm above the table". The second "pushing" must mean pick-and-place, the only remaining task. The same paragraph also has "20c x 20cm" for the 20 cm × 20 cm sliding square.</p></div>
+
+<dl class="qa">
+  <dt>Check your understanding: what does HER change about the environment, the network or the learning algorithm?</dt>
+  <dd>Nothing. It changes only which transitions are written to the replay buffer: each real transition is stored with the original goal and also with extra goals that were actually achieved.</dd>
+  <dt>Why does a bigger exploration bonus not rescue plain DQN at \(n = 40\) bits?</dt>
+  <dd>Because the obstacle is the size of the space, not the diversity of visited states. Any goal-blind behavior hits a specific target with probability at most \(n \cdot 2^{-n}\) per episode, about \(4 \times 10^{-11}\) at \(n = 40\).</dd>
+  <dt>Which four ingredients does HER require?</dt>
+  <dd>An off-policy learner, goal-conditioned networks, a reward \(r(s, a, g)\) computable for any goal, and a strategy (via the map \(m\)) for choosing replay goals.</dd>
+  <dt>Why does the Fetch critic get velocities when the actor does not?</dt>
+  <dd>The critic is only used during training in simulation, where the full state is free. The actor runs on the real robot, so its inputs were kept to quantities that are easy to measure there.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="relabel">The Failed Push That Taught Something</h2>
+
+<p>Let's follow one pushing episode through HER, step by step, the way the paper's Algorithm 1 handles it. The arm runs for \(T = 50\) steps with its behavioral policy \(\class{m-pink}{a_t} = \pi_b(\class{m-blue}{s_t} \Vert \class{m-orange}{g})\). At the end the box sits somewhere that is not within \(\epsilon\) of \(\class{m-orange}{g}\). Then, for every step \(t\):</p>
+<ol>
+  <li><strong>Store the real thing.</strong> Compute \(\class{m-purple}{r_t} = \class{m-purple}{r}(\class{m-blue}{s_t}, \class{m-pink}{a_t}, \class{m-orange}{g})\) (here \(-1\)) and store \((\class{m-blue}{s_t} \Vert \class{m-orange}{g}, \class{m-pink}{a_t}, \class{m-purple}{r_t}, \class{m-blue}{s_{t+1}} \Vert \class{m-orange}{g})\). This is ordinary experience replay.</li>
+  <li><strong>Pick pretend goals.</strong> Ask the strategy for a set of extra goals \(G := \mathbb{S}(\text{current episode})\). The simplest strategy, <code>final</code>, returns the single goal \(m(\class{m-blue}{s_T})\): wherever the box ended.</li>
+  <li><strong>Store the hindsight versions.</strong> For each \(\class{m-green}{g'} \in G\), recompute the reward \(\class{m-purple}{r'} = \class{m-purple}{r}(\class{m-blue}{s_t}, \class{m-pink}{a_t}, \class{m-green}{g'})\) and store \((\class{m-blue}{s_t} \Vert \class{m-green}{g'}, \class{m-pink}{a_t}, \class{m-purple}{r'}, \class{m-blue}{s_{t+1}} \Vert \class{m-green}{g'})\).</li>
+</ol>
+<p>Then the learner takes \(N\) optimization steps on minibatches drawn uniformly from the buffer, exactly as it would without HER. The animation shows both the <code>final</code> relabeling and the <code>future</code> strategy, which we meet properly in a moment.</p>
+
+<figure class="anim">
+  <video src="media/her_relabel.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>A failed push (top-down view). Under the intended orange goal <em>g</em> every reward is −1. Relabeling with <em>g</em>′ = <em>m</em>(<em>s</em><sub>T</sub>), the box's final position, turns the last reward into 0. With the <code>future</code> strategy and <em>k</em> = 4, step <em>t</em> = 2 is also stored with four goals taken from states visited after it; the goal <em>m</em>(<em>s</em><sub>3</sub>), reached by that very step, earns <em>r</em>′ = 0.</figcaption>
+</figure>
+
+<p>Notice what the relabeled reward actually is. Under <code>final</code>, transition \(t\) earns \(\class{m-purple}{r'} = 0\) exactly when the box after that step, \(\class{m-blue}{s_{t+1}}\), is already within \(\epsilon\) of where it finally stopped. If the box came to rest at step 30, every transition from step 29 onwards earns \(0\) under \(\class{m-green}{g'}\), and every earlier one earns \(-1\). So a relabeled episode reads like a short demonstration: "\(-1, -1, \dots, -1\), then \(0\) from here on".</p>
+
+<p>That single patch of zeros then spreads backwards through the Bellman equation. With \(\gamma = 0.98\), after enough updates the critic's values along the relabeled trajectory approach the pattern in the figure below: about \(0\) at the step that reaches the goal, \(-1\) one step earlier, \(-1.98\) two steps earlier, and so on. Each value is a statement like "from here, with this goal, you are about \(k\) paid steps from success", and each was learned from a failure.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 200" role="img" aria-label="Q values for the hindsight goal along a relabeled trajectory, growing more negative further from the success step">
+    <text x="350" y="26" text-anchor="middle" class="t-sm t-muted">values learned for the hindsight goal g' along one relabeled episode (γ = 0.98)</text>
+    <line class="ln" x1="40" y1="110" x2="660" y2="110"/>
+    <g>
+      <circle class="d-blue" cx="80" cy="110" r="7"/><circle class="d-blue" cx="180" cy="110" r="7"/><circle class="d-blue" cx="280" cy="110" r="7"/><circle class="d-blue" cx="380" cy="110" r="7"/><circle class="d-blue" cx="480" cy="110" r="7"/>
+      <circle class="f-green" cx="580" cy="110" r="16"/>
+    </g>
+    <text x="80" y="90" text-anchor="middle" class="t-sm">t−4</text><text x="180" y="90" text-anchor="middle" class="t-sm">t−3</text><text x="280" y="90" text-anchor="middle" class="t-sm">t−2</text><text x="380" y="90" text-anchor="middle" class="t-sm">t−1</text><text x="480" y="90" text-anchor="middle" class="t-sm">t</text><text x="580" y="80" text-anchor="middle" class="t-sm">g' reached</text>
+    <rect class="f-purple" x="45" y="130" width="70" height="30" rx="5"/><text x="80" y="150" text-anchor="middle" class="t-sm">−3.88</text>
+    <rect class="f-purple" x="145" y="130" width="70" height="30" rx="5"/><text x="180" y="150" text-anchor="middle" class="t-sm">−2.94</text>
+    <rect class="f-purple" x="245" y="130" width="70" height="30" rx="5"/><text x="280" y="150" text-anchor="middle" class="t-sm">−1.98</text>
+    <rect class="f-purple" x="345" y="130" width="70" height="30" rx="5"/><text x="380" y="150" text-anchor="middle" class="t-sm">−1</text>
+    <rect class="f-green" x="445" y="130" width="70" height="30" rx="5"/><text x="480" y="150" text-anchor="middle" class="t-sm">0</text>
+    <text x="350" y="188" text-anchor="middle" class="t-sm t-muted">Q(s, a, g') for the action actually taken; the step from t lands in the goal ball, so r' = 0 there</text>
+  </svg></div>
+  <figcaption>How one hindsight success spreads backwards. These are the discounted returns of following this trajectory for goal <em>g</em>′ (the box stays at rest once there): 0, −1, −1 − 0.98, −1 − 0.98 − 0.98², … The learner discovers them by bootstrapping, one step per update; if a shorter route exists, the learned <em>Q</em> ends up closer to 0.</figcaption>
+</figure>
+
+<div class="deeper"><span class="label">Going deeper: the trivial goals of early training</span><p>Early in training the arm often does not touch the box at all. Then \(m(\class{m-blue}{s_T})\) is the box's <em>starting</em> position, and every relabeled transition earns \(\class{m-purple}{r'} = 0\): "the goal was where the box already was". The environment itself never poses such goals (the paper discards start-goal pairs that are already satisfied, Appendix A), but they are still useful replay data: they anchor the critic at \(\class{m-purple}{Q} \approx 0\) for "box already at goal" states, which is the boundary condition every other value bootstraps from. This is our reading of the mechanics, not an experiment from the paper.</p></div>
+
+<h2 id="why-legal">Why the Rewrite Is Legal</h2>
+
+<p>At first sight HER looks like cheating. We are inventing data: the robot never tried to reach \(\class{m-green}{g'}\), yet we tell the learner "here is an episode where you were trying to reach \(\class{m-green}{g'}\)". Why is this not a lie?</p>
+
+<p>Because every number in a relabeled transition is <em>true</em>. Look at what a transition \((\class{m-blue}{s_t} \Vert \class{m-green}{g'}, \class{m-pink}{a_t}, \class{m-purple}{r'}, \class{m-blue}{s_{t+1}} \Vert \class{m-green}{g'})\) claims:</p>
+<ul>
+  <li>"In state \(\class{m-blue}{s_t}\), action \(\class{m-pink}{a_t}\) was taken": true, it happened.</li>
+  <li>"The world then moved to \(\class{m-blue}{s_{t+1}}\)": true. And crucially, it would have moved there <em>whatever goal we had in mind</em>. The physics \(p(\class{m-blue}{s_{t+1}} \mid \class{m-blue}{s_t}, \class{m-pink}{a_t})\) has no goal argument. The box does not know what we wanted.</li>
+  <li>"The reward for goal \(\class{m-green}{g'}\) was \(\class{m-purple}{r'}\)": true by construction, because we computed it with the real reward function \(\class{m-purple}{r}(\cdot, \cdot, \class{m-green}{g'})\).</li>
+</ul>
+<p>The only thing that was "about" the goal \(\class{m-orange}{g}\) is the <em>choice</em> of \(\class{m-pink}{a_t}\): the policy picked it while pursuing \(\class{m-orange}{g}\). For the goal \(\class{m-green}{g'}\), that action is just some action taken by some behavior policy. And as we saw in the primer, an off-policy learner does not care which policy chose the action: its target uses \(\max_{\class{m-pink}{a'}}\) (DQN) or the current actor (DDPG) at the <em>next</em> state, never the behavior policy.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 250" role="img" aria-label="Dependency diagram: the goal influences the action through the policy, but not the physics; the reward is recomputed for the new goal">
+    <rect class="f-blue" x="40" y="100" width="100" height="50" rx="8"/><text x="90" y="131" text-anchor="middle">s<tspan class="t-sm" baseline-shift="sub">t</tspan></text>
+    <rect class="f-orange" x="40" y="20" width="100" height="44" rx="8"/><text x="90" y="48" text-anchor="middle">g</text>
+    <rect class="f-green" x="200" y="20" width="120" height="44" rx="8"/><text x="260" y="48" text-anchor="middle">policy π<tspan class="t-sm" baseline-shift="sub">b</tspan></text>
+    <rect class="f-pink" x="200" y="100" width="120" height="50" rx="8"/><text x="260" y="131" text-anchor="middle">a<tspan class="t-sm" baseline-shift="sub">t</tspan></text>
+    <rect class="f-gray" x="380" y="100" width="130" height="50" rx="8"/><text x="445" y="123" text-anchor="middle">physics</text><text x="445" y="141" text-anchor="middle" class="t-sm t-muted">p(s' | s, a)</text>
+    <rect class="f-blue" x="570" y="100" width="100" height="50" rx="8"/><text x="620" y="131" text-anchor="middle">s<tspan class="t-sm" baseline-shift="sub">t+1</tspan></text>
+    <path class="ln" d="M140,42 L196,42" marker-end="url(#ah)"/>
+    <path class="ln" d="M120,100 L210,66" marker-end="url(#ah)"/>
+    <path class="ln" d="M260,64 L260,96" marker-end="url(#ah)"/>
+    <path class="ln" d="M320,125 L376,125" marker-end="url(#ah)"/>
+    <path class="ln" d="M90,150 C90,195 445,195 445,154" marker-end="url(#ah)"/>
+    <path class="ln" d="M510,125 L566,125" marker-end="url(#ah)"/>
+    <rect class="f-green" x="400" y="200" width="100" height="40" rx="8"/><text x="450" y="226" text-anchor="middle">g'</text>
+    <rect class="f-purple" x="560" y="200" width="120" height="40" rx="8"/><text x="620" y="226" text-anchor="middle">r(s<tspan class="t-sm" baseline-shift="sub">t</tspan>, a<tspan class="t-sm" baseline-shift="sub">t</tspan>, g')</text>
+    <path class="ln" d="M500,220 L556,220" marker-end="url(#ah)"/>
+    <path class="ln" d="M620,150 L620,196" marker-end="url(#ah)"/>
+    <text x="445" y="88" text-anchor="middle" class="t-sm t-muted">no goal input</text>
+  </svg></div>
+  <figcaption>Where the goal enters. The intended goal <em>g</em> only influences which action was chosen. The physics that produced <em>s</em><sub>t+1</sub> never sees a goal, and the reward for <em>g</em>′ is recomputed from the real reward function. So the relabeled tuple is a real sample of "take <em>a</em><sub>t</sub> in <em>s</em><sub>t</sub>, pursue <em>g</em>′".</figcaption>
+</figure>
+
+<p>In <a href="#math-valid">Part 3</a> we turn this into a short proof: the expected critic target of a relabeled transition is exactly the Bellman backup for goal \(\class{m-green}{g'}\). We will also find the fine print. The argument holds cleanly when the relabeled goal is chosen independently of the outcome \(\class{m-blue}{s_{t+1}}\), or when the dynamics are deterministic. The <code>final</code>, <code>future</code> and <code>episode</code> strategies choose \(\class{m-green}{g'}\) <em>from the future of the very same episode</em>, which in a noisy world quietly favors lucky outcomes. MuJoCo is deterministic, so the paper's experiments are not affected, but it matters for anyone relabeling real-robot data.</p>
+
+<p>What would break HER outright?</p>
+<ul>
+  <li><strong>An on-policy learner.</strong> PPO or REINFORCE estimate gradients assuming the actions were sampled from the current policy for the current goal. Relabeled data violates that; you need importance weights (Hindsight Policy Gradients, Rauber et al., do exactly this).</li>
+  <li><strong>A goal that changes the physics.</strong> If "the goal" were a physical object the robot could bump into, the dynamics would depend on it and relabeling would be wrong.</li>
+  <li><strong>A reward you cannot recompute.</strong> If success is judged by a human or a learned classifier you can only query for the intended goal, you cannot evaluate \(\class{m-purple}{r}(\cdot, \cdot, \class{m-green}{g'})\).</li>
+</ul>
+
+<h2 id="strategies">Which Goals Should We Pretend?</h2>
+
+<p>The strategy \(\mathbb{S}\) is HER's one real design choice. The paper compares four (Sec. 4.5). For a transition at time \(t\) in an episode \(\class{m-blue}{s_0}, \dots, \class{m-blue}{s_T}\):</p>
+<ul>
+  <li><code>final</code>: replay with \(m(\class{m-blue}{s_T})\), the goal achieved at the end of the episode (one extra goal).</li>
+  <li><code>future</code>: replay with \(k\) random states from the same episode observed <em>after</em> the transition.</li>
+  <li><code>episode</code>: replay with \(k\) random states from anywhere in the same episode.</li>
+  <li><code>random</code>: replay with \(k\) random states encountered so far in the whole training run.</li>
+</ul>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="-70 0 770 270" role="img" aria-label="Timeline of an episode showing which states each strategy can choose replay goals from, for a transition at time t">
+    <line class="ln" x1="60" y1="60" x2="640" y2="60"/>
+    <g>
+      <circle class="d-blue" cx="60" cy="60" r="6"/><circle class="d-blue" cx="120" cy="60" r="6"/><circle class="d-blue" cx="180" cy="60" r="6"/><circle class="d-blue" cx="240" cy="60" r="6"/>
+      <circle class="d-blue" cx="300" cy="60" r="6"/><circle class="d-blue" cx="360" cy="60" r="6"/><circle class="d-blue" cx="420" cy="60" r="6"/><circle class="d-blue" cx="480" cy="60" r="6"/>
+      <circle class="d-blue" cx="540" cy="60" r="6"/><circle class="d-blue" cx="600" cy="60" r="6"/><circle class="d-blue" cx="640" cy="60" r="6"/>
+    </g>
+    <text x="60" y="40" text-anchor="middle" class="t-sm">s₀</text><text x="640" y="40" text-anchor="middle" class="t-sm">s<tspan class="t-sm" baseline-shift="sub">T</tspan></text>
+    <path class="s-pink" d="M240,60 L292,60" marker-end="url(#ah)" style="stroke-width:3"/>
+    <text x="268" y="40" text-anchor="middle" class="t-sm">step t</text>
+    <rect class="f-green" x="620" y="90" width="40" height="26" rx="5"/><text x="-62" y="108" class="t-sm">final</text>
+    <rect class="f-green" x="290" y="132" width="370" height="26" rx="5"/><text x="-62" y="150" class="t-sm">future</text>
+    <rect class="f-yellow" x="50" y="174" width="610" height="26" rx="5"/><text x="-62" y="192" class="t-sm" dx="-0">episode</text>
+    <rect class="f-gray" x="110" y="216" width="550" height="26" rx="5"/><text x="-62" y="234" class="t-sm">random</text>
+    <text x="385" y="235" text-anchor="middle" class="t-sm t-muted">any state from any past episode in training</text>
+    <text x="475" y="151" text-anchor="middle" class="t-sm t-muted">k states from s<tspan class="t-sm" baseline-shift="sub">t+1</tspan> … s<tspan class="t-sm" baseline-shift="sub">T</tspan></text>
+    <text x="355" y="193" text-anchor="middle" class="t-sm t-muted">k states from s₀ … s<tspan class="t-sm" baseline-shift="sub">T</tspan></text>
+  </svg></div>
+  <figcaption>Where each strategy draws replay goals for the transition at step <em>t</em>. <code>future</code> only uses states the robot actually went on to reach after taking <em>a</em><sub>t</sub>, so each goal is achievable from <em>s</em><sub>t+1</sub> by the very actions that followed.</figcaption>
+</figure>
+
+<p>All four strategies except <code>final</code> have a hyperparameter \(k\), the number of extra goals per transition. It sets the mix in the buffer: each real transition is stored once with its original goal and \(k\) times relabeled, so a fraction \(1/(k+1)\) of the data carries the original goal. With \(k = 4\) that is 20% original and 80% relabeled; with \(k = 16\) only about 6% original.</p>
+
+<p>The paper's verdict (Fig. 6): <code>future</code> with \(k = 4\) or \(8\) is best everywhere and is the only strategy that nearly solves sliding. Why should "states from later in the same episode" be the best pretend goals? Three reasons, each worth saying out loud:</p>
+<ol>
+  <li><strong>They are reachable.</strong> A goal from \(\class{m-blue}{s_{t+1}}, \dots, \class{m-blue}{s_T}\) was actually reached from \(\class{m-blue}{s_{t+1}}\) by the actions that followed. The relabeled data contains a successful path, not just a target.</li>
+  <li><strong>They are near.</strong> Many sampled future states are only a few steps ahead, so the reward \(0\) appears after a short chain of \(-1\)s. Short chains mean the Bellman backup only has to propagate information a few steps, which is fast and low-variance. The paper concludes that "the most valuable goals for replay are the ones which are going to be achieved in the near future".</li>
+  <li><strong>They are relevant.</strong> <code>random</code> goals come from other episodes and are mostly unrelated to what happened after \(\class{m-blue}{s_t}\), so they almost never produce \(r' = 0\). <code>episode</code> goals from the <em>past</em> of the trajectory are reachable only by undoing what happened, which is not what the data shows.</li>
+</ol>
+<p>And why does \(k\) above 8 hurt? Because the original-goal data shrinks to \(1/(k+1)\) of the buffer. The policy is evaluated on the environment's goals, and if almost nothing in the buffer is about the real goal distribution, the learner over-specializes in "reach where you would have gone anyway". Footnote 9 adds that replaying goals <em>close to</em> near-future states (rather than exactly those states) did not beat <code>future</code>.</p>
+
+<h2 id="curriculum">An Accidental Curriculum</h2>
+
+<p>Humans teach in order: first easy tasks, then harder ones. That is a <strong>curriculum</strong>, and designing one for RL usually means controlling the start states or the goals the environment poses. HER gets a curriculum for free (Sec. 3.3).</p>
+
+<p>Early in training the policy is nearly random. The box is nudged a few centimeters, or not at all. The achieved goals \(m(\class{m-blue}{s_t})\) are therefore all close to the box's start position: easy goals, which even a bad policy reaches. As the critic learns those, the policy starts moving the box deliberately, the achieved goals spread further, and HER now replays harder goals. The replayed goal distribution grows outward at exactly the pace the policy can handle.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 230" role="img" aria-label="Schematic: achieved goals cluster near the start early in training and spread outward later, reaching the region where the environment's goals live">
+    <rect class="f-gray" x="20" y="30" width="200" height="170" rx="10"/><rect class="f-gray" x="250" y="30" width="200" height="170" rx="10"/><rect class="f-gray" x="480" y="30" width="200" height="170" rx="10"/>
+    <text x="120" y="22" text-anchor="middle" class="t-sm">early</text><text x="350" y="22" text-anchor="middle" class="t-sm">middle</text><text x="580" y="22" text-anchor="middle" class="t-sm">late</text>
+    <rect class="f-blue" x="110" y="105" width="20" height="20" rx="2"/><rect class="f-blue" x="340" y="105" width="20" height="20" rx="2"/><rect class="f-blue" x="570" y="105" width="20" height="20" rx="2"/>
+    <g class="d-green"><circle cx="124" cy="101" r="4"/><circle cx="113" cy="130" r="4"/><circle cx="135" cy="118" r="4"/><circle cx="106" cy="112" r="4"/><circle cx="128" cy="129" r="4"/></g>
+    <g class="d-green"><circle cx="315" cy="90" r="4"/><circle cx="380" cy="125" r="4"/><circle cx="360" cy="80" r="4"/><circle cx="330" cy="140" r="4"/><circle cx="395" cy="98" r="4"/><circle cx="305" cy="118" r="4"/><circle cx="352" cy="150" r="4"/></g>
+    <g class="d-green"><circle cx="510" cy="60" r="4"/><circle cx="650" cy="70" r="4"/><circle cx="640" cy="170" r="4"/><circle cx="505" cy="165" r="4"/><circle cx="600" cy="50" r="4"/><circle cx="530" cy="110" r="4"/><circle cx="660" cy="120" r="4"/><circle cx="560" cy="180" r="4"/><circle cx="620" cy="140" r="4"/></g>
+    <circle class="d-orange" cx="190" cy="60" r="6"/><circle class="d-orange" cx="420" cy="170" r="6"/><circle class="d-orange" cx="655" cy="60" r="6"/>
+    <text x="350" y="222" text-anchor="middle" class="t-sm t-muted">blue: box start · green: goals achieved (replayed by HER) · orange: a goal posed by the environment</text>
+  </svg></div>
+  <figcaption>The implicit curriculum, drawn schematically (not data from the paper). Achieved goals start near the box and spread as the policy improves, until they cover the region where the environment's goals live.</figcaption>
+</figure>
+
+<p>The same story can be told through the critic itself. A goal-conditioned critic is one network, but you can picture it as a whole map of values, one for each goal, given the current state. The animation below draws that map for a box at the center of a grid of possible goals, using the "\(-1\) until the goal" reward: each value is minus the discounted number of paid steps to bring the box there, \(V^*(\class{m-blue}{s}, \class{m-orange}{g}) = -\frac{1-\gamma^{\,d-1}}{1-\gamma}\) for a goal \(d\) steps away (the formula from our Bellman chain example). HER's replayed goals reveal this map from the inside out.</p>
+
+<figure class="anim">
+  <video src="media/goal_value_map.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>A goal-conditioned value map (our illustration on a grid world, γ = 0.98, not the paper's data). Pale cells are goals close to the box, deep purple ones are far. The gray overlay then marks what the critic has not learned yet: as training goes on, achieved goals (green dots) spread outward and the learned part of the map grows with them.</figcaption>
+</figure>
+
+<p>The paper stresses the contrast with explicit curricula: HER "does not require having any control over the distribution of initial environment states". On a real robot, where you cannot teleport the box to convenient start positions, that matters. It also composes with explicit methods: the paper lists self-play goal setters (Sukhbaatar et al. 2017) and automatic goal generation (Held et al. 2017) as orthogonal approaches that could be combined with HER.</p>
+
+<h2 id="single-goal">One Goal or Many?</h2>
+
+<p>HER needs goals to be inputs. Does that mean it is only useful when you genuinely want many goals? Sec. 4.3 tests the opposite case: the target is the <em>same</em> in every episode, as in a factory cell where the box always goes to one spot. The networks still take the goal as input, and HER still relabels with achieved goals; only the environment's own goal is fixed.</p>
+
+<p>Two findings (Fig. 4 vs. Fig. 3):</p>
+<ul>
+  <li>HER still helps a lot in the single-goal case: DDPG+HER beats plain DDPG on pushing and pick-and-place.</li>
+  <li>HER learns <em>faster</em> when the training episodes have many goals. The authors' advice: "it is advisable to train on multiple goals even if we care only about one of them."</li>
+</ul>
+<p>Why would a harder-sounding problem be easier? Our interpretation: with randomized goals, the intended goals and the achieved goals cover the same region, so the network learns one smooth function of the goal input from both kinds of data, and evaluation goals are interpolations of training goals. With a single fixed goal, almost all goal diversity comes from relabeling, the evaluation goal is one point that is rarely reached early on, and the real-goal data is a single slice the network sees in only one fifth of its batches (with \(k = 4\)). A related observation by Pinto and Gupta (2016) is that learning several tasks together can be easier than learning one.</p>
+
+<h2 id="shaping">Why Not Just Shape the Reward?</h2>
+
+<p>The obvious alternative to HER is to make the reward dense. The paper tests the family \(\class{m-purple}{r} = \lambda |\class{m-orange}{g} - \class{m-blue}{s}_{\text{object}}|^p - |\class{m-orange}{g} - \class{m-blue}{s}'_{\text{object}}|^p\) with \(\lambda \in \{0,1\}\), \(p \in \{1,2\}\), with and without HER (Sec. 4.4). The surprising result: <strong>neither DDPG nor DDPG+HER solved any task with any of these rewards</strong> (Fig. 5 shows the best one, \(-|\class{m-orange}{g} - \class{m-blue}{s}'_{\text{object}}|^2\)). Footnote 8 adds that rescaling distances to the binary reward's range, clipping large distances, and adding a gripper-to-object term did not help either.</p>
+
+<p>The paper gives two reasons. First, there is a mismatch between what is optimized (summed distance) and what counts as success (inside a 7 cm ball at the end). Second, and more interesting, <strong>shaped rewards punish clumsy attempts</strong>, which can teach the agent to stop trying. The authors saw exactly that: agents that learned not to touch the box at all.</p>
+
+<p><strong>A worked example.</strong> Let the box start 0.20 m from the goal and use the reward \(-d^2\) per step, where \(d\) is the distance after the step, with \(\gamma = 0.98\) over a 50-step episode. The discounted step count is \(\sum_{t=0}^{49} 0.98^t = (1 - 0.98^{50})/0.02 \approx 31.8\).</p>
+<ul>
+  <li><strong>Do nothing:</strong> \(d = 0.20\) every step, return \(\approx -0.04 \times 31.8 = -1.27\).</li>
+  <li><strong>A clumsy early push</strong> that knocks the box to \(d = 0.35\) and leaves it there: return \(\approx -0.1225 \times 31.8 = -3.90\).</li>
+</ul>
+<p>Under the shaped reward, trying and failing is three times worse than not trying, and a young policy fails most of the time, so the gradient points towards "leave the box alone". Under the binary reward both behaviors score the same \(-31.8\), so failing costs nothing extra and the noise of exploration is free. HER then provides the signal that binary rewards lack.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 230" role="img" aria-label="Bar chart comparing returns of doing nothing and a clumsy push under a shaped reward and under a binary reward">
+    <text x="175" y="24" text-anchor="middle" class="t-sm">shaped reward −d²</text>
+    <text x="525" y="24" text-anchor="middle" class="t-sm">binary reward −[d &gt; ε]</text>
+    <line class="ln" x1="40" y1="40" x2="320" y2="40"/><line class="ln" x1="390" y1="40" x2="670" y2="40"/>
+    <rect class="f-purple" x="70" y="40" width="80" height="16"/><text x="110" y="76" text-anchor="middle" class="t-sm">−1.27</text>
+    <rect class="f-purple" x="200" y="40" width="80" height="49"/><text x="240" y="108" text-anchor="middle" class="t-sm">−3.90</text>
+    <rect class="f-purple" x="420" y="40" width="80" height="160"/><text x="460" y="216" text-anchor="middle" class="t-sm">−31.8</text>
+    <rect class="f-purple" x="550" y="40" width="80" height="160"/><text x="590" y="216" text-anchor="middle" class="t-sm">−31.8</text>
+    <text x="110" y="136" text-anchor="middle" class="t-sm">do nothing</text><text x="240" y="136" text-anchor="middle" class="t-sm">clumsy push</text>
+    <text x="460" y="110" text-anchor="middle" class="t-sm">do nothing</text><text x="590" y="110" text-anchor="middle" class="t-sm">clumsy push</text>
+  </svg></div>
+  <figcaption>Returns of two early behaviors (our worked example; bars hang down from zero, longer is worse, scales differ between panels). A shaped reward makes a failed attempt much worse than inaction; the binary reward does not care, which keeps exploration cheap.</figcaption>
+</figure>
+
+<p>None of this says shaping cannot work. Ng et al. (1999) guarantee that a suitable shaped reward exists for every problem; the paper's point is that finding one "requires a lot of domain knowledge and may in some cases not be much easier than directly scripting the policy." For a robotics engineer that rings true: a five-term stacking reward (Popov et al. 2017 is the paper's example) is a project in itself.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: under the <code>final</code> strategy, which transitions of a relabeled episode earn \(r' = 0\)?</dt>
+  <dd>Those whose next state \(s_{t+1}\) already has the object within \(\epsilon\) of its final position \(m(s_T)\), typically the last stretch of the episode after the object came to rest.</dd>
+  <dt>Name the one quantity in a stored transition that depends on the intended goal, and say why that does not invalidate relabeling.</dt>
+  <dd>The action \(a_t\), chosen by the policy while pursuing \(g\). For goal \(g'\) it is just an action from some behavior policy, and off-policy targets do not depend on the behavior policy.</dd>
+  <dt>With \(k = 8\), what fraction of the buffer carries the environment's own goal, and why can that hurt?</dt>
+  <dd>\(1/9 \approx 11\%\). Very little data is about the goals the policy is tested on, and the paper finds performance degrades for \(k\) above 8.</dd>
+  <dt>Why can a shaped reward make an agent avoid touching the box?</dt>
+  <dd>Because pushing the box the wrong way is penalized, and early pushes are mostly wrong, so "do nothing" has a higher return than clumsy exploration. A binary reward gives both the same return.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math">The Math, Fully Derived</h2>
+
+<p>HER has very little math of its own; its correctness rests on the Bellman equation and on how off-policy learners use it. So in this part we derive, in order: the goal-conditioned Bellman equation, the critic loss and its gradient, the deterministic policy gradient that trains the actor, the bound behind the paper's target clipping, the statement that makes relabeling valid (and the condition under which it fails), the data ratio set by \(k\), and the algebra behind the shaped rewards of Sec. 4.4.</p>
+
+<h3 id="math-notation">Notation</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(\class{m-blue}{s_t}, \class{m-blue}{s'}\)</td><td>state at time \(t\); next state after an action</td></tr>
+    <tr><td>\(\class{m-pink}{a_t}\)</td><td>action at time \(t\) (4-D for Fetch, a bit index for bit flipping)</td></tr>
+    <tr><td>\(\class{m-orange}{g}\), \(\class{m-green}{g'}\)</td><td>goal the episode was run with; goal used for replay</td></tr>
+    <tr><td>\(f_{\class{m-orange}{g}}(\class{m-blue}{s})\), \(m(\class{m-blue}{s})\)</td><td>goal predicate ("is \(\class{m-blue}{s}\) a success for \(\class{m-orange}{g}\)?"); a goal achieved in \(\class{m-blue}{s}\)</td></tr>
+    <tr><td>\(\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\)</td><td>reward, \(-[f_{\class{m-orange}{g}}(\class{m-blue}{s'}) = 0]\) with \(\class{m-blue}{s'}\) the state after the step</td></tr>
+    <tr><td>\(\class{m-purple}{Q_\theta}, \pi_\phi\)</td><td>critic with weights \(\theta\); actor with weights \(\phi\); bars (\(\bar\theta, \bar\phi\)) denote target networks</td></tr>
+    <tr><td>\(\pi_b\)</td><td>behavioral (exploration) policy</td></tr>
+    <tr><td>\(\gamma, \epsilon, T, k\)</td><td>discount (0.98); goal tolerance; episode length (50 for Fetch, \(n\) for bit flipping); extra goals per transition</td></tr>
+    <tr><td>\(R\), \(\mathbb{S}\), \(\mathbb{A}\)</td><td>replay buffer; goal-sampling strategy; off-policy algorithm (Algorithm 1's inputs)</td></tr>
+  </tbody>
+</table></div>
+<p>The paper writes the reward as \(\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\) but evaluates the goal on the <em>next</em> state \(\class{m-blue}{s'}\) (Sec. 4.1); Sec. 4.4 writes the same reward with the current object position. These agree for the logic of the method, but when the dynamics are random the reward depends on \(\class{m-blue}{s'}\), so in derivations we write \(\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-orange}{g})\) and keep it inside the expectation over \(\class{m-blue}{s'}\).</p>
+
+<h3 id="math-bellman">The goal-conditioned Bellman equation</h3>
+<p>Fix a goal \(\class{m-orange}{g}\) for the whole episode and a goal-conditioned policy \(\pi(\class{m-blue}{s}, \class{m-orange}{g})\). We derive the recursion that every critic in this paper is trained towards.</p>
+<ol class="deriv">
+  <li>$$ \class{m-purple}{Q^\pi}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) = \mathbb{E}\big[R_t \mid \class{m-blue}{s_t} = \class{m-blue}{s}, \class{m-pink}{a_t} = \class{m-pink}{a}, \class{m-orange}{g}\big] $$<p class="why">Definition of the goal-conditioned Q-function (UVFA, Sec. 2.4).</p></li>
+  <li>$$ R_t = \sum_{i=t}^{\infty} \gamma^{i-t} \class{m-purple}{r_i} = \class{m-purple}{r_t} + \gamma \sum_{i=t+1}^{\infty} \gamma^{i-(t+1)} \class{m-purple}{r_i} = \class{m-purple}{r_t} + \gamma R_{t+1} $$<p class="why">Pull the first term out of the sum and factor one \(\gamma\) from the rest; what remains is the return from \(t+1\).</p></li>
+  <li>$$ \class{m-purple}{Q^\pi}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) = \mathbb{E}\big[\class{m-purple}{r_t} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}\big] + \gamma\, \mathbb{E}\big[R_{t+1} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}\big] $$<p class="why">Expectation is linear.</p></li>
+  <li>$$ \mathbb{E}\big[R_{t+1} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}\big] = \mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}\Big[\mathbb{E}\big[R_{t+1} \mid \class{m-blue}{s_{t+1}} = \class{m-blue}{s'}, \class{m-orange}{g}\big]\Big] $$<p class="why">Tower rule: average first over the next state, then over everything after it. Two facts are used. The next state is drawn from \(p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})\), which has no goal argument; and by the Markov property the future after \(\class{m-blue}{s'}\) depends only on \(\class{m-blue}{s'}\) and the (fixed) goal, not on how we got there.</p></li>
+  <li>$$ \mathbb{E}\big[R_{t+1} \mid \class{m-blue}{s_{t+1}} = \class{m-blue}{s'}, \class{m-orange}{g}\big] = \class{m-purple}{Q^\pi}\big(\class{m-blue}{s'}, \pi(\class{m-blue}{s'}, \class{m-orange}{g}), \class{m-orange}{g}\big) $$<p class="why">At \(\class{m-blue}{s'}\) the policy picks \(\pi(\class{m-blue}{s'}, \class{m-orange}{g})\), and by definition the expected return from there is the Q-value of that action.</p></li>
+  <li>$$ \class{m-purple}{Q^\pi}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) = \mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}\Big[\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-orange}{g}) + \gamma\, \class{m-purple}{Q^\pi}\big(\class{m-blue}{s'}, \pi(\class{m-blue}{s'}, \class{m-orange}{g}), \class{m-orange}{g}\big)\Big] $$<p class="why">Combine steps 3 to 5; the reward's expectation joins the same average over \(\class{m-blue}{s'}\). This is the <strong>Bellman expectation equation</strong>, the one DDPG's critic regresses on.</p></li>
+  <li>$$ \pi^*(\class{m-blue}{s'}, \class{m-orange}{g}) = \arg\max_{\class{m-pink}{a'}} \class{m-purple}{Q^*}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-orange}{g}) \;\Rightarrow\; \class{m-purple}{Q^*}\big(\class{m-blue}{s'}, \pi^*(\class{m-blue}{s'}, \class{m-orange}{g}), \class{m-orange}{g}\big) = \max_{\class{m-pink}{a'}} \class{m-purple}{Q^*}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-orange}{g}) $$<p class="why">An optimal policy acts greedily with respect to its own Q-function (if some other action had a higher value, switching to it would improve the policy, contradicting optimality).</p></li>
+</ol>
+<p>Plugging step 7 into step 6 for \(\pi = \pi^*\) gives the equation the paper states in Sec. 2.1, now with a goal:</p>
+<div class="keyeq"><span class="label">Goal-conditioned Bellman optimality</span>
+$$ \class{m-purple}{Q^*}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) = \mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}\Big[\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-orange}{g}) + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q^*}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-orange}{g})\Big] \tag{1} $$
+</div>
+<p>Look closely at Eq. (1): the goal appears in the reward and in the Q-functions, but <em>not</em> in the distribution \(p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})\). That one missing argument is the whole reason HER works.</p>
+
+<h3 id="math-critic">The critic loss and its gradient</h3>
+<p>The DDPG critic is trained on minibatches from the buffer \(R\), which (with HER) contains tuples whose goal slot holds either \(\class{m-orange}{g}\) or some \(\class{m-green}{g'}\). Writing the goal slot generically as \(\class{m-orange}{g}\):</p>
+<div class="keyeq"><span class="label">Critic loss with clipped targets (Sec. 2.3, Appendix A)</span>
+$$ \begin{aligned} \mathcal{L}(\theta) &= \mathbb{E}_{(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-purple}{r}, \class{m-blue}{s'}, \class{m-orange}{g}) \sim R}\Big[\big(\class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) - \class{m-purple}{y}\big)^2\Big], \\ \class{m-purple}{y} &= \operatorname{clip}\!\Big(\class{m-purple}{r} + \gamma\, \class{m-purple}{Q_{\bar\theta}}\big(\class{m-blue}{s'}, \pi_{\bar\phi}(\class{m-blue}{s'}, \class{m-orange}{g}), \class{m-orange}{g}\big),\, -\tfrac{1}{1-\gamma},\, 0\Big) \end{aligned} \tag{2} $$
+</div>
+<ol class="deriv">
+  <li>$$ \nabla_\theta \big(\class{m-purple}{Q_\theta} - \class{m-purple}{y}\big)^2 = 2\big(\class{m-purple}{Q_\theta} - \class{m-purple}{y}\big)\big(\nabla_\theta \class{m-purple}{Q_\theta} - \nabla_\theta \class{m-purple}{y}\big) $$<p class="why">Chain rule on a square.</p></li>
+  <li>$$ \nabla_\theta \class{m-purple}{y} := 0 \quad\Rightarrow\quad \nabla_\theta \mathcal{L} = \mathbb{E}\big[\,2\big(\class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) - \class{m-purple}{y}\big)\, \nabla_\theta \class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\big] $$<p class="why">The target is computed with the target networks \(\bar\theta, \bar\phi\) and treated as a constant (paper, footnote 1). This "semi-gradient" is what makes the update a regression towards a fixed label instead of a moving one.</p></li>
+  <li>$$ \bar\theta \leftarrow 0.95\, \bar\theta + 0.05\, \theta, \qquad \bar\phi \leftarrow 0.95\, \bar\phi + 0.05\, \phi $$<p class="why">Polyak averaging after every cycle (Appendix A: "decay coefficient of 0.95"). The paper also uses the target actor in test episodes because it is more stable.</p></li>
+</ol>
+
+<h4>Why the clip range is \([-1/(1-\gamma), 0]\)</h4>
+<ol class="deriv">
+  <li>$$ \class{m-purple}{r_i} \in \{-1, 0\} \quad\Rightarrow\quad -\sum_{i=t}^{\infty} \gamma^{i-t} \le R_t \le 0 $$<p class="why">Every reward is between \(-1\) and \(0\), so the return is between "always \(-1\)" and "always \(0\)". The paper discounts every transition, including ones that end an episode, so there is no terminal state that would cut the sum short.</p></li>
+  <li>$$ \sum_{i=t}^{\infty} \gamma^{i-t} = \sum_{j=0}^{\infty} \gamma^{j} = \frac{1}{1-\gamma} $$<p class="why">Geometric series with ratio \(\gamma \lt 1\).</p></li>
+  <li>$$ -\frac{1}{1-\gamma} \le \class{m-purple}{Q^\pi}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g}) \le 0, \qquad \gamma = 0.98 \Rightarrow [-50, 0] $$<p class="why">A Q-value is an average of returns, so it obeys the same bounds. Clipping the target to this range removes impossible values that an untrained critic might bootstrap from.</p></li>
+</ol>
+
+<h3 id="math-dpg">The deterministic policy gradient (actor update)</h3>
+<p>The actor minimizes \(\mathcal{L}_a = -\mathbb{E}_{\class{m-blue}{s}}\, \class{m-purple}{Q}(\class{m-blue}{s}, \pi(\class{m-blue}{s}))\) (Sec. 2.3), with the goal as an extra input and states drawn from the buffer. Appendix A adds a penalty on the squared pre-activations of the tanh output layer, to prevent saturation; the paper does not give its coefficient, so we write it as \(\lambda_{\text{pre}}\).</p>
+<ol class="deriv">
+  <li>$$ \mathcal{L}_a(\phi) = -\mathbb{E}_{(\class{m-blue}{s}, \class{m-orange}{g}) \sim R}\big[\class{m-purple}{Q_\theta}\big(\class{m-blue}{s}, \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g}), \class{m-orange}{g}\big)\big] + \lambda_{\text{pre}}\, \mathbb{E}_{(\class{m-blue}{s}, \class{m-orange}{g}) \sim R}\big[\lVert z_\phi(\class{m-blue}{s}, \class{m-orange}{g}) \rVert^2\big] $$<p class="why">The actor loss; \(z_\phi\) is the 4-D vector entering the final tanh, so \(\pi_\phi = 0.05\,\text{m} \cdot \tanh(z_\phi)\) after rescaling to \([-5, 5]\) cm.</p></li>
+  <li>$$ \nabla_\phi \mathcal{L}_a = -\mathbb{E}_{(\class{m-blue}{s}, \class{m-orange}{g}) \sim R}\big[\nabla_\phi\, \class{m-purple}{Q_\theta}\big(\class{m-blue}{s}, \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g}), \class{m-orange}{g}\big)\big] + \lambda_{\text{pre}}\, \mathbb{E}\big[\nabla_\phi \lVert z_\phi \rVert^2\big] $$<p class="why">The sampling distribution is the replay buffer, which does not depend on \(\phi\), so the gradient moves inside the expectation. (This is where the off-policy DPG differs from the on-policy policy gradient theorem, whose state distribution depends on the policy.)</p></li>
+  <li>$$ \frac{\partial \class{m-purple}{Q_\theta}}{\partial \phi_j} = \sum_{i=1}^{4} \frac{\partial \class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})}{\partial \class{m-pink}{a_i}}\bigg|_{\class{m-pink}{a} = \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g})} \frac{\partial \pi_{\phi, i}(\class{m-blue}{s}, \class{m-orange}{g})}{\partial \phi_j} $$<p class="why">Multivariable chain rule: \(\phi_j\) affects \(\class{m-purple}{Q}\) only through the four action coordinates.</p></li>
+  <li>$$ \nabla_\phi\, \class{m-purple}{Q_\theta}\big(\class{m-blue}{s}, \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g}), \class{m-orange}{g}\big) = J_\phi \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g})^{\top}\, \nabla_{\class{m-pink}{a}} \class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\big|_{\class{m-pink}{a} = \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g})} $$<p class="why">The same sum in matrix form: the transposed \(4 \times |\phi|\) Jacobian of the actor times the 4-vector of action-gradients from the critic. Backpropagating through "critic on top of actor" with the critic's weights frozen computes exactly this.</p></li>
+</ol>
+<div class="keyeq"><span class="label">Deterministic policy gradient used by DDPG(+HER)</span>
+$$ \nabla_\phi J(\phi) = \mathbb{E}_{(\class{m-blue}{s}, \class{m-orange}{g}) \sim R}\Big[J_\phi \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g})^{\top}\, \nabla_{\class{m-pink}{a}} \class{m-purple}{Q_\theta}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\big|_{\class{m-pink}{a} = \pi_\phi(\class{m-blue}{s}, \class{m-orange}{g})}\Big] \tag{3} $$
+</div>
+<p>Here \(J(\phi) = -\mathcal{L}_a\) without the regularizer, and we ascend it. Silver et al. (2014) prove that for an on-policy state distribution this is the exact gradient of expected return; DDPG uses the replay distribution instead, an approximation it shares with other off-policy actor-critics. With HER the goal slot of each sampled state is often a hindsight goal, so the actor is also trained to reach goals it previously reached by accident.</p>
+
+<h3 id="math-valid">Why a relabeled transition is a valid sample</h3>
+<p>Now the central claim, stated precisely. Take a real transition \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'})\) from an episode run with goal \(\class{m-orange}{g}\), and a replay goal \(\class{m-green}{g'}\). The learner forms the target \(\class{m-purple}{y'} = \class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-green}{g'}) + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-green}{g'})\) (DQN form; DDPG replaces the max by the actor). We want its average, given the inputs \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'})\) the critic sees, to be the right-hand side of Eq. (1) for goal \(\class{m-green}{g'}\).</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}\big[\class{m-purple}{y'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}\big] = \sum_{\class{m-blue}{s'}} p(\class{m-blue}{s'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'})\Big[\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-green}{g'}) + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-green}{g'})\Big] $$<p class="why">Definition of conditional expectation: the only random thing in \(\class{m-purple}{y'}\) once \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'})\) is fixed is \(\class{m-blue}{s'}\). (The reward is recomputed, not stored, so it is a known function.)</p></li>
+  <li>$$ p(\class{m-blue}{s'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}) = p(\class{m-blue}{s'} \mid \class{m-blue}{s}, \class{m-pink}{a}) \qquad \text{if } \class{m-green}{g'} \perp \class{m-blue}{s'} \mid (\class{m-blue}{s}, \class{m-pink}{a}) $$<p class="why">If the way we chose \(\class{m-green}{g'}\) carries no information about the outcome \(\class{m-blue}{s'}\) beyond \((\class{m-blue}{s}, \class{m-pink}{a})\), conditioning on it changes nothing. Note what is <em>not</em> required: nothing about the original goal \(\class{m-orange}{g}\) or the behavior policy appears, because \(\class{m-blue}{s'}\) is drawn by the physics, which has no goal input.</p></li>
+  <li>$$ \mathbb{E}\big[\class{m-purple}{y'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}\big] = \mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}\Big[\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-green}{g'}) + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-green}{g'})\Big] =: (\mathcal{T}\class{m-purple}{Q})(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}) $$<p class="why">Substitute step 2 into step 1. The result is exactly the Bellman optimality operator \(\mathcal{T}\) of Eq. (1) applied at \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'})\).</p></li>
+  <li>$$ \arg\min_{q} \mathbb{E}\big[(q - \class{m-purple}{y'})^2 \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}\big] = \mathbb{E}\big[\class{m-purple}{y'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}\big] $$<p class="why">The derivative of \(\mathbb{E}[(q - y)^2] = q^2 - 2q\,\mathbb{E}[y] + \mathbb{E}[y^2]\) in \(q\) is \(2q - 2\mathbb{E}[y]\), zero at \(q = \mathbb{E}[y]\). So squared-error regression on these targets pulls \(\class{m-purple}{Q}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'})\) towards \((\mathcal{T}\class{m-purple}{Q})(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'})\).</p></li>
+</ol>
+<div class="keyeq"><span class="label">Relabeled targets are unbiased Bellman backups (when step 2 holds)</span>
+$$ \mathbb{E}\big[\class{m-purple}{y'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'}\big] = \mathbb{E}_{\class{m-blue}{s'} \sim p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})}\Big[\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-blue}{s'}, \class{m-green}{g'}) + \gamma \max_{\class{m-pink}{a'}} \class{m-purple}{Q}(\class{m-blue}{s'}, \class{m-pink}{a'}, \class{m-green}{g'})\Big] \tag{4} $$
+</div>
+<p>Eq. (4) says relabeled data pushes the critic towards the same fixed point \(\class{m-purple}{Q^*}\) as real data for goal \(\class{m-green}{g'}\). What HER changes is <em>where</em> in \((\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\) space the regression gets its data, that is, the weighting of the loss, not the target at any point. For a function approximator with limited capacity the weighting does matter (it decides where the critic is accurate), which is why the choice of strategy and \(k\) changes results even though every strategy is "correct".</p>
+<p>When does step 2 hold? Two cases cover the paper:</p>
+<ul>
+  <li><strong>Deterministic dynamics.</strong> Then \(p(\cdot \mid \class{m-blue}{s}, \class{m-pink}{a})\) is a single point, and conditioning on anything at all cannot move it. MuJoCo is deterministic, and so is bit flipping; every strategy is exact there.</li>
+  <li><strong>Goals chosen without looking at the outcome.</strong> The <code>random</code> strategy draws \(\class{m-green}{g'}\) from states across all of training, essentially unrelated to this particular \(\class{m-blue}{s'}\).</li>
+</ul>
+
+<h4 id="math-bias">The fine print: hindsight bias in a stochastic world</h4>
+<p>The <code>final</code>, <code>future</code> and <code>episode</code> strategies pick \(\class{m-green}{g'} = m(\class{m-blue}{s_j})\) from the same episode, and for \(j \gt t\) that state was reached <em>from</em> \(\class{m-blue}{s_{t+1}}\). So \(\class{m-green}{g'}\) carries information about \(\class{m-blue}{s_{t+1}}\), and step 2 can fail. Bayes' rule shows how:</p>
+<ol class="deriv">
+  <li>$$ p\big(\class{m-blue}{s'} \mid \class{m-blue}{s}, \class{m-pink}{a}, \class{m-green}{g'} \text{ achieved later}\big) = \frac{p(\class{m-blue}{s'} \mid \class{m-blue}{s}, \class{m-pink}{a})\; P\big(\class{m-green}{g'} \text{ achieved later} \mid \class{m-blue}{s'}\big)}{P\big(\class{m-green}{g'} \text{ achieved later} \mid \class{m-blue}{s}, \class{m-pink}{a}\big)} $$<p class="why">Bayes' rule with "\(\class{m-green}{g'}\) was achieved later in this episode" as the evidence, using that the future after \(\class{m-blue}{s'}\) depends on the past only through \(\class{m-blue}{s'}\) (Markov).</p></li>
+  <li>$$ \text{Sliding puck: } p(\text{long}) = p(\text{short}) = 0.5,\; P(\text{reach } \class{m-green}{g'} \mid \text{long}) = 0.8,\; P(\text{reach } \class{m-green}{g'} \mid \text{short}) = 0.2 \;\Rightarrow\; p(\text{long} \mid \text{reached}) = \frac{0.5 \cdot 0.8}{0.5} = 0.8 $$<p class="why">The primer's example. Among relabeled transitions whose goal was reached later, "long" outcomes are over-represented 0.8 to 0.2 instead of 0.5 to 0.5.</p></li>
+  <li>$$ \text{true: } -1 + 0.98\,(0.5 \cdot (-1) + 0.5 \cdot (-3)) = -2.96, \qquad \text{hindsight: } -1 + 0.98\,(0.8 \cdot (-1) + 0.2 \cdot (-3)) = -2.372 $$<p class="why">Suppose the values for \(\class{m-green}{g'}\) are \(-1\) after a long slide and \(-3\) after a short one. The relabeled targets average to \(-2.372\), so the critic overestimates this flick by about 0.59: it believes a risky action is more reliable than it is, because it only "remembers" it for goals that it happened to reach.</p></li>
+</ol>
+<p>This is not in the paper (whose simulator is deterministic), but it is the main caveat for using HER on real-robot data with noisy contacts, or in stochastic simulators. Later work, for example USHER (Schramm et al., 2022), analyzes this bias and corrects it with importance weights.</p>
+
+<h3 id="math-ratio">How much data is relabeled, and how often it carries a reward</h3>
+<ol class="deriv">
+  <li>$$ \text{fraction with the original goal} = \frac{1}{1 + k}, \qquad k = 4 \Rightarrow 20\%,\; k = 8 \Rightarrow 11\%,\; k = 16 \Rightarrow 5.9\% $$<p class="why">Algorithm 1 stores each real transition once with \(\class{m-orange}{g}\) and once per goal in \(G\), and \(|G| = k\). For <code>final</code>, \(k = 1\) and half the data is original.</p></li>
+  <li>$$ P(\text{relabel a sampled transition}) = 1 - \frac{1}{1+k} = \frac{k}{k+1} $$<p class="why">Many implementations (for example OpenAI Baselines) relabel at <em>sampling</em> time instead of storing copies: each sampled transition gets a future goal with this probability (0.8 for \(k = 4\)). The resulting mix is the same as Algorithm 1's, without storing \(k+1\) copies. Our bit-flipping re-run used this form.</p></li>
+  <li>$$ P\big(\class{m-green}{g'} = m(\class{m-blue}{s_{t+1}})\big) = \frac{1}{T - t} \quad\Rightarrow\quad \frac{1}{T}\sum_{t=0}^{T-1} \frac{1}{T-t} = \frac{H_T}{T}, \qquad H_{50} = \sum_{j=1}^{50} \frac{1}{j} \approx 4.50 $$<p class="why">For <code>future</code>, if the goal index is uniform over \(t+1, \dots, T\) (the common implementation's convention; the paper's wording "observed after it" leaves the endpoint open), the chance of drawing the very next state is \(1/(T-t)\). Averaging over \(t\) gives the harmonic number over \(T\).</p></li>
+  <li>$$ \frac{H_{50}}{50} \approx 0.09 $$<p class="why">So with \(T = 50\), at least about 9% of future-relabeled transitions carry \(\class{m-purple}{r'} = 0\) from that case alone, and many more when the object is at rest (then all later states satisfy the goal). Compare an un-relabeled buffer early in training, where the fraction of zero rewards is essentially nil.</p></li>
+</ol>
+
+<h3 id="math-bitflip">How rare a lucky bit-flipping episode is</h3>
+<ol class="deriv">
+  <li>$$ P(\class{m-blue}{s_t} = \class{m-orange}{g}) = \sum_{x} P(\class{m-blue}{s_t} = x)\, P(\class{m-orange}{g} = x) = \sum_x P(\class{m-blue}{s_t} = x)\, 2^{-n} = 2^{-n} $$<p class="why">If the policy ignores the goal, \(\class{m-blue}{s_t}\) and \(\class{m-orange}{g}\) are independent, and \(\class{m-orange}{g}\) is uniform over \(2^n\) strings; the probabilities of \(\class{m-blue}{s_t}\) sum to 1.</p></li>
+  <li>$$ P\Big(\bigcup_{t=1}^{n} \{\class{m-blue}{s_t} = \class{m-orange}{g}\}\Big) \le n\, 2^{-n} $$<p class="why">Union bound over the \(n\) steps of an episode.</p></li>
+  <li>$$ \mathbb{E}[\#\text{lucky episodes in } E \text{ episodes}] \le E\, n\, 2^{-n}; \qquad E = 6400,\ n = 15:\ \le 6400 \cdot 15 / 32768 \approx 2.9 $$<p class="why">Linearity of expectation. In our re-run, plain DQN could expect at most about three successful episodes in its whole training, matching what we saw (a single lucky test episode out of 200 at one evaluation).</p></li>
+</ol>
+
+<h3 id="math-shaping">What the shaped rewards really optimize</h3>
+<p>Write \(d(\class{m-blue}{s}) = |\class{m-orange}{g} - \class{m-blue}{s}_{\text{object}}|\) and the potential \(\Phi(\class{m-blue}{s}) = -d(\class{m-blue}{s})^p\). The paper's shaped reward is \(\class{m-purple}{r} = \lambda\, d(\class{m-blue}{s})^p - d(\class{m-blue}{s'})^p = \Phi(\class{m-blue}{s'}) - \lambda\Phi(\class{m-blue}{s})\). The following is our analysis, not the paper's.</p>
+<ol class="deriv">
+  <li>$$ \lambda = 1,\ \gamma = 1: \quad \sum_{t=0}^{T-1} \big(\Phi(\class{m-blue}{s_{t+1}}) - \Phi(\class{m-blue}{s_t})\big) = \Phi(\class{m-blue}{s_T}) - \Phi(\class{m-blue}{s_0}) = d(\class{m-blue}{s_0})^p - d(\class{m-blue}{s_T})^p $$<p class="why">The sum telescopes: every intermediate potential appears once with a plus and once with a minus. Undiscounted, this reward only scores the final distance, which is close to what success measures.</p></li>
+  <li>$$ \Phi(\class{m-blue}{s'}) - \Phi(\class{m-blue}{s}) = \underbrace{\big[\gamma\Phi(\class{m-blue}{s'}) - \Phi(\class{m-blue}{s})\big]}_{F:\ \text{potential-based}} + (1-\gamma)\,\Phi(\class{m-blue}{s'}) $$<p class="why">Add and subtract \(\gamma\Phi(\class{m-blue}{s'})\). The first part is exactly Ng et al.'s potential-based shaping term, which does not change optimal policies.</p></li>
+  <li>$$ (1-\gamma)\,\Phi(\class{m-blue}{s'}) = -(1-\gamma)\, d(\class{m-blue}{s'})^p = 0.02 \cdot \big(\text{the } \lambda = 0 \text{ reward}\big) $$<p class="why">So with the paper's discounting, the \(\lambda = 1\) reward has the same optimal policies as the \(\lambda = 0\) reward, just scaled by 0.02 (exactly so in the infinite-horizon setting; approximately with 50-step episodes). The four shaped rewards collapse to two behaviors, \(-d^1\) and \(-d^2\) per step, the second being Fig. 5's best.</p></li>
+  <li>$$ -d^2:\quad d = 0.30 \Rightarrow -0.09, \qquad d = 0.07 \Rightarrow -0.0049, \qquad d = 0.03 \Rightarrow -0.0009 $$<p class="why">Per-step penalties at a few distances (meters). Going from 7 cm to 3 cm, which is the difference between "just barely success" and "solid success", changes the reward by 0.004, while being far away costs 0.09. The squared distance cares mostly about not being far, and very little about the last few centimeters that decide the binary success metric: the mismatch the paper describes.</p></li>
+</ol>
+
+<dl class="qa">
+  <dt>Check your understanding: in Eq. (1), which term would have to depend on the goal for HER to be invalid even with deterministic dynamics?</dt>
+  <dd>The transition distribution \(p(s' \mid s, a)\). If the physics depended on the goal, a transition observed under \(g\) would not be a sample of the dynamics under \(g'\).</dd>
+  <dt>Why does the DDPG actor gradient not need a likelihood-ratio term like REINFORCE?</dt>
+  <dd>The policy is deterministic and the sampling distribution (the replay buffer) does not depend on \(\phi\), so the gradient goes straight through the critic by the chain rule (Eq. 3).</dd>
+  <dt>With \(\gamma = 0.98\), what are the clip bounds for the critic target and where do they come from?</dt>
+  <dd>\([-50, 0]\): rewards lie in \(\{-1, 0\}\), so returns lie between \(-\sum_j \gamma^j = -1/(1-\gamma)\) and 0.</dd>
+  <dt>In a stochastic environment, is the <code>random</code> strategy or the <code>future</code> strategy biased?</dt>
+  <dd><code>future</code>: its goal is chosen from states reached after \(s_{t+1}\), so it carries information about \(s_{t+1}\) and over-weights lucky outcomes. <code>random</code> goals are (essentially) independent of the outcome and give unbiased backups, but they rarely carry a reward.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training and Running HER</h2>
+
+<p>Here is the full training loop as the paper runs it for the Fetch tasks: Algorithm 1 with DDPG plugged in as \(\mathbb{A}\), and the schedule from Appendix A (epochs of 50 cycles; each cycle collects 16 episodes, then takes 40 optimization steps).</p>
+
+<pre class="algo"><code>Algorithm A  DDPG + HER training (Alg. 1 + Appendix A)
+Given: learner DDPG, strategy S (final, or future with k = 4),
+       r(s, a, g) = -[ |g - s'_object| &gt; eps ],  m(s) = s_object
+ 1: init actor pi_phi, critic Q_theta (3x64 ReLU MLPs) and their targets
+ 2: init replay buffer R (1e6 transitions), running input mean/std
+ 3: for epoch = 1 .. 200:
+ 4:   for cycle = 1 .. 50:
+ 5:     for episode = 1 .. 16:
+ 6:       sample goal g and start s_0 (drop pairs already satisfied)
+ 7:       for t = 0 .. 49:
+ 8:         w.p. 0.2: a_t = uniform random action
+ 9:         else:     a_t = pi_phi(s_t||g) + Gaussian noise (5% of range)
+10:         simulate 10 MuJoCo steps of 2 ms, observe s_{t+1}
+11:       for t = 0 .. 49:
+12:         store (s_t||g,  a_t, r(s_t,a_t,g),  s_{t+1}||g)     # standard
+13:         for g' in S(episode, t):                            # HER
+14:           store (s_t||g', a_t, r(s_t,a_t,g'), s_{t+1}||g')
+15:     for step = 1 .. 40:
+16:       sample a minibatch of 128 transitions uniformly from R
+17:       y = clip(r + 0.98 * Q_targ(s', pi_targ(s'||g), g), -50, 0)
+18:       critic: Adam step (lr 1e-3) on mean (Q_theta(s,a,g) - y)^2
+19:       actor:  Adam step on -mean Q_theta(s, pi_phi(s||g), g)
+20:               + penalty on tanh pre-activations
+21:     targets = 0.95 * targets + 0.05 * online weights    # Polyak
+22:   test the target actor without noise (success: below 7 / 20 cm)
+</code></pre>
+
+<p>Lines 13 and 14 are the only HER lines. Everything else is a careful DDPG. A few details from Appendix A deserve a comment:</p>
+<ul>
+  <li><strong>Input normalization</strong> matters a lot for mixed units (meters, radians, velocities). Inputs are standardized with running means and standard deviations "computed using all the observations encountered so far" and clipped to \([-5, 5]\).</li>
+  <li><strong>Eight workers</strong> run in parallel and average their parameters after every update. Training 200 epochs took about 2.5 hours for pushing and pick-and-place and 6 hours for sliding (slower physics), on 8 CPU cores.</li>
+  <li><strong>A simulator exploit had to be patched.</strong> MuJoCo's soft contacts allow some penetration, and the pushing agent learned to push the box into the table so that contact forces popped it out onto the target. The authors added a penalty on squared penetration depth for every contact pair to the reward. So, strictly, the pushing reward is binary plus this penalty.</li>
+</ul>
+
+<p>Inference (testing, and deployment) is simpler: no noise, no buffer, no critic.</p>
+<pre class="algo"><code>Algorithm B  Running a trained HER policy
+Given: target actor pi_targ, input statistics, 3-D object goal g
+1: observe s_0 (gripper position, object position relative to gripper,
+               goal relative to object, finger distance)
+2: for t = 0 .. 49:
+3:     a_t = pi_targ(normalise(s_t||g))  # 4-D: gripper move, finger gap
+4:     execute a_t, observe s_{t+1}
+5: success if |g - s_object| at the end is below 7 cm (20 cm sliding)
+</code></pre>
+
+<h3 id="hyperparams">Hyperparameters</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>Value (Appendix A unless noted)</th></tr></thead>
+  <tbody>
+    <tr><td>Actor and critic</td><td>MLPs, 3 hidden layers × 64 units, ReLU; actor output tanh rescaled to \([-5, 5]\) cm; penalty on squared tanh pre-activations (coefficient not given)</td></tr>
+    <tr><td>Optimizer</td><td>Adam, learning rate 0.001, other settings TensorFlow defaults</td></tr>
+    <tr><td>Discount \(\gamma\)</td><td>0.98, for all transitions including episode ends</td></tr>
+    <tr><td>Critic target clip</td><td>\([-1/(1-\gamma), 0] = [-50, 0]\)</td></tr>
+    <tr><td>Target networks</td><td>Polyak decay 0.95, applied after every cycle; target actor also used for testing</td></tr>
+    <tr><td>Schedule</td><td>200 epochs × 50 cycles; each cycle 16 episodes then 40 updates</td></tr>
+    <tr><td>Minibatch / buffer</td><td>128 / \(10^6\) transitions</td></tr>
+    <tr><td>Data per epoch</td><td>800 episodes × 50 steps (Fig. 3 caption), so 160,000 episodes and 8 million steps in 200 epochs (our arithmetic)</td></tr>
+    <tr><td>Exploration</td><td>20% uniform random actions; otherwise Gaussian noise with std 5% of each coordinate's range</td></tr>
+    <tr><td>Input scaling</td><td>running mean 0 / std 1 normalization, clipped to \([-5, 5]\)</td></tr>
+    <tr><td>Parallelism</td><td>8 workers averaging parameters after every update</td></tr>
+    <tr><td>Episode</td><td>50 steps × 10 MuJoCo substeps of 0.002 s</td></tr>
+    <tr><td>HER strategy</td><td><code>final</code> by default (Sec. 4.2); <code>future</code> with \(k = 4\) as the best variant (Sec. 4.5)</td></tr>
+    <tr><td>Count-based baseline</td><td>bonus \(\alpha / \sqrt{N}\) on a grid over the relative box-target position; best \(\alpha = 1\), grid step \(\beta = 1\) cm (footnote 6)</td></tr>
+    <tr><td>Bit flipping</td><td>DQN, one hidden layer of 256 units, episode length \(n\), other settings as above</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="results">What the Experiments Show</h2>
+
+<p>The paper reports its results as learning curves (5 random seeds, shaded band = one standard deviation), so most of the numbers below are read off its plots and are approximate. We mark them with "about". The statements in quotes are the paper's own.</p>
+
+<h3 id="results-main">Does HER help? (Sec. 4.2, Fig. 3, multi-goal)</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method (after 200 epochs)</th><th class="num">Pushing</th><th class="num">Sliding</th><th class="num">Pick-and-place</th></tr></thead>
+  <tbody>
+    <tr><td>DDPG</td><td class="num">about 0%</td><td class="num">about 0%</td><td class="num">about 0%</td></tr>
+    <tr><td>DDPG + count-based exploration</td><td class="num">about 0%</td><td class="num">about 20%</td><td class="num">about 0%</td></tr>
+    <tr><td>DDPG + HER (<code>final</code>)</td><td class="num">about 93%</td><td class="num">about 40%</td><td class="num">about 90%</td></tr>
+    <tr><td>DDPG + HER (<code>future</code>, \(k = 4\))</td><td class="num">about 95%</td><td class="num">about 85%</td><td class="num">about 93%</td></tr>
+  </tbody>
+</table></div>
+<p>"DDPG without HER is unable to solve any of the tasks", and count-based exploration only makes "some progress on the sliding task". Footnote 7 adds that DQN without HER also failed on all three. With HER every task is solved "almost perfectly", and the <code>future</code> variant also learns faster: on pushing it reaches about 80% around epoch 50, where <code>final</code> needs about 120 epochs. Pick-and-place is learned quickly by both (about 90% within roughly 30 epochs), helped by the half of episodes that start with the box already grasped.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll"><svg viewBox="0 0 700 260" role="img" aria-label="Bar chart of approximate final success rates for DDPG, count-based, HER final and HER future on pushing, sliding and pick-and-place">
+    <line class="ln" x1="60" y1="210" x2="680" y2="210"/>
+    <line class="ln-muted" x1="60" y1="50" x2="680" y2="50"/><text x="52" y="54" text-anchor="end" class="t-sm">100%</text>
+    <line class="ln-muted" x1="60" y1="130" x2="680" y2="130"/><text x="52" y="134" text-anchor="end" class="t-sm">50%</text>
+    <text x="52" y="214" text-anchor="end" class="t-sm">0%</text>
+    <g>
+      <rect class="f-gray" x="90" y="208" width="30" height="2"/><rect class="f-yellow" x="124" y="208" width="30" height="2"/><rect class="f-blue" x="158" y="61" width="30" height="149"/><rect class="f-green" x="192" y="58" width="30" height="152"/>
+      <text x="156" y="236" text-anchor="middle">pushing</text>
+      <rect class="f-gray" x="300" y="208" width="30" height="2"/><rect class="f-yellow" x="334" y="178" width="30" height="32"/><rect class="f-blue" x="368" y="146" width="30" height="64"/><rect class="f-green" x="402" y="74" width="30" height="136"/>
+      <text x="366" y="236" text-anchor="middle">sliding</text>
+      <rect class="f-gray" x="510" y="208" width="30" height="2"/><rect class="f-yellow" x="544" y="208" width="30" height="2"/><rect class="f-blue" x="578" y="66" width="30" height="144"/><rect class="f-green" x="612" y="61" width="30" height="149"/>
+      <text x="576" y="236" text-anchor="middle">pick-and-place</text>
+    </g>
+    <rect class="f-gray" x="80" y="16" width="14" height="14"/><text x="100" y="28" class="t-sm">DDPG</text>
+    <rect class="f-yellow" x="160" y="16" width="14" height="14"/><text x="180" y="28" class="t-sm">+ count-based</text>
+    <rect class="f-blue" x="300" y="16" width="14" height="14"/><text x="320" y="28" class="t-sm">+ HER final</text>
+    <rect class="f-green" x="430" y="16" width="14" height="14"/><text x="450" y="28" class="t-sm">+ HER future, k = 4</text>
+  </svg></div>
+  <figcaption>Final success rates after 200 epochs in the multi-goal setup, redrawn from approximate readings of the paper's Fig. 3 (not exact values). Plain DDPG is flat at zero on all three tasks.</figcaption>
+</figure>
+
+<h3 id="results-single">One goal only (Sec. 4.3, Fig. 4)</h3>
+<p>With the same goal in every episode (and HER using <code>final</code>), after 200 epochs DDPG+HER reaches about 63% on pushing (DDPG and count-based about 15%), about 100% on pick-and-place (count-based about 63%, DDPG 0%), and only about 15% on sliding, where count-based exploration does better at about 27%. Comparing with Fig. 3, HER on pushing goes from about 93% with many goals to about 63% with one goal over the same training budget, which is the evidence for the advice to train on many goals even when you care about one. Sliding with a single goal is the one setting in the paper where HER is not the best method.</p>
+
+<h3 id="results-shaping">Shaped rewards (Sec. 4.4, Fig. 5)</h3>
+<p>With the best shaped reward, \(-|\class{m-orange}{g} - \class{m-blue}{s}'_{\text{object}}|^2\), every curve stays below roughly 15% success for both DDPG and DDPG+HER on all three tasks; the authors summarize it as "both algorithms fail on all tasks". Binary rewards with HER beat every shaped reward they tried, with or without HER.</p>
+
+<h3 id="results-strategies">Which strategy, which \(k\)? (Sec. 4.5, Fig. 6)</h3>
+<p>Fig. 6 plots, for each strategy and \(k \in \{1, 2, 4, 8, 16, \text{all}\}\), both the <em>highest</em> test success reached during training and the <em>average</em> over all epochs (a proxy for learning speed). Approximate readings:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Strategy</th><th>Pushing (highest)</th><th>Sliding (highest)</th><th>Pick-and-place (highest)</th><th>Sliding (average)</th></tr></thead>
+  <tbody>
+    <tr><td>no HER</td><td>about 0.02</td><td>about 0.06</td><td>0</td><td>about 0.01</td></tr>
+    <tr><td><code>final</code></td><td>about 0.97</td><td>about 0.58</td><td>about 1.0</td><td>about 0.22</td></tr>
+    <tr><td><code>random</code></td><td>about 0.1 or less</td><td>about 0.05</td><td>about 0.8 at \(k=1\), falling to about 0.45 at \(k=8\)</td><td>about 0.01</td></tr>
+    <tr><td><code>episode</code></td><td>about 0.97 (drops at "all")</td><td>best about 0.63 at \(k=4\)</td><td>about 1.0</td><td>about 0.2 at best</td></tr>
+    <tr><td><code>future</code></td><td>about 0.97</td><td>about 0.95 at \(k=4\), about 0.94 at \(k=8\)</td><td>about 1.0</td><td>about 0.49 at \(k=4\), 0.52 at \(k=8\)</td></tr>
+  </tbody>
+</table></div>
+<p>The paper's conclusions: all strategies except <code>random</code> solve pushing and pick-and-place "almost perfectly regardless of the values of \(k\)"; <code>future</code> with \(k = 4\) or \(8\) performs best in all cases and is "the only strategy which is able to solve the sliding task almost perfectly"; and increasing \(k\) above 8 degrades performance "because the fraction of normal replay data in the buffer becomes very low". The <code>random</code> strategy's collapse as \(k\) grows on pick-and-place fits our earlier argument: more unrelated goals, fewer zero rewards, and less original data.</p>
+
+<h3 id="results-robot">On the physical robot (Sec. 4.6, Appendix B)</h3>
+<p>The pick-and-place policy (<code>future</code>, \(k = 4\)) was deployed on a physical Fetch without fine-tuning. The box position came from a separate CNN that reads the Fetch head-camera image; it was trained only on MuJoCo renders with heavy randomization of textures, lighting and other visual parameters (domain randomization, Tobin et al. 2017). Deployment worked like this (Appendix B): a simulated environment is initialized with the CNN's box estimate and the real robot's state, the policy runs <em>in the simulator</em>, and after every step the simulated joint angles are sent to the real, position-controlled robot as targets.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Version</th><th class="num">Real-robot success</th></tr></thead>
+  <tbody>
+    <tr><td>Policy trained on perfect simulator state</td><td class="num">2 / 5</td></tr>
+    <tr><td>Retrained with Gaussian observation noise (std 1 cm)</td><td class="num">5 / 5</td></tr>
+  </tbody>
+</table></div>
+<p>The first version "was not robust to small errors in the box position estimation because it was trained on perfect state". Adding 1 cm noise to the actor's observations fixed that. The critic was still trained on exact observations (footnote 10), since it is never used on the robot: another instance of the actor and critic seeing different inputs. Two cautions for practitioners: five trials is a small sample, and because the box is estimated once and the policy then runs in simulation, this is closer to open-loop execution of a simulated plan than to closed-loop control from real sensing.</p>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<ul>
+  <li><strong>You need goals that are states.</strong> HER requires a goal space, a reward \(\class{m-purple}{r}(\class{m-blue}{s}, \class{m-pink}{a}, \class{m-orange}{g})\) you can recompute, and a map \(m\) from states to achieved goals. "Object at position \(x\)" fits perfectly. "Fold the towel neatly" or "pour without spilling" do not come with an obvious \(m\).</li>
+  <li><strong>Off-policy learners only.</strong> On-policy methods need importance corrections to use relabeled data.</li>
+  <li><strong>Hindsight bias under noise.</strong> The paper's simulator is deterministic. With stochastic dynamics, outcome-dependent strategies (<code>future</code>, <code>final</code>, <code>episode</code>) give optimistic targets, as derived in <a href="#math-bias">Part 3</a>.</li>
+  <li><strong>Not quite reward-engineering-free.</strong> Pick-and-place needed half of its episodes to start from a recorded grasp (later found avoidable by sometimes putting goals on the table), and pushing needed a penetration penalty against a simulator exploit.</li>
+  <li><strong>State-based, not pixels.</strong> Policies read object positions from the simulator. The real-robot demo bridges this with a separately trained position estimator and a 5-trial evaluation.</li>
+  <li><strong>Exploration still matters.</strong> HER makes every episode informative, but only about the goals the robot actually reached. If the robot never moves the object in some direction, no relabeling will teach it that direction. Sliding with a single goal is the case where count-based exploration did better.</li>
+  <li><strong>Open questions the paper raises or implies:</strong> which goals are most valuable to replay (footnote 9 notes that goals near the future did not help), how to combine HER with explicit curricula and self-play goal setters, and how to relabel when goals are images or language.</li>
+</ul>
+
+<h2 id="connections">How It Connects</h2>
+<p>HER sits at a crossroads of several posts in this series.</p>
+<ul>
+  <li><strong>The Illustrated Asymmetric Actor-Critic</strong> and <strong>The Illustrated RMA</strong>: HER's Fetch critic already gets velocities the actor does not, and the real-robot fix keeps the critic on perfect state while the actor sees noisy inputs. Those posts make "privileged information for training only" a principle; the asymmetric actor-critic work also uses HER as its learning backbone for goal-conditioned manipulation.</li>
+  <li><strong>The Illustrated Dynamics Randomization</strong>: its learner is recurrent DDPG plus hindsight replay, a direct descendant of this paper, with randomized physics added so the policy transfers to a real arm. The camera CNN in HER's robot demo used the visual cousin of that idea (domain randomization).</li>
+  <li><strong>The Illustrated Curiosity (ICM)</strong>: the opposite answer to sparse rewards, "explore more". HER's bit-flipping argument is a clean case where exploration bonuses cannot help, and its count-based baseline is the paper's version of that family.</li>
+  <li><strong>The Illustrated HIL-SERL</strong> and <strong>The Illustrated RLDG</strong>: off-policy RL on real hardware with sparse binary success signals. HIL-SERL attacks the sparsity with demonstrations and human interventions rather than relabeling; when the success check is a learned classifier for one task, there is no cheap \(\class{m-purple}{r}(\cdot, \cdot, \class{m-green}{g'})\) to relabel with.</li>
+  <li><strong>An Invitation to Imitation</strong>, <strong>The Illustrated GAIL</strong>, <strong>The Illustrated Diffusion Policy</strong> and <strong>The Illustrated π0</strong>: goal-conditioned imitation learns from demonstrations instead of rewards. Hindsight relabeling of unlabeled "play" data (any segment of a trajectory is a demonstration of reaching its own end state) is how many goal-conditioned imitation datasets are built.</li>
+  <li><strong>The Illustrated PETS</strong>, <strong>The Illustrated TD-MPC</strong> and <strong>The Illustrated DreamerV3</strong>: model-based methods that plan or imagine with a learned model. They typically rely on denser costs or learned rewards; HER shows how far a model-free learner can get with a single bit per step.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+  <li>Sparse binary rewards are honest but nearly silent: a goal-blind policy hits an \(n\)-bit target with probability at most \(n\,2^{-n}\) per episode.</li>
+  <li>HER stores every transition again with goals that were actually achieved later in the same episode, recomputing the reward for each.</li>
+  <li>This is valid because the physics has no goal input and off-policy targets ignore the behavior policy (Eq. 4); with stochastic dynamics, outcome-based goal choices add an optimistic bias.</li>
+  <li><code>future</code> with \(k = 4\) works best: goals that are reachable and near give short, informative Bellman chains, while 20% of the data still carries the real goal.</li>
+  <li>The relabeled goals form an implicit curriculum that grows with the policy's competence, with no control over start states needed.</li>
+  <li>On Fetch, DDPG fails on all three tasks, DDPG+HER solves them; simple shaped rewards fail with or without HER; the pick-and-place policy went 5/5 on a real robot after adding 1 cm observation noise.</li>
+</ul></div>
+
+<p>Where to go next:</p>
+<ul>
+  <li><strong>Plappert et al. (2018), "Multi-Goal Reinforcement Learning: Challenging Robotics Environments and Request for Research"</strong>: releases the Fetch and Shadow-hand goal environments and lists open problems for HER.</li>
+  <li><strong>Rauber et al., "Hindsight Policy Gradients"</strong>: brings hindsight to on-policy policy gradients with importance sampling.</li>
+  <li><strong>Lynch et al. (2019), "Learning Latent Plans from Play"</strong> and <strong>Ghosh et al. (2019), "Learning to Reach Goals via Iterated Supervised Learning" (GCSL)</strong>: hindsight relabeling without RL, turning any trajectory into goal-reaching demonstrations.</li>
+  <li><strong>Schramm et al. (2022), USHER</strong>: analyzes and corrects HER's bias in stochastic environments.</li>
+</ul>
+<p>If you have a real arm and a goal-conditioned task (place this part at that pose), HER is still one of the cheapest things you can add to an off-policy learner: a few lines in the replay sampler, and every failed episode becomes a lesson.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>Andrychowicz, M., Wolski, F., Ray, A., Schneider, J., Fong, R., Welinder, P., McGrew, B., Tobin, J., Abbeel, P., Zaremba, W. (2017). Hindsight Experience Replay. NeurIPS 2017. <a href="https://arxiv.org/abs/1707.01495">arXiv:1707.01495</a></li>
+  <li>Mnih, V. et al. (2015). Human-level control through deep reinforcement learning. Nature 518. <a href="https://www.nature.com/articles/nature14236">nature.com</a></li>
+  <li>Lillicrap, T. P. et al. (2015). Continuous control with deep reinforcement learning (DDPG). <a href="https://arxiv.org/abs/1509.02971">arXiv:1509.02971</a></li>
+  <li>Silver, D., Lever, G., Heess, N., Degris, T., Wierstra, D., Riedmiller, M. (2014). Deterministic Policy Gradient Algorithms. ICML 2014. <a href="https://proceedings.mlr.press/v32/silver14.html">PMLR</a></li>
+  <li>Schaul, T., Horgan, D., Gregor, K., Silver, D. (2015). Universal Value Function Approximators. ICML 2015. <a href="https://proceedings.mlr.press/v37/schaul15.html">PMLR</a></li>
+  <li>Lin, L.-J. (1992). Self-improving reactive agents based on reinforcement learning, planning and teaching. Machine Learning 8.</li>
+  <li>Ng, A. Y., Harada, D., Russell, S. (1999). Policy invariance under reward transformations: theory and application to reward shaping. ICML 1999.</li>
+  <li>Popov, I. et al. (2017). Data-efficient deep reinforcement learning for dexterous manipulation. <a href="https://arxiv.org/abs/1704.03073">arXiv:1704.03073</a></li>
+  <li>Tobin, J. et al. (2017). Domain randomization for transferring deep neural networks from simulation to the real world. <a href="https://arxiv.org/abs/1703.06907">arXiv:1703.06907</a></li>
+  <li>Pinto, L., Gupta, A. (2016). Learning to push by grasping: using multiple tasks for effective learning. <a href="https://arxiv.org/abs/1609.09025">arXiv:1609.09025</a></li>
+  <li>Held, D., Geng, X., Florensa, C., Abbeel, P. (2017). Automatic goal generation for reinforcement learning agents. <a href="https://arxiv.org/abs/1705.06366">arXiv:1705.06366</a></li>
+  <li>Sukhbaatar, S., Kostrikov, I., Szlam, A., Fergus, R. (2017). Intrinsic motivation and automatic curricula via asymmetric self-play. <a href="https://arxiv.org/abs/1703.05407">arXiv:1703.05407</a></li>
+  <li>Plappert, M. et al. (2018). Multi-goal reinforcement learning: challenging robotics environments and request for research. <a href="https://arxiv.org/abs/1802.09464">arXiv:1802.09464</a></li>
+  <li>Rauber, P., Ummadisingu, A., Mutz, F., Schmidhuber, J. Hindsight policy gradients. <a href="https://arxiv.org/abs/1711.06006">arXiv:1711.06006</a></li>
+  <li>Lynch, C. et al. (2019). Learning latent plans from play. <a href="https://arxiv.org/abs/1903.01973">arXiv:1903.01973</a></li>
+  <li>Ghosh, D. et al. (2019). Learning to reach goals via iterated supervised learning. <a href="https://arxiv.org/abs/1912.06088">arXiv:1912.06088</a></li>
+  <li>Schramm, L., Deng, Y., Granados, E., Boularias, A. (2022). USHER: Unbiased sampling for hindsight experience replay.</li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

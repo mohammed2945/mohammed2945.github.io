@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated DreamerV3</title>
+<meta name="description" content="DreamerV3 from the ground up: a world model learned from experience, an actor and critic trained inside its imagination, and the normalization tricks that let one set of hyperparameters work across 150+ tasks.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure mjx-container svg { display: inline; margin: 0; max-width: none; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated DreamerV3</h1>
+<p class="post-date">Paper: Danijar Hafner, Jurgis Pasukonis, Jimmy Ba, Timothy Lillicrap, "Mastering Diverse Domains through World Models" (arXiv 2023, v2 2024; published in Nature 2025) · <a href="https://arxiv.org/abs/2301.04104">arXiv</a></p>
+
+<p>Imagine teaching a robot arm to push a block onto a target. Every real attempt costs time, wears out the gripper and needs someone to reset the scene. A person facing the same task does something cheaper first: they <em>imagine</em> what will happen if they push here or there, and only then move. <strong>Dreamer</strong> gives a reinforcement learning agent that ability. It learns a <strong>world model</strong> from its own experience, then trains its policy almost entirely on trajectories it dreams up inside that model.</p>
+
+<p>The idea is older than DreamerV3. What the third version adds is <em>robustness</em>. Earlier world-model agents needed their knobs re-tuned for every new domain: one KL weight for Atari, another for DeepMind Control, different reward squashing, different exploration settings. DreamerV3 uses <strong>one fixed set of hyperparameters</strong> on more than 150 tasks (Atari, ProcGen, DMLab, DeepMind Control from joints and from pixels, BSuite, Crafter, and Minecraft) and outperforms tuned specialist algorithms on most of them. It was also the first algorithm to collect diamonds in Minecraft from scratch, with no human data.</p>
+
+<p>The one-sentence version: <strong>learn a compact, predictable latent model of the world, imagine 15-step futures in it, and train an actor and critic on those dreams using losses that do not care how large the numbers are.</strong> In this post we first build the math toolkit (Part 0), then the overall story (Part 1), then every component (Part 2), then every equation with its derivation (Part 3), and finally the training recipe and the real results (Part 4).</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results.</p>
+  <p><strong>Version note.</strong> We follow arXiv v2 (April 2024), which matches the Nature paper. Where the earlier DreamerV1 ("Dream to Control", ICLR 2020) and DreamerV2 ("Mastering Atari with Discrete World Models", ICLR 2021) introduced an idea, we say so.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">A High-Level Look</a></li>
+    <li><a href="#loop">The Three Jobs Dreamer Does All Day</a></li>
+    <li><a href="#lineage">From V1 to V3: What Changed and Why</a></li>
+    <li><a href="#rssm">Inside the World Model: The RSSM</a></li>
+    <li><a href="#wm-loss">Teaching the World Model: Three Losses, Two Stop-Gradients</a></li>
+    <li><a href="#dreaming">Dreaming Fifteen Steps Ahead</a></li>
+    <li><a href="#critic">A Critic That Predicts Numbers of Any Size</a></li>
+    <li><a href="#actor">An Actor That Explores Just Enough</a></li>
+    <li><a href="#math">Part 3 · The math, fully derived</a></li>
+    <li><a href="#training">Training and Acting: The Full Algorithm</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#ablations">Ablations and Scaling</a></li>
+    <li><a href="#limits">Limitations and Open Questions</a></li>
+    <li><a href="#connects">How It Connects</a></li>
+    <li><a href="#go-forth">Go Forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>DreamerV3 sits on top of three bodies of math: <strong>probability</strong> (for the world model), <strong>reinforcement learning</strong> (for the actor and critic) and a few <strong>numerical tricks</strong> (for robustness). We will go through them in the order the paper needs them. If a concept is familiar, skim its tiny example and move on. Throughout, we use one color per quantity: <span class="w-blue">observations x</span>, <span class="w-green">deterministic memory h</span>, <span class="w-orange">stochastic latents z</span>, <span class="w-pink">actions a</span>, and <span class="w-purple">rewards, values and returns</span>.</p>
+
+<h3 id="primer-mdp">1. MDPs and POMDPs: the agent's world</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot arm with a wrist camera is a person reaching into a drawer by feel and a blurry glance. Each glance (observation) shows only part of the truth: the cup may be hidden behind the gripper, its velocity is not visible in one frame. To act well, you must remember what you saw a moment ago.</p></div>
+<p>A <strong>Markov decision process (MDP)</strong> has states \(s\), actions \(\class{m-pink}{a}\), a transition distribution \(p(s_{t+1}\mid s_t, \class{m-pink}{a_t})\), a reward \(\class{m-purple}{r}\) and a discount \(\gamma \in [0,1)\). "Markov" means the next state depends only on the current state and action, not on the older history. The agent picks actions with a <strong>policy</strong> \(\pi(\class{m-pink}{a_t}\mid s_t)\) and wants to maximize the expected <strong>return</strong>, the discounted sum of future rewards:</p>
+$$ R_t = \sum_{k=1}^{\infty} \gamma^{k-1}\, \class{m-purple}{r_{t+k}} . $$
+<p>In a <strong>partially observable MDP (POMDP)</strong> the agent never sees \(s_t\). It sees an <strong>observation</strong> \(\class{m-blue}{x_t}\) (an image, joint readings) generated from the hidden state. A single \(\class{m-blue}{x_t}\) is usually not Markov, so a good agent summarizes the whole history \(\class{m-blue}{x_{1:t}}, \class{m-pink}{a_{1:t-1}}\) into a <strong>belief state</strong>. Dreamer's recurrent world model is exactly such a summarizer.</p>
+<p><strong>Tiny example.</strong> With \(\gamma = 0.9\) and rewards \(0, 0, 1\) arriving at the next three steps, the return is \(0 + 0.9\cdot 0 + 0.9^2 \cdot 1 = 0.81\). The paper uses \(\gamma = 0.997\), whose "horizon" \(1/(1-\gamma) \approx 333\) steps is how far ahead rewards still matter (Table 4).</p>
+<p><strong>Where it shows up here.</strong> Every environment in the paper is a POMDP; the model state \(s_t = (\class{m-green}{h_t}, \class{m-orange}{z_t})\) plays the role of the belief state.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 230" role="img" aria-label="The POMDP loop: the agent sends an action to the environment, which returns an observation and a reward; the true state stays hidden">
+    <rect class="f-gray" x="400" y="40" width="250" height="150" rx="10"/>
+    <text x="525" y="68" text-anchor="middle" class="t-lg">Environment</text>
+    <rect class="f-gray" x="455" y="90" width="140" height="44" rx="8" stroke-dasharray="5 4"/>
+    <text x="525" y="117" text-anchor="middle">hidden state s</text>
+    <text x="525" y="165" text-anchor="middle" class="t-sm t-muted">robot + cup + table physics</text>
+    <rect class="f-green" x="50" y="70" width="190" height="90" rx="10"/>
+    <text x="145" y="105" text-anchor="middle" class="t-lg">Agent</text>
+    <text x="145" y="130" text-anchor="middle" class="t-sm">memory of x₁…xₜ</text>
+    <line class="ln" x1="240" y1="90" x2="396" y2="90" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="270" y="66" width="96" height="26" rx="6"/>
+    <text x="318" y="84" text-anchor="middle" class="t-sm">action aₜ</text>
+    <line class="ln" x1="400" y1="150" x2="244" y2="150" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="262" y="152" width="112" height="26" rx="6"/>
+    <text x="318" y="170" text-anchor="middle" class="t-sm">observation xₜ₊₁</text>
+    <rect class="f-purple" x="270" y="186" width="96" height="26" rx="6"/>
+    <text x="318" y="204" text-anchor="middle" class="t-sm">reward rₜ₊₁</text>
+    <line class="ln-muted" x1="400" y1="199" x2="366" y2="199"/>
+  </svg>
+  </div>
+  <figcaption>The POMDP loop. The agent acts; the environment answers with an observation and a reward, but the true state (in the dashed box) is never shown directly.</figcaption>
+</figure>
+
+<h3 id="primer-mbrl">2. Model-free versus model-based RL</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A model-free learner is a pilot who learns only by flying the real plane. A model-based learner first builds a flight simulator from its logged flights, then practices thousands of hours in the simulator and flies the real plane only to collect more logs.</p></div>
+<p>A <strong>model-free</strong> method (PPO, SAC, DQN) learns a policy or value function directly from real transitions \((\class{m-blue}{x_t}, \class{m-pink}{a_t}, \class{m-purple}{r_{t+1}}, \class{m-blue}{x_{t+1}})\). A <strong>model-based</strong> method also learns a dynamics model \(\hat p(s_{t+1}, \class{m-purple}{r_{t+1}} \mid s_t, \class{m-pink}{a_t})\) and uses it either to <em>plan</em> online (PETS, MPC-style methods: search over action sequences at every step) or to <em>generate training data</em> for a policy (Sutton's Dyna, 1991). Dreamer is the second kind: it never searches at decision time. It "samples actions from the actor network without lookahead planning" (Sec. "Critic learning").</p>
+<p><strong>Tiny example.</strong> On Atari, DreamerV3 trains with a replay ratio of 32 (Table 2). Every real step is reused for many gradient updates, and each update imagines 15-step rollouts from 1,024 start states. DreamerV2 reported that its policy learned from 468 billion imagined states, 10,000 times more than the 50 million real inputs it received.</p>
+<p><strong>Where it shows up here.</strong> The whole architecture: a world model learned from replay, plus an actor-critic trained in imagination.</p>
+
+<h3 id="primer-prob">3. Expectation, log-likelihood and KL divergence</h3>
+<div class="analogy"><span class="label">Analogy</span><p>KL divergence is the "surprise tax" you pay for using the wrong weather forecast. If you plan your week with forecast \(p\) but the weather really follows \(q\), the KL is how many extra nats of surprise you suffer on average.</p></div>
+<p>The <strong>expectation</strong> of a function \(f\) under a distribution \(q\) is its probability-weighted average, \(\mathbb{E}_{q}[f(z)] = \sum_z q(z) f(z)\). <strong>Conditional probability</strong> \(p(a\mid b)\) is the probability of \(a\) once \(b\) is known. The <strong>log-likelihood</strong> of data \(x\) under a model \(p_\phi\) is \(\ln p_\phi(x)\); training "by maximum likelihood" means minimizing the <strong>negative log-likelihood</strong> \(-\ln p_\phi(x)\), which is the loss behind every prediction head in Dreamer. For a unit-variance Gaussian, \(-\ln \mathcal{N}(x;\mu,1) = \tfrac12 (x-\mu)^2 + \text{const}\), so maximum likelihood becomes mean squared error.</p>
+<p>The <strong>Kullback-Leibler divergence</strong> from \(q\) to \(p\) is</p>
+$$ D_{\mathrm{KL}}(q\,\|\,p) = \mathbb{E}_{q}\Big[\ln \frac{q(z)}{p(z)}\Big] = \sum_{k} q_k \ln \frac{q_k}{p_k}, $$
+<p>where the second form is for a <strong>categorical</strong> distribution over \(K\) classes with probabilities \(q_k\) and \(p_k\). It is never negative, equals zero only when \(q = p\), and is not symmetric: \(D_{\mathrm{KL}}(q\|p) \ne D_{\mathrm{KL}}(p\|q)\) in general. Units are <strong>nats</strong> with the natural log (1 nat \(\approx\) 1.44 bits). For a vector of independent categoricals, the KL is the sum of the per-variable KLs.</p>
+<p><strong>Tiny example.</strong> \(q = (0.7, 0.2, 0.1)\), \(p = (0.5, 0.3, 0.2)\). The three terms are \(0.7\ln 1.4 = 0.236\), \(0.2 \ln(2/3) = -0.081\), \(0.1 \ln 0.5 = -0.069\). Sum: \(D_{\mathrm{KL}}(q\|p) = 0.085\) nats. Individual terms can be negative; the total cannot.</p>
+<p><strong>Where it shows up here.</strong> The dynamics and representation losses (Eq. 3) are KLs between two categoricals, and the free-bits threshold is "1 nat".</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Bar charts of two categorical distributions q and p over three classes and the per-class KL contributions">
+    <line class="ln" x1="40" y1="170" x2="300" y2="170"/>
+    <rect class="f-orange" x="60" y="30" width="34" height="140"/>
+    <rect class="f-blue" x="98" y="70" width="34" height="100"/>
+    <rect class="f-orange" x="145" y="130" width="34" height="40"/>
+    <rect class="f-blue" x="183" y="110" width="34" height="60"/>
+    <rect class="f-orange" x="230" y="150" width="34" height="20"/>
+    <rect class="f-blue" x="268" y="130" width="34" height="40"/>
+    <text x="77" y="24" text-anchor="middle" class="t-sm">0.7</text>
+    <text x="115" y="64" text-anchor="middle" class="t-sm">0.5</text>
+    <text x="162" y="124" text-anchor="middle" class="t-sm">0.2</text>
+    <text x="200" y="104" text-anchor="middle" class="t-sm">0.3</text>
+    <text x="247" y="144" text-anchor="middle" class="t-sm">0.1</text>
+    <text x="285" y="124" text-anchor="middle" class="t-sm">0.2</text>
+    <text x="96" y="192" text-anchor="middle">class 1</text>
+    <text x="181" y="192" text-anchor="middle">class 2</text>
+    <text x="266" y="192" text-anchor="middle">class 3</text>
+    <rect class="f-orange" x="60" y="200" width="14" height="12"/><text x="80" y="211" class="t-sm">q (posterior)</text>
+    <rect class="f-blue" x="175" y="200" width="14" height="12"/><text x="195" y="211" class="t-sm">p (prior)</text>
+    <line class="ln" x1="380" y1="110" x2="660" y2="110"/>
+    <rect class="f-purple" x="405" y="63" width="50" height="47"/>
+    <rect class="f-purple" x="495" y="110" width="50" height="16"/>
+    <rect class="f-purple" x="585" y="110" width="50" height="14"/>
+    <text x="430" y="56" text-anchor="middle" class="t-sm">+0.236</text>
+    <text x="520" y="142" text-anchor="middle" class="t-sm">−0.081</text>
+    <text x="610" y="140" text-anchor="middle" class="t-sm">−0.069</text>
+    <text x="520" y="30" text-anchor="middle">terms qₖ ln(qₖ / pₖ)</text>
+    <text x="520" y="180" text-anchor="middle" class="t-lg">KL(q‖p) = 0.085 nats</text>
+  </svg>
+  </div>
+  <figcaption>Left: two categorical distributions. Right: each class contributes q<sub>k</sub> ln(q<sub>k</sub>/p<sub>k</sub>). Terms can be negative, but they always sum to a non-negative number.</figcaption>
+</figure>
+
+<h3 id="primer-elbo">4. Latent variable models and the ELBO</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A camera image of a tabletop is produced by a few hidden causes: where the cup is, where the gripper is, the lighting. A latent variable model tries to explain each image by guessing those hidden causes \(z\) first and then "rendering" the image from them.</p></div>
+<p>A <strong>latent variable model</strong> writes \(p_\phi(x) = \sum_z p_\phi(z)\, p_\phi(x\mid z)\): a <strong>prior</strong> over hidden causes and a <strong>decoder</strong> (likelihood). We want to maximize \(\ln p_\phi(x)\), but the sum over all \(z\) is intractable. The trick (Kingma and Welling's VAE) is to introduce an <strong>encoder</strong> or approximate posterior \(q_\phi(z\mid x)\) and derive a lower bound, the <strong>evidence lower bound (ELBO)</strong>.</p>
+<ol class="deriv">
+  <li>$$ \ln p_\phi(x) = \ln \sum_z q_\phi(z\mid x)\,\frac{p_\phi(z)\,p_\phi(x\mid z)}{q_\phi(z\mid x)} = \ln \mathbb{E}_{q_\phi(z\mid x)}\Big[\frac{p_\phi(z)\,p_\phi(x\mid z)}{q_\phi(z\mid x)}\Big] $$<p class="why">Multiply and divide by \(q\) inside the sum (allowed wherever \(q > 0\)); a \(q\)-weighted sum is an expectation under \(q\).</p></li>
+  <li>$$ \ge \mathbb{E}_{q_\phi(z\mid x)}\Big[\ln \frac{p_\phi(z)\,p_\phi(x\mid z)}{q_\phi(z\mid x)}\Big] $$<p class="why">Jensen's inequality: \(\ln\) is concave, so the log of an average is at least the average of the logs.</p></li>
+  <li>$$ = \underbrace{\mathbb{E}_{q_\phi(z\mid x)}\big[\ln p_\phi(x\mid z)\big]}_{\text{reconstruction}} \; - \; \underbrace{D_{\mathrm{KL}}\big(q_\phi(z\mid x)\,\|\,p_\phi(z)\big)}_{\text{regularizer}} \;=\; \mathrm{ELBO}. $$<p class="why">Split the log of the product; the \(\ln p(z) - \ln q(z\mid x)\) part averaged under \(q\) is minus the KL by definition.</p></li>
+</ol>
+<p>The gap is exactly \(\ln p_\phi(x) - \mathrm{ELBO} = D_{\mathrm{KL}}(q_\phi(z\mid x)\,\|\,p_\phi(z\mid x)) \ge 0\) (expand \(p(z)p(x\mid z) = p(x)p(z\mid x)\) inside step 3 to see it). Maximizing the ELBO therefore pushes up the likelihood and pulls the encoder toward the true posterior at the same time.</p>
+<p><strong>Tiny example.</strong> Let \(z\in\{0,1\}\) with prior \((0.5,0.5)\), decoder likelihoods \(p(x\mid z{=}0)=0.2\), \(p(x\mid z{=}1)=0.6\). Then \(p(x) = 0.4\), \(\ln p(x) = -0.916\). With encoder \(q=(0.25,0.75)\) (which happens to be the true posterior \(0.1/0.4, 0.3/0.4\)): reconstruction \(=0.25\ln 0.2 + 0.75 \ln 0.6 = -0.785\), KL \(=0.25\ln 0.5 + 0.75\ln 1.5 = 0.131\), ELBO \(= -0.916\). The bound is tight because \(q\) equals the true posterior. Any other \(q\) gives a smaller ELBO.</p>
+<p><strong>Where it shows up here.</strong> The world-model loss (Eq. 2-3) is a sequential, reweighted version of the negative ELBO.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 150" role="img" aria-label="The log-likelihood bar split into the ELBO and the KL gap">
+    <rect class="f-blue" x="60" y="40" width="430" height="44" rx="4"/>
+    <text x="275" y="68" text-anchor="middle">ELBO = E_q[ln p(x|z)] − KL(q(z|x) ‖ p(z))</text>
+    <rect class="f-orange" x="490" y="40" width="150" height="44" rx="4"/>
+    <text x="565" y="60" text-anchor="middle" class="t-sm">gap =</text>
+    <text x="565" y="76" text-anchor="middle" class="t-sm">KL(q(z|x) ‖ p(z|x))</text>
+    <line class="ln" x1="60" y1="110" x2="640" y2="110"/>
+    <line class="ln" x1="60" y1="102" x2="60" y2="118"/>
+    <line class="ln" x1="640" y1="102" x2="640" y2="118"/>
+    <text x="350" y="136" text-anchor="middle">ln p(x): the quantity we really want to maximize</text>
+  </svg>
+  <figcaption>The log-likelihood is the ELBO plus a non-negative gap. Raising the ELBO either raises the likelihood or closes the gap, both of which we want.</figcaption>
+</figure>
+
+<h3 id="primer-ssm">5. The sequential ELBO for state-space models</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A state-space model is a flip-book: each page (hidden state) is drawn from the previous page plus the action you took, and each page produces the picture you see. Inference is guessing the pages from the pictures.</p></div>
+<p>For a sequence, the hidden causes form a chain \(\class{m-orange}{z_1}, \dots, \class{m-orange}{z_T}\) driven by actions. An action-conditioned <strong>state-space model</strong> factorizes as</p>
+$$ p(\class{m-blue}{x_{1:T}}, \class{m-orange}{z_{1:T}} \mid \class{m-pink}{a_{1:T}}) = \prod_{t=1}^{T} p(\class{m-orange}{z_t}\mid \class{m-orange}{z_{t-1}}, \class{m-pink}{a_{t-1}})\; p(\class{m-blue}{x_t}\mid \class{m-orange}{z_t}), $$
+<p>with a <strong>transition prior</strong> and an <strong>observation model</strong>. With a filtering posterior \(q(\class{m-orange}{z_{1:T}}\mid\class{m-blue}{x_{1:T}},\class{m-pink}{a}) = \prod_t q(\class{m-orange}{z_t}\mid \class{m-orange}{z_{t-1}}, \class{m-pink}{a_{t-1}}, \class{m-blue}{x_t})\), the same three steps as above (one big Jensen over the whole sequence, then split the log of the products) give</p>
+$$ \ln p(\class{m-blue}{x_{1:T}}\mid \class{m-pink}{a_{1:T}}) \ge \sum_{t=1}^{T} \mathbb{E}_{q}\Big[\ln p(\class{m-blue}{x_t}\mid \class{m-orange}{z_t}) - D_{\mathrm{KL}}\big(q(\class{m-orange}{z_t}\mid \class{m-orange}{z_{t-1}},\class{m-pink}{a_{t-1}},\class{m-blue}{x_t})\,\|\,p(\class{m-orange}{z_t}\mid \class{m-orange}{z_{t-1}},\class{m-pink}{a_{t-1}})\big)\Big]. $$
+<p>Each time step contributes one reconstruction term and one KL between "what I believe after seeing the frame" (posterior) and "what I predicted before seeing it" (prior). The expectation is over posterior samples of the earlier latents. We derive this carefully for Dreamer's version in Part 3.</p>
+<p><strong>Tiny example.</strong> If at step 3 the prior predicted the cup is "left" with probability 0.5 but the frame shows it clearly on the left, the posterior is \(\approx 1\) on "left" and the step's KL is about \(\ln(1/0.5) = 0.69\) nats: the model paid 0.69 nats for being surprised.</p>
+<p><strong>Where it shows up here.</strong> Eq. (2)-(3): prediction loss = reconstruction terms, dynamics + representation losses = the per-step KL.</p>
+
+<h3 id="primer-gru">6. Recurrent networks and the GRU</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A GRU is a notebook with an eraser. At every step it reads the new input, decides which old notes to erase (reset gate), writes a candidate new note, and then decides how much of the page to overwrite (update gate).</p></div>
+<p>A <strong>recurrent neural network</strong> carries a hidden vector \(\class{m-green}{h_t}\) from step to step: \(\class{m-green}{h_t} = f(\class{m-green}{h_{t-1}}, u_t)\) for input \(u_t\). The <strong>gated recurrent unit</strong> (GRU, Cho et al. 2014) computes, with \(\sigma\) the logistic sigmoid and \(\odot\) elementwise product,</p>
+$$ \begin{aligned} g^{r}_t &= \sigma(W_r[u_t, \class{m-green}{h_{t-1}}] + b_r), \qquad g^{u}_t = \sigma(W_u[u_t, \class{m-green}{h_{t-1}}] + b_u),\\ \tilde h_t &= \tanh\big(W_h[u_t,\; g^{r}_t \odot \class{m-green}{h_{t-1}}] + b_h\big),\qquad \class{m-green}{h_t} = (1-g^{u}_t)\odot \class{m-green}{h_{t-1}} + g^{u}_t \odot \tilde h_t . \end{aligned} $$
+<p>Because \(\class{m-green}{h_t}\) is a convex blend of the old memory and a candidate, gradients can flow across many steps without exploding or vanishing as easily as in a plain RNN.</p>
+<p><strong>Tiny example.</strong> One memory unit with \(h_{t-1} = 0.8\), candidate \(\tilde h_t = -0.2\), update gate \(g^u_t = 0.25\): \(h_t = 0.75\cdot 0.8 + 0.25 \cdot (-0.2) = 0.55\). With \(g^u_t \approx 0\) the memory is kept untouched, which is how the network remembers that the cup went behind the gripper.</p>
+<p><strong>Where it shows up here.</strong> The sequence model \(\class{m-green}{h_t} = f_\phi(\class{m-green}{h_{t-1}}, \class{m-orange}{z_{t-1}}, \class{m-pink}{a_{t-1}})\) is a GRU. DreamerV3 uses a <strong>block-diagonal</strong> GRU with 8 blocks (Methods, "Networks"), so it can have 8,192 recurrent units in the 200M model without the cost of a full 8,192 × 8,192 recurrent matrix.</p>
+
+<h3 id="primer-cat">7. Categorical distributions, softmax and the straight-through gradient</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A categorical latent is a multiple-choice answer ("which of 64 bins best describes the gripper height?") instead of a free-form number. The straight-through trick is grading the multiple-choice answer as if the student had written down their confidence for every option.</p></div>
+<p>A <strong>categorical</strong> distribution over \(K\) classes has probabilities \(p_k \ge 0\), \(\sum_k p_k = 1\). Networks output unconstrained <strong>logits</strong> \(\ell_k\) and turn them into probabilities with the <strong>softmax</strong>, \(p_k = e^{\ell_k}/\sum_j e^{\ell_j}\). A sample is usually stored as a <strong>one-hot</strong> vector (all zeros, a single 1 at the sampled class).</p>
+<p>Sampling is not differentiable: a tiny change in the logits either flips the sample or does nothing. The <strong>straight-through estimator</strong> (Bengio et al. 2013) uses the one-hot sample in the forward pass but pretends, in the backward pass, that the output was the probability vector. DreamerV2 gives the three-line implementation, where \(\mathrm{sg}(\cdot)\) is the <strong>stop-gradient</strong> operator (identity forward, zero gradient backward):</p>
+$$ \tilde z = \mathrm{onehot}(k_{\text{sampled}}) + p - \mathrm{sg}(p). $$
+<p>Forward, \(p - \mathrm{sg}(p) = 0\), so \(\tilde z\) is exactly the one-hot sample. Backward, the one-hot and \(\mathrm{sg}(p)\) have no gradient, so \(\partial \tilde z/\partial \ell = \partial p / \partial \ell\). The estimate is biased but has low variance.</p>
+<p><strong>Tiny example.</strong> Logits \((2, 1, 0)\) give \(p = (0.665, 0.245, 0.090)\). If class 1 is sampled, the forward value is \((1,0,0)\); the backward pass uses the softmax Jacobian, e.g. \(\partial p_1/\partial \ell_1 = p_1(1-p_1) = 0.223\).</p>
+<p><strong>Where it shows up here.</strong> Dreamer's stochastic latent \(\class{m-orange}{z_t}\) is a vector of categoricals sampled with straight-through gradients; the actor for discrete actions is categorical too.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 200" role="img" aria-label="Straight-through estimator: forward pass uses the one-hot sample, backward pass uses the softmax probabilities">
+    <rect class="f-green" x="30" y="70" width="110" height="50" rx="8"/>
+    <text x="85" y="100" text-anchor="middle">logits ℓ</text>
+    <line class="ln" x1="140" y1="95" x2="196" y2="95" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="200" y="70" width="120" height="50" rx="8"/>
+    <text x="260" y="92" text-anchor="middle">softmax p</text>
+    <text x="260" y="110" text-anchor="middle" class="t-sm">(.67 .24 .09)</text>
+    <line class="ln" x1="320" y1="85" x2="396" y2="60" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="400" y="30" width="130" height="46" rx="8"/>
+    <text x="465" y="52" text-anchor="middle">sample one-hot</text>
+    <text x="465" y="69" text-anchor="middle" class="t-sm">(1 0 0)</text>
+    <line class="ln" x1="530" y1="53" x2="586" y2="80" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="590" y="70" width="90" height="50" rx="8"/>
+    <text x="635" y="92" text-anchor="middle">z̃</text>
+    <text x="635" y="110" text-anchor="middle" class="t-sm">= (1 0 0)</text>
+    <text x="465" y="20" text-anchor="middle" class="t-sm t-muted">forward: value of the sample</text>
+    <path class="s-pink" d="M 600 128 C 520 175, 360 175, 300 128" marker-end="url(#ah)"/>
+    <text x="450" y="188" text-anchor="middle" class="t-sm">backward: gradient flows as if z̃ = p (skips the sampling step)</text>
+  </svg>
+  </div>
+  <figcaption>Straight-through gradients. The forward pass sees a discrete one-hot code; the backward pass routes the gradient around the non-differentiable sampling step through the softmax.</figcaption>
+</figure>
+
+<h3 id="primer-entropy">8. Entropy</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Entropy measures how undecided a policy is. A gripper policy that always closes at the same height has zero entropy; one that tries heights all over the place has high entropy.</p></div>
+<p>The <strong>entropy</strong> of a distribution is its expected surprise, \(\mathrm{H}[p] = -\sum_k p_k \ln p_k\). It is 0 for a one-hot distribution and maximal, \(\ln K\), for the uniform distribution over \(K\) classes. Adding \(+\eta\,\mathrm{H}[\pi]\) to the actor's objective rewards keeping some randomness, which is how Dreamer explores.</p>
+<p><strong>Tiny example.</strong> \(\mathrm{H}[(0.7, 0.2, 0.1)] = -(0.7\ln 0.7 + 0.2\ln 0.2 + 0.1 \ln 0.1) = 0.80\) nats, versus \(\ln 3 = 1.10\) for uniform.</p>
+<p><strong>Where it shows up here.</strong> The actor loss Eq. (6) with \(\eta = 3\times 10^{-4}\).</p>
+
+<h3 id="primer-td">9. Value functions, TD learning and λ-returns</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Estimating how good a chess position is: you can play the game to the end and count (accurate but noisy), or look one move ahead and trust your gut about the resulting position (fast but biased). λ-returns blend all the "look \(n\) moves ahead, then trust your gut" estimates.</p></div>
+<p>The <strong>state value</strong> of a policy is \(V^\pi(s) = \mathbb{E}_\pi[R_t \mid s_t = s]\). A <strong>critic</strong> network \(\class{m-purple}{v}\) approximates it. <strong>Temporal-difference (TD) learning</strong> trains the critic toward targets that use its own later predictions ("bootstrapping"). The <strong>n-step return</strong> sums \(n\) real (or imagined) rewards and then bootstraps:</p>
+$$ G^{(n)}_t = \sum_{k=1}^{n} \gamma^{k-1}\class{m-purple}{r_{t+k}} + \gamma^n\, \class{m-purple}{v_{t+n}}, \qquad\text{so}\qquad G^{(1)}_t = \class{m-purple}{r_{t+1}} + \gamma\class{m-purple}{v_{t+1}},\quad G^{(n)}_t = \class{m-purple}{r_{t+1}} + \gamma\, G^{(n-1)}_{t+1}. $$
+<p>Short \(n\): low variance, biased by critic errors. Long \(n\): little bias, high variance. The <strong>λ-return</strong> averages all of them with geometrically decaying weights, \(R^\lambda_t = (1-\lambda)\sum_{n\ge 1}\lambda^{n-1} G^{(n)}_t\) (the weights sum to 1). Let's derive the recursive form that Dreamer actually computes.</p>
+<ol class="deriv">
+  <li>$$ R^\lambda_t = (1-\lambda) G^{(1)}_t + (1-\lambda)\sum_{n\ge 2}\lambda^{n-1}\big(\class{m-purple}{r_{t+1}} + \gamma G^{(n-1)}_{t+1}\big) $$<p class="why">Peel off the \(n=1\) term and use \(G^{(n)}_t = r_{t+1} + \gamma G^{(n-1)}_{t+1}\) for the rest.</p></li>
+  <li>$$ = (1-\lambda)\big(\class{m-purple}{r_{t+1}} + \gamma \class{m-purple}{v_{t+1}}\big) + \lambda\,\class{m-purple}{r_{t+1}} + \gamma\lambda\,(1-\lambda)\sum_{m\ge 1}\lambda^{m-1} G^{(m)}_{t+1} $$<p class="why">\((1-\lambda)\sum_{n\ge 2}\lambda^{n-1} = \lambda\) (geometric series); re-index \(m = n-1\) and pull one \(\lambda\) out.</p></li>
+  <li>$$ = \class{m-purple}{r_{t+1}} + \gamma\big[(1-\lambda)\,\class{m-purple}{v_{t+1}} + \lambda\, R^\lambda_{t+1}\big]. $$<p class="why">The reward terms combine to \(r_{t+1}\), and the remaining sum is the definition of \(R^\lambda_{t+1}\).</p></li>
+</ol>
+<p>Read it as: take one step, then bootstrap from a blend of "trust the critic now" (weight \(1-\lambda\)) and "keep following the trajectory" (weight \(\lambda\)). With a finite horizon \(H\), the recursion starts from \(R^\lambda_H = \class{m-purple}{v_H}\); all the weight that would have gone to returns longer than the horizon lands on the longest available one.</p>
+<p><strong>Tiny example.</strong> \(\gamma = 0.9\), \(\lambda = 0.5\), horizon 3, rewards \(r_1, r_2, r_3 = 0, 0, 1\), critic values \(v_1, v_2, v_3 = 0.5, 0.8, 0.4\). Backward: \(R^\lambda_3 = 0.4\); \(R^\lambda_2 = 1 + 0.9(0.5\cdot 0.4 + 0.5\cdot 0.4) = 1.36\); \(R^\lambda_1 = 0 + 0.9(0.5\cdot 0.8 + 0.5\cdot 1.36) = 0.972\); \(R^\lambda_0 = 0.9(0.5\cdot 0.5 + 0.5 \cdot 0.972) = 0.6624\). Check with the explicit average: \(G^{(1)}_0 = 0.45\), \(G^{(2)}_0 = 0.648\), \(G^{(3)}_0 = 1.1016\), weighted \(0.5, 0.25, 0.25\) (the tail weight goes to the longest return): \(0.225 + 0.162 + 0.2754 = 0.6624\). Same number.</p>
+<p><strong>Where it shows up here.</strong> Eq. (5): DreamerV3 uses \(\lambda = 0.95\) over imagined trajectories of 15 steps.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Weights of the n-step returns inside a lambda-return with lambda 0.95 and horizon 15">
+    <line class="ln" x1="50" y1="190" x2="660" y2="190"/>
+    <g class="f-purple">
+      <rect x="60" y="175" width="28" height="15"/><rect x="98" y="175.75" width="28" height="14.25"/><rect x="136" y="176.47" width="28" height="13.53"/>
+      <rect x="174" y="177.14" width="28" height="12.86"/><rect x="212" y="177.79" width="28" height="12.21"/><rect x="250" y="178.39" width="28" height="11.61"/>
+      <rect x="288" y="178.96" width="28" height="11.04"/><rect x="326" y="179.53" width="28" height="10.47"/><rect x="364" y="180.04" width="28" height="9.96"/>
+      <rect x="402" y="180.55" width="28" height="9.45"/><rect x="440" y="181.03" width="28" height="8.97"/><rect x="478" y="181.48" width="28" height="8.52"/>
+      <rect x="516" y="181.9" width="28" height="8.1"/><rect x="554" y="182.29" width="28" height="7.71"/>
+    </g>
+    <rect class="f-orange" x="592" y="43.7" width="28" height="146.3"/>
+    <text x="74" y="208" text-anchor="middle" class="t-sm">1</text>
+    <text x="340" y="208" text-anchor="middle" class="t-sm">8</text>
+    <text x="568" y="208" text-anchor="middle" class="t-sm">14</text>
+    <text x="606" y="208" text-anchor="middle" class="t-sm">15</text>
+    <text x="360" y="226" text-anchor="middle" class="t-sm">n (how many imagined rewards before bootstrapping)</text>
+    <text x="74" y="166" text-anchor="middle" class="t-sm">0.050</text>
+    <text x="568" y="173" text-anchor="middle" class="t-sm">0.026</text>
+    <text x="606" y="36" text-anchor="middle" class="t-sm">0.488</text>
+    <text x="300" y="80" text-anchor="middle">weight (1 − λ) λ^(n−1), λ = 0.95</text>
+    <text x="300" y="102" text-anchor="middle" class="t-sm t-muted">the 15-step return gets all leftover weight λ¹⁴</text>
+  </svg>
+  <figcaption>With λ = 0.95 and 15 imagined steps, each short n-step return gets a small weight and the full 15-step return (bootstrapped from the critic at the horizon) gets almost half. Weights sum to 1.</figcaption>
+</figure>
+
+<h3 id="primer-pg">10. REINFORCE versus reparameterized (pathwise) gradients</h3>
+<div class="analogy"><span class="label">Analogy</span><p>REINFORCE is a coach who only sees the score: "that throw scored well, do more of that". The pathwise gradient is a coach who can see the physics: "release 2 degrees higher and the ball lands 5 cm closer". The second is far more informative, but only if the physics model is right and differentiable.</p></div>
+<p>We want \(\nabla_\theta \mathbb{E}_{a\sim\pi_\theta}[f(a)]\). The <strong>score-function (REINFORCE)</strong> identity uses \(\nabla_\theta \pi_\theta = \pi_\theta \nabla_\theta \ln \pi_\theta\):</p>
+$$ \nabla_\theta \mathbb{E}_{\pi_\theta}[f(a)] = \sum_a f(a)\,\nabla_\theta \pi_\theta(a) = \mathbb{E}_{\pi_\theta}\big[f(a)\,\nabla_\theta \ln \pi_\theta(a)\big]. $$
+<p>It needs no derivative of \(f\), so it works for discrete actions and for a non-differentiable world. Subtracting a <strong>baseline</strong> \(b\) that does not depend on \(a\) keeps it unbiased, because \(\mathbb{E}_{\pi}[\nabla_\theta \ln\pi_\theta(a)] = \sum_a \nabla_\theta \pi_\theta(a) = \nabla_\theta 1 = 0\). Using \(b = \class{m-purple}{v(s)}\) gives the familiar advantage form \((R - v)\nabla \ln \pi\).</p>
+<p>The <strong>reparameterized (pathwise)</strong> gradient writes the sample as a differentiable function of noise, \(a = g_\theta(\epsilon)\), e.g. \(a = \mu_\theta + \sigma_\theta\epsilon\) with \(\epsilon \sim \mathcal{N}(0,1)\), and differentiates through: \(\nabla_\theta \mathbb{E}_\epsilon[f(g_\theta(\epsilon))] = \mathbb{E}_\epsilon[f'(a)\,\nabla_\theta g_\theta(\epsilon)]\). It has much lower variance but needs \(f\) to be differentiable, which in Dreamer means backpropagating through the learned dynamics.</p>
+<p><strong>Tiny example.</strong> \(a\sim\mathcal{N}(\theta, 1)\), \(f(a) = a^2\). Then \(\mathbb{E}[f] = \theta^2 + 1\) and the true gradient at \(\theta=1\) is 2. With one noise draw \(\epsilon = 0.5\) (so \(a = 1.5\)): REINFORCE gives \(f(a)(a-\theta) = 2.25\cdot 0.5 = 1.125\); pathwise gives \(2a = 3\). Both are unbiased on average; the REINFORCE samples scatter much more.</p>
+<p><strong>Where it shows up here.</strong> DreamerV1 trained the actor with pathwise gradients through the model; DreamerV2 used REINFORCE on Atari and pathwise on continuous control; <strong>DreamerV3 uses REINFORCE for both discrete and continuous actions</strong> (Eq. 6).</p>
+
+<h3 id="primer-norm">11. Percentiles and exponential moving averages</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To describe how spread out salaries are in a company, you would not use the CEO's salary as the maximum. You would look at the 5th and 95th percentiles, which ignore the outliers. And you would update your estimate slowly as new data arrives, not jump every month.</p></div>
+<p>The <strong>p-th percentile</strong> \(\mathrm{Per}(X, p)\) of a batch is the value below which \(p\%\) of the batch lies. The range \(\mathrm{Per}(X,95) - \mathrm{Per}(X,5)\) measures spread while ignoring the top and bottom 5% of outliers. An <strong>exponential moving average</strong> with decay \(d\) updates a running estimate as \(S \leftarrow d\,S + (1-d)\,S_{\text{batch}}\); it remembers roughly the last \(1/(1-d)\) updates.</p>
+<p><strong>Tiny example.</strong> Returns in a batch spread from \(\mathrm{Per}_5 = 2\) to \(\mathrm{Per}_{95} = 52\): range 50. If the running estimate was \(S = 40\) and \(d = 0.99\), the new estimate is \(0.99\cdot 40 + 0.01 \cdot 50 = 40.1\).</p>
+<p><strong>Where it shows up here.</strong> The return scale \(S\) in the actor loss, Eq. (7), with decay 0.99. The slow critic is also an EMA of the critic's weights, with decay 0.98.</p>
+
+<h3 id="primer-symlog">12. The symlog transform</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A decibel meter: whispers and jet engines both fit on one readable dial because the scale is logarithmic. Symlog is a decibel meter that also works for negative numbers and leaves small numbers alone.</p></div>
+<p>The paper defines (Eq. 9)</p>
+$$ \mathrm{symlog}(x) = \mathrm{sign}(x)\,\ln\big(|x| + 1\big), \qquad \mathrm{symexp}(x) = \mathrm{sign}(x)\,\big(\exp(|x|) - 1\big). $$
+<p>They are inverses of each other. Near zero, \(\ln(1+|x|)\approx |x|\), so symlog is almost the identity; far from zero it grows like \(\ln|x|\). Its slope is \(\frac{d}{dx}\mathrm{symlog}(x) = \frac{1}{|x|+1}\): 1 at the origin, tiny for huge inputs.</p>
+<p><strong>Tiny example.</strong> \(\mathrm{symlog}(1000) = \ln 1001 = 6.91\), \(\mathrm{symlog}(-0.5) = -\ln 1.5 = -0.41\), \(\mathrm{symlog}(0.01) = 0.00995\). A target of 10,000 becomes 9.21, so a squared error on symlog scale can never produce a gradient of size 10,000.</p>
+<p><strong>Where it shows up here.</strong> Vector observations are symlog-transformed for the encoder input and the decoder target (Eq. 8), and the reward and critic bins are spaced with symexp (Eq. 10).</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 230" role="img" aria-label="The symlog curve compared to the identity: values up to plus or minus 30 are squashed into plus or minus 3.4">
+    <line class="ln-muted" x1="380" y1="120" x2="680" y2="120"/>
+    <line class="ln-muted" x1="530" y1="30" x2="530" y2="210"/>
+    <line class="ln-muted" x1="510" y1="200" x2="550" y2="40"/>
+    <polyline class="s-orange" points="380.0,188.7 385.0,188.0 390.0,187.3 395.0,186.6 400.0,185.9 405.0,185.2 410.0,184.4 415.0,183.6 420.0,182.7 425.0,181.8 430.0,180.9 435.0,179.9 440.0,178.9 445.0,177.8 450.0,176.7 455.0,175.5 460.0,174.2 465.0,172.8 470.0,171.3 475.0,169.7 480.0,168.0 485.0,166.1 490.0,163.9 495.0,161.6 500.0,158.9 505.0,155.8 510.0,152.2 512.5,150.1 515.0,147.7 517.5,145.1 520.0,142.0 522.5,138.3 525.0,133.9 527.5,128.1 530.0,120.0 532.5,111.9 535.0,106.1 537.5,101.7 540.0,98.0 542.5,94.9 545.0,92.3 547.5,89.9 550.0,87.8 555.0,84.2 560.0,81.1 565.0,78.4 570.0,76.1 575.0,73.9 580.0,72.0 585.0,70.3 590.0,68.7 595.0,67.2 600.0,65.8 605.0,64.5 610.0,63.3 615.0,62.2 620.0,61.1 625.0,60.1 630.0,59.1 635.0,58.2 640.0,57.3 645.0,56.4 650.0,55.6 655.0,54.8 660.0,54.1 665.0,53.4 670.0,52.7 675.0,52.0 680.0,51.3"/>
+    <text x="680" y="44" text-anchor="end" class="t-sm">symlog(30) = 3.43</text>
+    <text x="556" y="40" class="t-sm t-muted">identity</text>
+    <text x="384" y="112" class="t-sm t-muted">x from −30 to 30</text>
+    <text x="40" y="40" class="t-lg">raw → symlog</text>
+    <text x="40" y="72">1 → 0.69</text>
+    <text x="40" y="98">10 → 2.40</text>
+    <text x="40" y="124">100 → 4.62</text>
+    <text x="40" y="150">1,000 → 6.91</text>
+    <text x="40" y="176">10,000 → 9.21</text>
+    <text x="40" y="202">−0.5 → −0.41</text>
+  </svg>
+  </div>
+  <figcaption>symlog behaves like the identity near zero (the dashed line) and like a logarithm for large magnitudes, in both directions. Four orders of magnitude of input become a range of about 9.</figcaption>
+</figure>
+
+<h3 id="primer-ce">13. Cross-entropy and two-hot targets</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Instead of asking a thermometer for "23.4 degrees", ask it to put 60% of its confidence on the "23" mark and 40% on the "24" mark. The marks can be anywhere; the confidence split carries the exact value.</p></div>
+<p>The <strong>cross-entropy</strong> between a target distribution \(y\) and a predicted distribution \(p = \mathrm{softmax}(\ell)\) is \(-\sum_k y_k \ln p_k\). With a one-hot \(y\) it is the usual classification loss; with a "soft" \(y\) it still works. Its gradient with respect to the logits is wonderfully simple (we derive it in Part 3): \(\partial/\partial \ell_k = p_k - y_k\), always between \(-1\) and \(1\).</p>
+<p>To regress a <em>number</em> with a classifier, place bins \(b_1 \lt b_2 \lt \dots \lt b_K\) and encode a scalar \(y\) with \(b_k \le y \lt b_{k+1}\) as a <strong>two-hot</strong> vector: weight \(\frac{b_{k+1}-y}{b_{k+1}-b_k}\) on bin \(k\), weight \(\frac{y - b_k}{b_{k+1}-b_k}\) on bin \(k+1\), zero elsewhere (Eq. 12 of the paper). The prediction is read out as the probability-weighted average of the bin positions, \(\hat y = \sum_k p_k b_k\).</p>
+<p><strong>Tiny example.</strong> Bins \(\mathrm{symexp}(-2,-1,0,1,2) = (-6.39, -1.72, 0, 1.72, 6.39)\), target \(y = 3\). It falls between 1.72 and 6.39: weights \((6.39-3)/4.67 = 0.73\) and \((3-1.72)/4.67 = 0.27\). Check: \(0.73\cdot 1.72 + 0.27\cdot 6.39 = 3.00\). The two-hot vector carries the exact value.</p>
+<p><strong>Where it shows up here.</strong> The reward predictor and the critic are classifiers over exponentially spaced bins trained with this loss (Eq. 10-12).</p>
+
+<div class="recap"><span class="label">Recap of Part 0</span><ul>
+<li>POMDP: the robot sees observations, not states, so it needs a memory (the GRU).</li>
+<li>The ELBO turns "maximize likelihood of what I see" into reconstruction minus a KL between posterior and prior; for sequences, one KL per step.</li>
+<li>Categorical latents use straight-through gradients; entropy measures randomness.</li>
+<li>λ-returns blend n-step returns and satisfy \(R^\lambda_t = r_{t+1} + \gamma[(1-\lambda)v_{t+1} + \lambda R^\lambda_{t+1}]\).</li>
+<li>REINFORCE needs only log-probabilities; pathwise gradients need a differentiable model.</li>
+<li>Percentile ranges, EMAs, symlog and two-hot cross-entropy are the robustness tools.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<p>Let's begin by treating Dreamer as a black box. Into it go the robot's observations (camera images and/or a vector of joint readings) and the rewards; out of it come actions. Inside, there are three neural networks (Sec. "Learning algorithm"):</p>
+<ul>
+<li>The <strong>world model</strong> "predicts the outcomes of potential actions". It compresses each observation into a small <span class="w-orange">latent</span> code, remembers the past in a <span class="w-green">recurrent state</span>, and can roll the future forward without seeing any new image.</li>
+<li>The <strong>critic</strong> "judges the value of each outcome": given a latent state, it predicts the distribution of future <span class="w-purple">return</span>.</li>
+<li>The <strong>actor</strong> "chooses actions to reach the most valuable outcomes": given a latent state, it outputs a distribution over <span class="w-pink">actions</span>.</li>
+</ul>
+
+<div class="analogy"><span class="label">Analogy</span><p>Think of a flight school with a home-made simulator. The world model is the simulator, built from the black-box recordings of real flights. The critic is an instructor who glances at any simulated situation and says "this is going well" or "this ends badly". The actor is the trainee pilot who practices in the simulator and tries to please the instructor. Every so often the trainee flies the real plane, which produces new recordings that make the simulator more accurate.</p><p><em>Where the analogy breaks:</em> real flight simulators are hand-written physics. Dreamer's simulator is learned, imperfect and lives in an abstract latent space; it never needs to produce a realistic picture during practice.</p></div>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 300" role="img" aria-label="Dreamer's three networks: the world model learned from replayed real experience, and the actor and critic trained on imagined latent trajectories">
+    <rect class="f-gray" x="20" y="30" width="150" height="80" rx="10"/>
+    <text x="95" y="65" text-anchor="middle" class="t-lg">Environment</text>
+    <text x="95" y="88" text-anchor="middle" class="t-sm">robot / game</text>
+    <rect class="f-gray" x="20" y="180" width="150" height="80" rx="10"/>
+    <text x="95" y="213" text-anchor="middle" class="t-lg">Replay buffer</text>
+    <text x="95" y="236" text-anchor="middle" class="t-sm">up to 5 × 10⁶ steps</text>
+    <line class="ln" x1="95" y1="110" x2="95" y2="176" marker-end="url(#ah)"/>
+    <text x="102" y="148" class="t-sm">x, a, r, c</text>
+    <rect class="f-green" x="250" y="150" width="190" height="120" rx="10"/>
+    <text x="345" y="178" text-anchor="middle" class="t-lg">World model</text>
+    <text x="345" y="202" text-anchor="middle" class="t-sm">encoder, GRU sequence model,</text>
+    <text x="345" y="220" text-anchor="middle" class="t-sm">dynamics predictor,</text>
+    <text x="345" y="238" text-anchor="middle" class="t-sm">decoder, reward, continue</text>
+    <line class="ln" x1="170" y1="220" x2="246" y2="220" marker-end="url(#ah)"/>
+    <text x="208" y="240" text-anchor="middle" class="t-sm">16 × 64</text>
+    <rect class="f-yellow" x="490" y="150" width="190" height="120" rx="10" stroke-dasharray="6 4"/>
+    <text x="585" y="178" text-anchor="middle" class="t-lg">Imagined</text>
+    <text x="585" y="198" text-anchor="middle" class="t-lg">trajectories</text>
+    <text x="585" y="224" text-anchor="middle" class="t-sm">latent states, rewards,</text>
+    <text x="585" y="242" text-anchor="middle" class="t-sm">continue flags, H = 15</text>
+    <line class="ln" x1="440" y1="210" x2="486" y2="210" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="300" y="30" width="140" height="70" rx="10"/>
+    <text x="370" y="62" text-anchor="middle" class="t-lg">Actor</text>
+    <text x="370" y="84" text-anchor="middle" class="t-sm">π_θ(a | s)</text>
+    <rect class="f-purple" x="520" y="30" width="140" height="70" rx="10"/>
+    <text x="590" y="62" text-anchor="middle" class="t-lg">Critic</text>
+    <text x="590" y="84" text-anchor="middle" class="t-sm">v_ψ(R | s)</text>
+    <line class="ln" x1="560" y1="146" x2="560" y2="104" marker-end="url(#ah)"/>
+    <line class="ln" x1="510" y1="146" x2="420" y2="104" marker-end="url(#ah)"/>
+    <text x="604" y="130" class="t-sm">λ-returns</text>
+    <line class="ln" x1="300" y1="65" x2="174" y2="65" marker-end="url(#ah)"/>
+    <text x="237" y="57" text-anchor="middle" class="t-sm">actions</text>
+  </svg>
+  </div>
+  <figcaption>The black box opened once. Real experience flows into a replay buffer, the world model learns from it, and the actor and critic learn only from trajectories the world model imagines. The actor also acts in the real environment to collect more data.</figcaption>
+</figure>
+
+<p>This split has a big practical payoff. The actor and critic never see pixels: they work on the model state \(s_t = (\class{m-green}{h_t}, \class{m-orange}{z_t})\), which is a few thousand numbers. Rolling the world model forward in this latent space costs a GRU step and a small MLP, so thousands of imagined trajectories fit in one GPU batch. Figure 4 of the paper shows that the world model can predict 45 frames of a DMLab maze or a quadruped robot into the future from 5 context frames and the actions alone, which tells us the latent space really captures the dynamics.</p>
+
+<h2 id="loop">The Three Jobs Dreamer Does All Day</h2>
+<p>Dreamer interleaves three jobs, "trained concurrently from replayed experience while the agent interacts with the environment". Let's attach the real numbers from the paper to each.</p>
+<ol>
+<li><strong>Act.</strong> The actor runs in 16 parallel environment instances by default (64 for Minecraft, 1 for BSuite and Atari100k; Table 2). At each real step, the world model updates its belief state from the newest observation, the actor samples an action from that state, and the transition is written to the replay buffer (capacity \(5\times 10^6\) steps). There is no planning at decision time: acting costs one encoder pass, one GRU step and one actor pass.</li>
+<li><strong>Learn the world model.</strong> Sample a batch of \(B = 16\) sequences of length \(T = 64\) from replay, encode the observations, run the sequence model over them and minimize the world-model loss (Eq. 2-3).</li>
+<li><strong>Learn behavior in imagination.</strong> Take the posterior latent states computed in job 2 as start states, imagine \(H = 15\) steps forward with the actor choosing actions and the world model predicting latents, rewards and continue flags, then update the critic toward λ-returns and the actor toward higher normalized advantages.</li>
+</ol>
+<p>How often jobs 2-3 run relative to job 1 is set by the <strong>replay ratio</strong>: "the fraction of time steps trained on per time step collected". The paper's example: a replay ratio of 32 on Atari, with action repeat 4 and batch shape \(16\times 64\), means \(32/(16\cdot 64\cdot 4) = 1/128\), one gradient step every 128 environment steps, or about 1.5 million gradient steps over 200 million environment steps.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 260" role="img" aria-label="The training cycle: act in the environment, store in replay, train the world model on sequences, imagine rollouts and train the actor and critic">
+    <rect class="f-gray" x="30" y="100" width="150" height="70" rx="10"/>
+    <text x="105" y="130" text-anchor="middle" class="t-lg">1. Act</text>
+    <text x="105" y="152" text-anchor="middle" class="t-sm">16 envs, sample a ~ π</text>
+    <rect class="f-green" x="275" y="20" width="160" height="80" rx="10"/>
+    <text x="355" y="50" text-anchor="middle" class="t-lg">2. World model</text>
+    <text x="355" y="72" text-anchor="middle" class="t-sm">batch 16 × 64 from replay</text>
+    <text x="355" y="89" text-anchor="middle" class="t-sm">minimize Eq. (2)</text>
+    <rect class="f-yellow" x="520" y="100" width="160" height="70" rx="10"/>
+    <text x="600" y="128" text-anchor="middle" class="t-lg">3. Imagine</text>
+    <text x="600" y="150" text-anchor="middle" class="t-sm">1,024 starts × 15 steps</text>
+    <rect class="f-purple" x="275" y="170" width="160" height="80" rx="10"/>
+    <text x="355" y="200" text-anchor="middle" class="t-lg">Actor + critic</text>
+    <text x="355" y="222" text-anchor="middle" class="t-sm">λ-returns, Eq. (5)-(7)</text>
+    <path class="ln" d="M 150 100 C 180 50, 220 50, 271 55" marker-end="url(#ah)"/>
+    <text x="175" y="45" class="t-sm">replay</text>
+    <path class="ln" d="M 435 60 C 500 60, 560 70, 590 96" marker-end="url(#ah)"/>
+    <text x="520" y="55" class="t-sm">start states</text>
+    <path class="ln" d="M 590 170 C 560 210, 500 215, 439 212" marker-end="url(#ah)"/>
+    <text x="545" y="228" class="t-sm">trajectories</text>
+    <path class="ln" d="M 275 212 C 210 215, 140 210, 112 174" marker-end="url(#ah)"/>
+    <text x="150" y="232" class="t-sm">better actor</text>
+  </svg>
+  </div>
+  <figcaption>One Dreamer training cycle with the paper's default sizes. The 1,024 start states are every position of the 16 × 64 replay batch.</figcaption>
+</figure>
+
+<div class="note"><span class="label">What is a "start state" exactly?</span><p>The paper says imagination starts "from representations of replayed inputs". DreamerV1's Algorithm 1 makes it explicit: imagine "from each \(s_t\)" of the training batch, and DreamerV2 says the start distribution is "the distribution of compact model states encountered during world model training". With the V3 batch of \(16\times 64\), that is up to 1,024 start states per update (the count is our arithmetic on the paper's batch shape).</p></div>
+
+<h2 id="lineage">From V1 to V3: What Changed and Why</h2>
+<p>DreamerV3 is the third step of a line. Knowing what each version changed explains why V3 looks the way it does. The core recipe (RSSM world model, actor-critic on imagined λ-returns, horizon 15, \(\lambda=0.95\)) has been stable since V1. What evolved is <em>how the latents are represented</em>, <em>how the actor gets its gradient</em> and <em>how numbers of unknown size are handled</em>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>DreamerV1 (ICLR 2020)</th><th>DreamerV2 (ICLR 2021)</th><th>DreamerV3 (2023 / Nature 2025)</th></tr></thead>
+<tbody>
+<tr><td>Stochastic latent</td><td>30-dim diagonal Gaussian, reparameterized</td><td>32 categoricals × 32 classes, straight-through</td><td>Categoricals with d/16 classes (64 in the 200M model), 1% uniform mix</td></tr>
+<tr><td>KL term</td><td>β = 1 with 3 free nats (β = 0.1 on discrete tasks)</td><td>KL balancing α = 0.8; β = 0.1 (Atari) or 1.0 (control); no free nats</td><td>β<sub>dyn</sub> = 1, β<sub>rep</sub> = 0.1, 1 free nat, everywhere</td></tr>
+<tr><td>Actor gradient</td><td>Pathwise: backprop values through the learned dynamics</td><td>REINFORCE on Atari (ρ = 1), pathwise on control (ρ = 0)</td><td>REINFORCE for all action spaces, returns normalized by percentile range</td></tr>
+<tr><td>Critic</td><td>Squared error to V<sub>λ</sub></td><td>Squared error, target network copied every 100 steps</td><td>Two-hot classification over symexp bins, EMA regularizer, extra replay loss</td></tr>
+<tr><td>Reward scale</td><td>tanh-bounded on discrete tasks</td><td>tanh transform (Atari)</td><td>symexp two-hot head, no clipping or squashing of the env reward</td></tr>
+<tr><td>Discount γ</td><td>0.99</td><td>0.995 (Table D.1)</td><td>0.997</td></tr>
+<tr><td>Hyperparameters</td><td>One set for continuous, one for discrete</td><td>Per domain; recommended search over β, η, γ</td><td>One set for all domains</td></tr>
+<tr><td>Headline</td><td>20 visual DMC tasks: mean 823 at 5M steps (D4PG: 786 at 10<sup>8</sup>)</td><td>Human-level Atari: gamer median 2.15 at 200M frames</td><td>150+ tasks, diamonds in Minecraft from scratch</td></tr>
+</tbody></table></div>
+
+<p>Each change answers a concrete failure. Gaussian latents could not represent the sudden, multi-modal changes of Atari (a new room appears), so V2 switched to categoricals; V2's ablation (Table 2) shows gamer median dropping from 1.64 to 1.08 without them, and to 0.84 without KL balancing. Pathwise actor gradients are biased when the model is wrong and do not exist for discrete actions, so V2 used REINFORCE for Atari. But V2 still needed different settings per domain: its own hyperparameter table recommends searching over the KL scale \(\beta\in\{0.1, 0.3, 1, 3\}\), the entropy scale and the discount. V3's contribution is to remove that search with normalization, balancing and transformations, summarized in its Methods section as: observation symlog, KL balance and free bits, 1% unimix for all categoricals, percentile return normalization, and the symexp two-hot loss for the reward head and critic.</p>
+
+<dl class="qa">
+<dt>Check: Why can the actor and critic be cheap to train even if observations are 64 × 64 images?</dt>
+<dd>They never touch images. They run on the latent model state, and imagination rolls forward only the GRU and small MLPs, so no decoder is evaluated during behavior learning.</dd>
+<dt>Check: With replay ratio 512, action repeat 2 and a 16 × 64 batch (the DMC setting in Table 2), how many env steps per gradient step?</dt>
+<dd>\(512/(16\cdot 64\cdot 2) = 1/4\): one gradient step every 4 environment steps.</dd>
+<dt>Check: Name the three things V3 changed relative to V2 that are about "numbers of unknown size".</dt>
+<dd>symlog on vector observations, symexp two-hot regression for rewards and values, and percentile-based return normalization in the actor (plus free bits and unimix to keep the KL well-behaved).</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="rssm">Inside the World Model: The RSSM</h2>
+<p>Now that we have the overall loop, let's open the world model. Dreamer uses a <strong>Recurrent State-Space Model (RSSM)</strong>, introduced in PlaNet (Hafner et al. 2019) and kept through all three Dreamer versions. Its state has two parts:</p>
+<ul>
+<li>a <span class="w-green">deterministic recurrent state \(h_t\)</span>, the GRU's memory, which can carry information reliably over many steps, and</li>
+<li>a <span class="w-orange">stochastic representation \(z_t\)</span>, sampled at every step, which lets the model express uncertainty and multiple possible futures (the block might slide left or right).</li>
+</ul>
+<p>A purely stochastic chain struggles to remember things for a long time (every step re-samples), and a purely deterministic one cannot represent "two futures are possible". The RSSM gets both. Here are its components, exactly as in Eq. (1) of the paper:</p>
+
+<div class="keyeq"><span class="label">The RSSM and its prediction heads (Eq. 1)</span>
+$$ \begin{aligned}
+&\text{Sequence model:} && \class{m-green}{h_t} = f_\phi(\class{m-green}{h_{t-1}}, \class{m-orange}{z_{t-1}}, \class{m-pink}{a_{t-1}})\\
+&\text{Encoder:} && \class{m-orange}{z_t} \sim q_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t}, \class{m-blue}{x_t})\\
+&\text{Dynamics predictor:} && \class{m-orange}{\hat z_t} \sim p_\phi(\class{m-orange}{\hat z_t}\mid \class{m-green}{h_t})\\
+&\text{Reward predictor:} && \class{m-purple}{\hat r_t} \sim p_\phi(\class{m-purple}{\hat r_t}\mid \class{m-green}{h_t}, \class{m-orange}{z_t})\\
+&\text{Continue predictor:} && \hat c_t \sim p_\phi(\hat c_t\mid \class{m-green}{h_t}, \class{m-orange}{z_t})\\
+&\text{Decoder:} && \class{m-blue}{\hat x_t} \sim p_\phi(\class{m-blue}{\hat x_t}\mid \class{m-green}{h_t}, \class{m-orange}{z_t})
+\end{aligned} \tag{1} $$
+</div>
+
+<p>Read it as a story for one time step. The <strong>sequence model</strong> (a GRU) updates the memory using the previous latent and the previous action. From the memory alone, the <strong>dynamics predictor</strong> guesses what the next latent will be: this is the <strong>prior</strong>, the model's prediction before looking. Then the frame \(\class{m-blue}{x_t}\) arrives and the <strong>encoder</strong> produces the <strong>posterior</strong> \(\class{m-orange}{z_t}\), which may correct the guess. Finally the heads read the full model state \(s_t = (\class{m-green}{h_t}, \class{m-orange}{z_t})\) to reconstruct the input, predict the reward and predict the continuation flag \(c_t\in\{0,1\}\) (0 when the episode terminates).</p>
+<p>All parameters of the world model are collected in \(\phi\). Note the naming: the paper calls \(q_\phi\) the "encoder" even though it also takes \(\class{m-green}{h_t}\) as input; in the code a CNN (or MLP) first embeds \(\class{m-blue}{x_t}\), and a small MLP combines that embedding with \(\class{m-green}{h_t}\) into the posterior logits.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 310" role="img" aria-label="The RSSM unrolled over three steps: GRU states h, priors from h, posteriors from h and the observation, heads reading h and z">
+    <g>
+      <rect class="f-gray" x="130" y="16" width="96" height="30" rx="6"/><text x="178" y="36" text-anchor="middle" class="t-sm">x̂₁ r̂₁ ĉ₁</text>
+      <rect class="f-green" x="80" y="80" width="80" height="40" rx="8"/><text x="120" y="106" text-anchor="middle">h₁</text>
+      <rect class="f-orange" x="25" y="165" width="70" height="36" rx="8" stroke-dasharray="5 4"/><text x="60" y="188" text-anchor="middle" class="t-sm">ẑ₁ prior</text>
+      <rect class="f-orange" x="145" y="165" width="70" height="36" rx="8"/><text x="180" y="188" text-anchor="middle" class="t-sm">z₁ post.</text>
+      <rect class="f-blue" x="145" y="245" width="70" height="36" rx="8"/><text x="180" y="268" text-anchor="middle">x₁</text>
+      <line class="ln" x1="105" y1="120" x2="70" y2="162" marker-end="url(#ah)"/>
+      <line class="ln" x1="135" y1="120" x2="170" y2="162" marker-end="url(#ah)"/>
+      <line class="ln" x1="180" y1="245" x2="180" y2="204" marker-end="url(#ah)"/>
+      <line class="ln-muted" x1="95" y1="183" x2="145" y2="183"/><text x="120" y="176" text-anchor="middle" class="t-sm">KL</text>
+      <line class="ln" x1="140" y1="80" x2="165" y2="50" marker-end="url(#ah)"/>
+    </g>
+    <g>
+      <rect class="f-gray" x="355" y="16" width="96" height="30" rx="6"/><text x="403" y="36" text-anchor="middle" class="t-sm">x̂₂ r̂₂ ĉ₂</text>
+      <rect class="f-green" x="305" y="80" width="80" height="40" rx="8"/><text x="345" y="106" text-anchor="middle">h₂</text>
+      <rect class="f-orange" x="250" y="165" width="70" height="36" rx="8" stroke-dasharray="5 4"/><text x="285" y="188" text-anchor="middle" class="t-sm">ẑ₂ prior</text>
+      <rect class="f-orange" x="370" y="165" width="70" height="36" rx="8"/><text x="405" y="188" text-anchor="middle" class="t-sm">z₂ post.</text>
+      <rect class="f-blue" x="370" y="245" width="70" height="36" rx="8"/><text x="405" y="268" text-anchor="middle">x₂</text>
+      <line class="ln" x1="330" y1="120" x2="295" y2="162" marker-end="url(#ah)"/>
+      <line class="ln" x1="360" y1="120" x2="395" y2="162" marker-end="url(#ah)"/>
+      <line class="ln" x1="405" y1="245" x2="405" y2="204" marker-end="url(#ah)"/>
+      <line class="ln-muted" x1="320" y1="183" x2="370" y2="183"/><text x="345" y="176" text-anchor="middle" class="t-sm">KL</text>
+      <line class="ln" x1="365" y1="80" x2="390" y2="50" marker-end="url(#ah)"/>
+    </g>
+    <g>
+      <rect class="f-gray" x="580" y="16" width="96" height="30" rx="6"/><text x="628" y="36" text-anchor="middle" class="t-sm">x̂₃ r̂₃ ĉ₃</text>
+      <rect class="f-green" x="530" y="80" width="80" height="40" rx="8"/><text x="570" y="106" text-anchor="middle">h₃</text>
+      <rect class="f-orange" x="475" y="165" width="70" height="36" rx="8" stroke-dasharray="5 4"/><text x="510" y="188" text-anchor="middle" class="t-sm">ẑ₃ prior</text>
+      <rect class="f-orange" x="595" y="165" width="70" height="36" rx="8"/><text x="630" y="188" text-anchor="middle" class="t-sm">z₃ post.</text>
+      <rect class="f-blue" x="595" y="245" width="70" height="36" rx="8"/><text x="630" y="268" text-anchor="middle">x₃</text>
+      <line class="ln" x1="555" y1="120" x2="520" y2="162" marker-end="url(#ah)"/>
+      <line class="ln" x1="585" y1="120" x2="620" y2="162" marker-end="url(#ah)"/>
+      <line class="ln" x1="630" y1="245" x2="630" y2="204" marker-end="url(#ah)"/>
+      <line class="ln-muted" x1="545" y1="183" x2="595" y2="183"/><text x="570" y="176" text-anchor="middle" class="t-sm">KL</text>
+      <line class="ln" x1="590" y1="80" x2="615" y2="50" marker-end="url(#ah)"/>
+    </g>
+    <line class="ln-thick" x1="160" y1="100" x2="301" y2="100" marker-end="url(#ah)"/>
+    <line class="ln-thick" x1="385" y1="100" x2="526" y2="100" marker-end="url(#ah)"/>
+    <line class="ln" x1="215" y1="172" x2="306" y2="122" marker-end="url(#ah)"/>
+    <line class="ln" x1="440" y1="172" x2="531" y2="122" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="215" y="52" width="46" height="24" rx="5"/><text x="238" y="69" text-anchor="middle" class="t-sm">a₁</text>
+    <line class="ln" x1="250" y1="76" x2="290" y2="96" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="440" y="52" width="46" height="24" rx="5"/><text x="463" y="69" text-anchor="middle" class="t-sm">a₂</text>
+    <line class="ln" x1="475" y1="76" x2="515" y2="96" marker-end="url(#ah)"/>
+    <text x="350" y="304" text-anchor="middle" class="t-sm t-muted">Training: the posterior zₜ sees xₜ. Imagination: there is no xₜ, so ẑₜ is sampled from the prior instead.</text>
+  </svg>
+  </div>
+  <figcaption>The RSSM unrolled. Thick arrows are the GRU recurrence h<sub>t−1</sub> → h<sub>t</sub>, which also receives z<sub>t−1</sub> and a<sub>t−1</sub>. From each h<sub>t</sub> the model predicts a prior (dashed) and, after seeing x<sub>t</sub>, forms a posterior. The KL between them is the training signal for both.</figcaption>
+</figure>
+
+<h3 id="rssm-shapes">Real sizes</h3>
+<p>The default model has 200M parameters. All sizes derive from one "model dimension" \(d\) (Table 3): MLPs have \(d\) hidden units, the GRU has \(8d\) recurrent units in 8 blocks, the first CNN layer has \(d/16\) channels, and each latent has \(d/16\) classes ("codes"). The number of latents is fixed across sizes; the paper does not print it, and the public code uses 32 (DreamerV2 also used 32).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Model size</th><th class="num">12M</th><th class="num">25M</th><th class="num">50M</th><th class="num">100M</th><th class="num">200M</th><th class="num">400M</th></tr></thead>
+<tbody>
+<tr><td>Hidden size d</td><td class="num">256</td><td class="num">384</td><td class="num">512</td><td class="num">768</td><td class="num">1024</td><td class="num">1536</td></tr>
+<tr><td>Recurrent units (8d)</td><td class="num">1024</td><td class="num">3072</td><td class="num">4096</td><td class="num">6144</td><td class="num">8192</td><td class="num">12288</td></tr>
+<tr><td>Base CNN channels (d/16)</td><td class="num">16</td><td class="num">24</td><td class="num">32</td><td class="num">48</td><td class="num">64</td><td class="num">96</td></tr>
+<tr><td>Codes per latent (d/16)</td><td class="num">16</td><td class="num">24</td><td class="num">32</td><td class="num">48</td><td class="num">64</td><td class="num">96</td></tr>
+</tbody></table></div>
+<p>(Table 3 of the paper. The 12M column lists 1,024 recurrent units, which does not match the "8d" rule, \(8\times 256 = 2048\); one of the two is a typo.)</p>
+<p>So for the 200M model and an image observation, one training batch looks like this:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Tensor</th><th>Shape</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>\(\class{m-blue}{x}\)</td><td><code>(16, 64, 64, 64, 3)</code></td><td>B sequences × T steps × 64×64 RGB</td></tr>
+<tr><td>\(\class{m-green}{h}\)</td><td><code>(16, 64, 8192)</code></td><td>block GRU memory, 8 blocks of 1024</td></tr>
+<tr><td>\(\class{m-orange}{z}\)</td><td><code>(16, 64, 32, 64)</code></td><td>32 categorical latents × 64 classes, one-hot samples</td></tr>
+<tr><td>model state \(s\)</td><td><code>(16, 64, 8192 + 2048)</code></td><td>concatenation of \(h\) and the flattened \(z\)</td></tr>
+<tr><td>imagined states</td><td><code>(1024, 16, 10240)</code></td><td>every batch position as a start, plus 15 imagined steps</td></tr>
+</tbody></table></div>
+<p>Images go through stride-2 convolutions "to resolution 6 × 6 or 4 × 4" and are decoded with transposed convolutions and a sigmoid output; vector inputs are symlog-transformed and encoded and decoded with 3-layer MLPs. The actor and critic are 3-layer MLPs; the reward and continue predictors are 1-layer MLPs. Normalization is RMSNorm and the activation is SiLU.</p>
+
+<h3 id="latents">Discrete latents and the 1% uniform mix</h3>
+<p>Each \(\class{m-orange}{z_t}\) is a vector of categorical variables, "sampled from a vector of softmax distributions" with straight-through gradients. Flattened, a sample is a sparse binary vector: with 32 latents of 64 classes, 2,048 entries of which exactly 32 are 1. DreamerV2 offered hypotheses for why this works better than Gaussians: a mixture of categoricals is still categorical, so the prior can match a multi-modal aggregate posterior; the sparsity might help generalization; and categoricals suit non-smooth events like a new room appearing.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 220" role="img" aria-label="A categorical latent drawn as a grid: each row is one latent variable with exactly one active class; unimix keeps every class probability above a floor">
+    <g class="f-orange">
+      <rect x="40" y="30" width="18" height="18"/><rect x="58" y="30" width="18" height="18"/><rect x="76" y="30" width="18" height="18"/><rect x="94" y="30" width="18" height="18"/><rect x="112" y="30" width="18" height="18"/><rect x="130" y="30" width="18" height="18"/><rect x="148" y="30" width="18" height="18"/><rect x="166" y="30" width="18" height="18"/><rect x="184" y="30" width="18" height="18"/><rect x="202" y="30" width="18" height="18"/><rect x="220" y="30" width="18" height="18"/><rect x="238" y="30" width="18" height="18"/>
+    </g>
+    <g class="f-gray">
+      <rect x="40" y="48" width="216" height="18"/><rect x="40" y="66" width="216" height="18"/><rect x="40" y="84" width="216" height="18"/><rect x="40" y="102" width="216" height="18"/><rect x="40" y="120" width="216" height="18"/><rect x="40" y="138" width="216" height="18"/>
+    </g>
+    <rect class="f-orange" x="40" y="30" width="216" height="18" style="fill-opacity:0.25"/>
+    <rect class="f-orange" x="94" y="30" width="18" height="18"/>
+    <rect class="f-orange" x="184" y="48" width="18" height="18"/>
+    <rect class="f-orange" x="58" y="66" width="18" height="18"/>
+    <rect class="f-orange" x="220" y="84" width="18" height="18"/>
+    <rect class="f-orange" x="130" y="102" width="18" height="18"/>
+    <rect class="f-orange" x="40" y="120" width="18" height="18"/>
+    <rect class="f-orange" x="166" y="138" width="18" height="18"/>
+    <text x="148" y="178" text-anchor="middle" class="t-sm">rows = latent variables (32 in the code)</text>
+    <text x="148" y="196" text-anchor="middle" class="t-sm">columns = classes (64 for the 200M model)</text>
+    <text x="148" y="20" text-anchor="middle" class="t-sm t-muted">one sample: one active class per row</text>
+    <line class="ln" x1="350" y1="160" x2="670" y2="160"/>
+    <rect class="f-blue" x="370" y="40" width="44" height="120"/>
+    <rect class="f-blue" x="430" y="158" width="44" height="2"/>
+    <rect class="f-blue" x="490" y="158" width="44" height="2"/>
+    <rect class="f-blue" x="550" y="158" width="44" height="2"/>
+    <text x="392" y="34" text-anchor="middle" class="t-sm">≈1.0</text>
+    <text x="510" y="150" text-anchor="middle" class="t-sm">≈0: log p → −∞</text>
+    <text x="510" y="20" text-anchor="middle">network softmax</text>
+    <text x="510" y="190" text-anchor="middle" class="t-sm">unimix: p = 0.99 · softmax + 0.01 / K</text>
+    <text x="510" y="208" text-anchor="middle" class="t-sm">every class keeps at least 0.01 / K</text>
+  </svg>
+  </div>
+  <figcaption>Left: a categorical latent sample as a grid (shown smaller than the real 32 × 64). Right: a near-deterministic softmax gives log-probabilities near −∞ for unused classes; mixing in 1% uniform puts a floor under them.</figcaption>
+</figure>
+
+<p>V3 adds one small but important detail. "We occasionally observed spikes in the KL losses", so the encoder and dynamics distributions are parameterized "as mixtures of 1% uniform and 99% neural network output":</p>
+$$ p_k = 0.99\cdot \mathrm{softmax}(\ell)_k + \frac{0.01}{K}. $$
+<p>This makes it "impossible for them to become deterministic and thus ensuring well-behaved KL losses". In Part 3 we show this turns into a hard cap on the KL: at most \(\ln(K/0.01) \approx 8.76\) nats per latent for \(K = 64\). The same 1% "unimix" is used for the actor's categorical action distribution.</p>
+
+<h2 id="wm-loss">Teaching the World Model: Three Losses, Two Stop-Gradients</h2>
+<p>Given a replayed batch of inputs \(\class{m-blue}{x_{1:T}}\), actions \(\class{m-pink}{a_{1:T}}\), rewards \(\class{m-purple}{r_{1:T}}\) and continuation flags \(c_{1:T}\), all world-model parameters \(\phi\) are trained end to end on</p>
+<div class="keyeq"><span class="label">World-model loss (Eq. 2-3)</span>
+$$ \mathcal{L}(\phi) = \mathbb{E}_{q_\phi}\Big[\sum_{t=1}^{T}\big(\beta_{\text{pred}}\mathcal{L}_{\text{pred}}(\phi) + \beta_{\text{dyn}}\mathcal{L}_{\text{dyn}}(\phi) + \beta_{\text{rep}}\mathcal{L}_{\text{rep}}(\phi)\big)\Big] \tag{2} $$
+$$ \beta_{\text{pred}} = 1,\qquad \beta_{\text{dyn}} = 1,\qquad \beta_{\text{rep}} = 0.1 $$
+$$ \begin{aligned}
+\mathcal{L}_{\text{pred}}(\phi) &= -\ln p_\phi(\class{m-blue}{x_t}\mid \class{m-orange}{z_t}, \class{m-green}{h_t}) - \ln p_\phi(\class{m-purple}{r_t}\mid \class{m-orange}{z_t}, \class{m-green}{h_t}) - \ln p_\phi(c_t\mid \class{m-orange}{z_t}, \class{m-green}{h_t})\\
+\mathcal{L}_{\text{dyn}}(\phi) &= \max\Big(1,\; D_{\mathrm{KL}}\big[\mathrm{sg}(q_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t}, \class{m-blue}{x_t}))\,\big\|\, p_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t})\big]\Big)\\
+\mathcal{L}_{\text{rep}}(\phi) &= \max\Big(1,\; D_{\mathrm{KL}}\big[q_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t}, \class{m-blue}{x_t})\,\big\|\, \mathrm{sg}(p_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t}))\big]\Big)
+\end{aligned} \tag{3} $$
+</div>
+<p>Let's go through the three terms.</p>
+<p><strong>Prediction loss.</strong> Make the model state useful: reconstruct the input, predict the reward, predict whether the episode continues. Vector observations use the symlog squared error (Eq. 8), the reward uses the symexp two-hot loss (Eq. 10-11), and the continue flag uses logistic regression (binary cross-entropy). (The paper's sentence on the prediction loss says the reward predictor uses "the symlog squared loss", but the Methods and the "Robust predictions" section both say the reward head is a two-hot classifier; we follow the latter.)</p>
+<p><strong>Dynamics loss.</strong> Teach the <em>prior</em> to predict the posterior. The posterior is wrapped in \(\mathrm{sg}(\cdot)\), so this gradient only moves the dynamics predictor (and the GRU feeding it), never the encoder. Think of it as "the forecaster learns from tomorrow's actual weather".</p>
+<p><strong>Representation loss.</strong> Teach the <em>posterior</em> to stay close to what the prior could have predicted. Now the prior is frozen, so this gradient only moves the encoder side. It "trains the representations to become more predictable", which is what allows the cheap prior to be used for imagination. Its weight is ten times smaller (0.1 vs 1): we mainly want the prior to chase the posterior, not the posterior to collapse onto a poorly trained prior.</p>
+<p><strong>Free bits.</strong> Both KL terms are clipped from below at 1 nat with \(\max(1, \cdot)\). When the KL is already under 1 nat, the term is a constant and contributes no gradient, so the model spends its effort on the prediction loss. This prevents a "degenerate solution where the dynamics are trivial to predict but fail to contain enough information about the inputs". In the code, the threshold applies to the KL summed over all latents of a time step.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 270" role="img" aria-label="Gradient flow of the dynamics and representation losses: the dynamics loss updates only the prior, the representation loss updates only the posterior">
+    <rect class="f-orange" x="60" y="150" width="200" height="60" rx="10" stroke-dasharray="6 4"/>
+    <text x="160" y="176" text-anchor="middle">prior p(zₜ | hₜ)</text>
+    <text x="160" y="196" text-anchor="middle" class="t-sm">dynamics predictor</text>
+    <rect class="f-orange" x="440" y="150" width="200" height="60" rx="10"/>
+    <text x="540" y="176" text-anchor="middle">posterior q(zₜ | hₜ, xₜ)</text>
+    <text x="540" y="196" text-anchor="middle" class="t-sm">encoder</text>
+    <rect class="f-purple" x="40" y="30" width="270" height="56" rx="10"/>
+    <text x="175" y="54" text-anchor="middle">L_dyn = max(1, KL[sg(q) ‖ p])</text>
+    <text x="175" y="74" text-anchor="middle" class="t-sm">weight β_dyn = 1</text>
+    <rect class="f-purple" x="390" y="30" width="270" height="56" rx="10"/>
+    <text x="525" y="54" text-anchor="middle">L_rep = max(1, KL[q ‖ sg(p)])</text>
+    <text x="525" y="74" text-anchor="middle" class="t-sm">weight β_rep = 0.1</text>
+    <path class="s-pink" d="M 160 88 L 160 146" marker-end="url(#ah)" stroke-dasharray="6 4"/>
+    <text x="168" y="122" class="t-sm">gradient</text>
+    <path class="s-pink" d="M 540 88 L 540 146" marker-end="url(#ah)" stroke-dasharray="6 4"/>
+    <text x="548" y="122" class="t-sm">gradient (×0.1)</text>
+    <path class="ln-muted" d="M 290 88 L 450 146"/>
+    <text x="345" y="104" class="t-lg">✕</text>
+    <text x="350" y="152" text-anchor="middle" class="t-sm t-muted">sg blocks</text>
+    <path class="ln-muted" d="M 410 88 L 250 146"/>
+    <text x="350" y="245" text-anchor="middle" class="t-sm">Both terms compute the same number, KL(q ‖ p); they differ only in which side receives the gradient.</text>
+  </svg>
+  </div>
+  <figcaption>The two KL terms of Eq. (3). The stop-gradient decides who moves: the dynamics loss pulls the prior toward the posterior (weight 1), the representation loss gently pulls the posterior toward the prior (weight 0.1).</figcaption>
+</figure>
+
+<p>Why does this matter so much? The paper explains the dilemma it solves. Earlier world models needed the KL weight tuned per domain: "Complex 3D environments contain details unnecessary for control and thus prompt a stronger regularizer to simplify the representations", whereas in games where "individual pixels may matter for the task, a weak regularizer is required to extract fine details". A small representation loss plus free bits resolves this with fixed values: the regularizer is weak everywhere, and it switches off entirely once the posterior is within 1 nat of the prior. The symlog transform on vector observations helps too, by preventing "large inputs and large reconstruction gradients" from overwhelming the KL terms. In the ablations, removing "KL balance and free bits" was the single most harmful change (Fig. 6a).</p>
+<div class="note"><span class="label">Version note</span><p>The first arXiv version of DreamerV3 (January 2023) used \(\beta_{\text{dyn}} = 0.5\). The version we follow (v2, April 2024, matching Nature) uses \(\beta_{\text{dyn}} = 1\), as stated in both Eq. (2)'s text and Table 4.</p></div>
+
+<h2 id="dreaming">Dreaming Fifteen Steps Ahead</h2>
+<p>With a trained world model, behavior learning happens entirely in latent space. "The actor and critic neural networks learn behaviors purely from abstract trajectories of representations predicted by the world model." The model state \(s_t = \{\class{m-green}{h_t}, \class{m-orange}{z_t}\}\) is Markovian (the GRU has folded the history into it), so the actor and critic only need the current state:</p>
+<div class="keyeq"><span class="label">Actor and critic (Eq. 4)</span>
+$$ \text{Actor:}\quad \class{m-pink}{a_t} \sim \pi_\theta(\class{m-pink}{a_t}\mid s_t) \qquad\qquad \text{Critic:}\quad v_\psi(R_t\mid s_t) \tag{4} $$
+</div>
+<p>The actor has parameters \(\theta\); the critic, with parameters \(\psi\), predicts a whole <em>distribution</em> over the return \(R_t\) from state \(s_t\), not just a number. Its point estimate is the mean, \(\class{m-purple}{v_t} = \mathbb{E}[v_\psi(\cdot\mid s_t)]\).</p>
+<p>An imagined trajectory is generated like this, starting from a posterior state \(s_0\) computed on replayed data:</p>
+<ol>
+<li>sample an action \(\class{m-pink}{a_t}\sim\pi_\theta(\cdot\mid s_t)\);</li>
+<li>advance the memory, \(\class{m-green}{h_{t+1}} = f_\phi(\class{m-green}{h_t}, \class{m-orange}{z_t}, \class{m-pink}{a_t})\);</li>
+<li>sample the next latent from the <strong>prior</strong>, \(\class{m-orange}{z_{t+1}}\sim p_\phi(\cdot\mid \class{m-green}{h_{t+1}})\) (there is no observation in a dream);</li>
+<li>read out the predicted reward \(\class{m-purple}{r_{t+1}}\) and continue flag \(c_{t+1}\) from the heads.</li>
+</ol>
+<p>Repeat for \(H = 15\) steps. The paper's text calls this a "prediction horizon \(T = 16\)" because the trajectory then contains 16 states including the start. Fifteen steps is short, but it does not make the agent short-sighted: the critic summarizes everything beyond the horizon, and with \(\gamma = 0.997\) the effective horizon is about 333 steps.</p>
+
+<figure class="anim">
+  <video src="media/dream_rollouts.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>The world model first encodes replayed real frames into latent states. From several of those start states, the actor and the prior imagine 15 steps forward (pink links are sampled actions, purple bars predicted rewards). Then λ-returns are computed backward along one trajectory, starting from the critic's value at the horizon.</figcaption>
+</figure>
+
+<p>Once a trajectory is imagined, we compute <strong>λ-returns</strong> backward along it. Here we need to be careful with indices. In Dreamer, the reward \(\class{m-purple}{r_t}\) and continue flag \(c_t\) arrive together with \(\class{m-blue}{x_t}\) as the result of action \(\class{m-pink}{a_{t-1}}\); the paper's Figure 3b draws \(r_2\) read out of \(h_2, z_2\). So the return of state \(s_t\) collects \(\class{m-purple}{r_{t+1}}, \class{m-purple}{r_{t+2}}, \dots\) and the λ-return is</p>
+<div class="keyeq"><span class="label">Imagined λ-return (Eq. 5, with explicit indices)</span>
+$$ R^\lambda_t = \class{m-purple}{r_{t+1}} + \gamma\, c_{t+1}\Big[(1-\lambda)\,\class{m-purple}{v_{t+1}} + \lambda\, R^\lambda_{t+1}\Big], \qquad R^\lambda_H = \class{m-purple}{v_H} \tag{5} $$
+$$ \gamma = 0.997, \qquad \lambda = 0.95 $$
+</div>
+<p>This is the recursion we derived in the primer, with \(\gamma\) multiplied by the predicted continue flag so that nothing after a predicted episode end counts.</p>
+<div class="note"><span class="label">About the indices in the paper</span><p>The paper prints Eq. (5) as \(R^\lambda_t = r_t + \gamma c_t\big((1-\lambda)v_t + \lambda R^\lambda_{t+1}\big)\). Taken literally with \(v_t = v(s_t)\), the bootstrap would use the value of the <em>same</em> state whose reward was just added, which double counts. The consistent reading, which matches DreamerV2's Eq. (4) (bootstrap from \(v(\hat z_{t+1})\)) and the released code (which indexes rewards, continue flags and values at \(t+1\)), is the version above. The paper's definition \(R_t = \sum_{\tau\ge 0}\gamma^\tau r_{t+\tau}\) has the same off-by-one; it is a notational slip, not a different algorithm.</p></div>
+
+<h2 id="critic">A Critic That Predicts Numbers of Any Size</h2>
+<p>The critic learns "to predict the distribution of the return estimates \(R^\lambda_t\) using the maximum likelihood loss":</p>
+<div class="keyeq"><span class="label">Critic loss (Eq. 5, left)</span>
+$$ \mathcal{L}(\psi) = -\sum_{t=1}^{T} \ln p_\psi\big(R^\lambda_t \mid s_t\big). $$
+</div>
+<p>The interesting part is the <em>form</em> of \(p_\psi\). A natural choice would be a Gaussian (which is just squared error), but "the return distribution can have multiple modes and vary by orders of magnitude across environments". In Atari, Video Pinball returns approach a million (Table 6); in DMC they lie between 0 and 1,000; in Minecraft they are single digits. A squared error on targets of size \(10^5\) produces gradients of size \(10^5\) and diverges; Huber or absolute losses avoid that but "stagnate learning"; normalizing targets with running statistics "introduces non-stationarity".</p>
+<p>DreamerV3's answer, used for both the critic and the reward predictor, is to turn regression into classification over <strong>exponentially spaced bins</strong>:</p>
+<div class="keyeq"><span class="label">symexp two-hot prediction and loss (Eq. 10-11)</span>
+$$ \hat y = \mathrm{softmax}(f(x))^{\top} B, \qquad B = \mathrm{symexp}\big(\big[-20, \dots, +20\big]\big) \tag{10} $$
+$$ \mathcal{L}(\theta) = -\,\mathrm{twohot}(y)^{\top}\ln \mathrm{softmax}\big(f(x,\theta)\big) \tag{11} $$
+</div>
+<p>The bins are evenly spaced in symlog space between \(-20\) and \(+20\), so in real units they run from about \(-4.9\times 10^{8}\) to \(+4.9\times 10^{8}\), dense near zero and sparse far away. (The paper gives only the range; the released code uses 255 bins.) The network outputs one logit per bin; the prediction is the probability-weighted average of bin positions, which "can fall between the buckets", so any value in the range is reachable. The target is the two-hot encoding of the λ-return (Eq. 12). The crucial property: "the loss only depends on the probabilities assigned to the bins but not on the continuous values associated with the bin locations, decoupling the size of the gradients from the size of the targets".</p>
+
+<figure class="anim">
+  <video src="media/symlog_two_hot.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Left: symlog squashes large magnitudes while staying close to the identity near zero. Right: a scalar y is encoded as two-hot weights on its two neighbouring bins (here 9 bins at symexp(−4…4) for readability; the paper's bins span symexp(−20…20)). The weighted mean of the bins recovers y exactly.</figcaption>
+</figure>
+
+<p>Three more details make the critic stable:</p>
+<ul>
+<li><strong>Slow critic regularizer.</strong> "Because the critic regresses targets that depend on its own predictions", it is also regularized "towards predicting the outputs of an exponentially moving average of its own parameters" (EMA decay 0.98, regularizer weight 1, Table 4). Unlike a classic target network, the returns themselves are still computed with the current critic. In the code, the regularizer is the same two-hot log-likelihood with the slow critic's mean prediction as the target.</li>
+<li><strong>Replay critic loss.</strong> The critic loss is applied to imagined trajectories with \(\beta_{\text{val}} = 1\) and also to replayed real trajectories with \(\beta_{\text{repval}} = 0.3\). For the replay version, the imagination returns at the start states serve "as on-policy value annotations for the replay trajectory to then compute λ-returns over the replay rewards". This helps "in environments where rewards are challenging to predict".</li>
+<li><strong>Zero initialization.</strong> The output weight matrices of the reward predictor and critic start at zero, so at initialization they predict exactly 0 instead of hallucinating large rewards that "can delay the onset of learning". (Computing the mean over bins spanning many orders of magnitude needs care too: "positive and negative bins should be summed up separately, from small to large bins".)</li>
+</ul>
+
+<h2 id="actor">An Actor That Explores Just Enough</h2>
+<p>The actor maximizes return while staying random enough to explore, through an entropy bonus. The difficulty is the scale. "The correct scale for this regularizer depends both on the scale and frequency of rewards": a fixed \(\eta\) is far too large if returns are in the thousands (the agent stays random) and may be too small if returns are tiny. The paper's goal is subtle: "explore more if rewards are sparse and exploit more if rewards are dense or nearby", while not being "influenced by arbitrary scaling of rewards". That "requires normalizing the return scale while preserving information about reward frequency".</p>
+<div class="keyeq"><span class="label">Actor loss and return scale (Eq. 6-7)</span>
+$$ \mathcal{L}(\theta) = -\sum_{t=1}^{T}\Big[\,\mathrm{sg}\Big(\frac{R^\lambda_t - \class{m-purple}{v_\psi(s_t)}}{\max(1, S)}\Big)\ln \pi_\theta(\class{m-pink}{a_t}\mid s_t) \;+\; \eta\,\mathrm{H}\big[\pi_\theta(\class{m-pink}{a_t}\mid s_t)\big]\Big] \tag{6} $$
+$$ S = \mathrm{EMA}\Big(\mathrm{Per}(R^\lambda_t, 95) - \mathrm{Per}(R^\lambda_t, 5),\; 0.99\Big) \tag{7} $$
+</div>
+<p>Here \(\eta = 3\times 10^{-4}\) and the EMA decay is 0.99. (We added the square brackets to make clear that the leading minus applies to both terms: we <em>maximize</em> normalized advantage times log-probability <em>and</em> entropy.) Each piece has a reason:</p>
+<ul>
+<li><strong>REINFORCE with a baseline.</strong> The gradient is \(\nabla_\theta \ln \pi_\theta\) weighted by the advantage \(R^\lambda_t - v_\psi(s_t)\), with a stop-gradient because the advantage is a fixed weight. It works "for both discrete and continuous actions" and needs no gradient through the world model.</li>
+<li><strong>Divide by a return range, not a standard deviation.</strong> Returns are scaled to lie roughly in \([0, 1]\). The offset does not matter ("subtracting an offset from the returns does not change the actor gradient"), so dividing by the range \(S\) is enough.</li>
+<li><strong>Percentiles, not min and max.</strong> "The return distribution can be multi-modal and include outliers", e.g. randomized levels where some episodes allow far higher returns. The 5th to 95th percentile range ignores those outliers, and the EMA with decay 0.99 smooths the estimate across batches.</li>
+<li><strong>\(\max(1, S)\): only shrink, never amplify.</strong> "To avoid amplifying noise from function approximation under sparse rewards, we only scale down large return magnitudes but leave small returns below the threshold of \(L = 1\) untouched." If rewards are sparse and the agent has not found any yet, \(S\) is tiny, the advantages stay tiny, the entropy term dominates, and the agent keeps exploring. Once returns are large, they are scaled into \([0,1]\) and \(\eta = 3\times 10^{-4}\) is small relative to them, so the agent exploits.</li>
+</ul>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 260" role="img" aria-label="Return normalization in two regimes: dense rewards with a wide percentile range are divided by the range; sparse rewards with a tiny range are left untouched because of max(1, S)">
+    <text x="175" y="22" text-anchor="middle" class="t-lg">Dense rewards</text>
+    <line class="ln" x1="30" y1="170" x2="320" y2="170"/>
+    <g class="f-purple">
+      <rect x="40" y="155" width="18" height="15"/><rect x="62" y="140" width="18" height="30"/><rect x="84" y="120" width="18" height="50"/><rect x="106" y="100" width="18" height="70"/>
+      <rect x="128" y="85" width="18" height="85"/><rect x="150" y="80" width="18" height="90"/><rect x="172" y="90" width="18" height="80"/><rect x="194" y="105" width="18" height="65"/>
+      <rect x="216" y="120" width="18" height="50"/><rect x="238" y="135" width="18" height="35"/><rect x="260" y="150" width="18" height="20"/><rect x="292" y="162" width="18" height="8"/>
+    </g>
+    <line class="s-orange" x1="62" y1="50" x2="62" y2="178"/>
+    <line class="s-orange" x1="270" y1="50" x2="270" y2="178"/>
+    <text x="62" y="44" text-anchor="middle" class="t-sm">Per₅ = 2</text>
+    <text x="270" y="44" text-anchor="middle" class="t-sm">Per₉₅ = 52</text>
+    <text x="301" y="155" text-anchor="middle" class="t-sm">outlier</text>
+    <text x="175" y="200" text-anchor="middle">S = 50 → divide advantages by 50</text>
+    <text x="175" y="222" text-anchor="middle" class="t-sm t-muted">returns land in roughly [0, 1]; entropy</text>
+    <text x="175" y="240" text-anchor="middle" class="t-sm t-muted">bonus 3e-4 is small → exploit</text>
+    <text x="525" y="22" text-anchor="middle" class="t-lg">Sparse rewards (none found yet)</text>
+    <line class="ln" x1="380" y1="170" x2="670" y2="170"/>
+    <rect class="f-purple" x="500" y="60" width="22" height="110"/>
+    <rect class="f-purple" x="524" y="158" width="22" height="12"/>
+    <line class="s-orange" x1="502" y1="50" x2="502" y2="178"/>
+    <line class="s-orange" x1="540" y1="50" x2="540" y2="178"/>
+    <text x="470" y="44" text-anchor="middle" class="t-sm">Per₅ ≈ 0</text>
+    <text x="580" y="44" text-anchor="middle" class="t-sm">Per₉₅ ≈ 0.05</text>
+    <text x="525" y="200" text-anchor="middle">S = 0.05 → max(1, S) = 1, no scaling</text>
+    <text x="525" y="222" text-anchor="middle" class="t-sm t-muted">small advantages stay small; entropy</text>
+    <text x="525" y="240" text-anchor="middle" class="t-sm t-muted">term dominates → keep exploring</text>
+  </svg>
+  </div>
+  <figcaption>Return normalization in two regimes. Dividing by the 5th-95th percentile range tames large returns; the max(1, S) floor stops the method from blowing up the noise when rewards are sparse.</figcaption>
+</figure>
+
+<p>The paper also explains why the obvious alternatives failed. <strong>Advantage normalization</strong> (as in PPO) "puts a fixed amount of emphasis on maximizing returns over entropy regardless of whether rewards are within reach"; scaling up tiny advantages under sparse rewards "can amplify noise that outweighs the entropy regularizer and stagnates exploration". <strong>Normalizing by the standard deviation</strong> of rewards or returns "can fail under sparse rewards where their standard deviation is near zero, drastically amplifying rewards regardless of their size". <strong>Constrained entropy targets</strong> (as in SAC's automatic temperature) are robust but explore slowly under sparse rewards and converge lower under dense ones. "We did not find stable hyperparameters across domains for these approaches."</p>
+<div class="analogy"><span class="label">Robot example</span><p>Consider peg insertion with a sparse reward of 1 on success. Early on, every imagined return is near 0, so \(S \approx 0\) and \(\max(1,S) = 1\): advantages are on the order of critic noise (say 0.01), smaller than or comparable to the entropy bonus, and the policy keeps trying varied approach angles. Now switch the same robot to a dense shaped reward in millimetres of remaining distance, with returns in the hundreds. \(S\) becomes large, advantages are divided by it, and the same \(\eta\) now barely matters, so the policy sharpens. No re-tuning in between.</p></div>
+
+<dl class="qa">
+<dt>Check: During imagination, which distribution produces \(z_{t+1}\), and why not the encoder?</dt>
+<dd>The dynamics predictor (prior) \(p_\phi(z_{t+1}\mid h_{t+1})\). The encoder needs an observation \(x_{t+1}\), which does not exist in a dream.</dd>
+<dt>Check: Both KL terms in Eq. (3) have the same value. What differs?</dt>
+<dd>Where the gradient goes: \(\mathcal{L}_{\text{dyn}}\) updates only the prior side (weight 1), \(\mathcal{L}_{\text{rep}}\) only the posterior side (weight 0.1). Free bits switch both off below 1 nat.</dd>
+<dt>Check: Why would a squared-error critic fail on Atari but a two-hot critic not?</dt>
+<dd>Squared-error gradients scale with the target (returns up to ~10⁶), so learning rates tuned for one game explode on another. Two-hot cross-entropy gradients are \(p - y\), bounded in \([-1, 1]\) for any target size.</dd>
+<dt>Check: Returns in a batch have \(\mathrm{Per}_5 = 0\), \(\mathrm{Per}_{95} = 0.3\). What is the advantage divisor?</dt>
+<dd>\(\max(1, 0.3) = 1\) (assuming the EMA has settled near 0.3): advantages are left unscaled.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math">The Math, Fully Derived</h2>
+<p>We now derive every equation of the method: why the world-model loss is an ELBO in disguise, what the stop-gradients and free bits do to its gradient, why unimix bounds the KL, the λ-return with continue flags, why symlog and two-hot are scale-robust, and what the normalized actor loss really optimizes. Notation recap:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Symbol</th><th>Meaning</th><th>Symbol</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>\(\class{m-blue}{x_t}\)</td><td>observation (image and/or vector)</td><td>\(\phi\)</td><td>world-model parameters</td></tr>
+<tr><td>\(\class{m-green}{h_t}\)</td><td>deterministic GRU state</td><td>\(\theta\)</td><td>actor parameters</td></tr>
+<tr><td>\(\class{m-orange}{z_t}\)</td><td>stochastic latent (categoricals)</td><td>\(\psi\)</td><td>critic parameters</td></tr>
+<tr><td>\(s_t = (\class{m-green}{h_t}, \class{m-orange}{z_t})\)</td><td>model state</td><td>\(\mathrm{sg}(\cdot)\)</td><td>stop-gradient</td></tr>
+<tr><td>\(\class{m-pink}{a_t}\)</td><td>action</td><td>\(\class{m-purple}{r_t}, c_t\)</td><td>reward, continue flag arriving with \(\class{m-blue}{x_t}\)</td></tr>
+<tr><td>\(\class{m-purple}{v_t}\)</td><td>critic mean \(\mathbb{E}[v_\psi(\cdot\mid s_t)]\)</td><td>\(R^\lambda_t\)</td><td>λ-return target</td></tr>
+</tbody></table></div>
+
+<h3 id="d-elbo">1. The world-model loss is a reweighted sequential ELBO</h3>
+<p>Bundle everything the model must predict at step \(t\) into \(o_t = (\class{m-blue}{x_t}, \class{m-purple}{r_t}, c_t)\). The RSSM defines a generative model given the actions. Because \(\class{m-green}{h_t} = f_\phi(\class{m-green}{h_{t-1}}, \class{m-orange}{z_{t-1}}, \class{m-pink}{a_{t-1}})\) is a <em>deterministic</em> function of \(\class{m-orange}{z_{\lt t}}\) and \(\class{m-pink}{a_{\lt t}}\), conditioning on \(\class{m-green}{h_t}\) is the same as conditioning on that history.</p>
+<ol class="deriv">
+  <li>$$ p_\phi(o_{1:T}, \class{m-orange}{z_{1:T}}\mid \class{m-pink}{a_{1:T}}) = \prod_{t=1}^{T} p_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t})\; p_\phi(o_t\mid \class{m-green}{h_t}, \class{m-orange}{z_t}) $$<p class="why">Chain rule of probability over time; each latent depends on the past only through \(h_t\), each output only on the current state.</p></li>
+  <li>$$ q_\phi(\class{m-orange}{z_{1:T}}\mid \class{m-blue}{x_{1:T}}, \class{m-pink}{a_{1:T}}) = \prod_{t=1}^{T} q_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t}, \class{m-blue}{x_t}) $$<p class="why">The approximate posterior is the encoder applied step by step, a filter that sees the past (through \(h_t\)) and the current frame.</p></li>
+  <li>$$ \ln p_\phi(o_{1:T}\mid \class{m-pink}{a_{1:T}}) \ge \mathbb{E}_{q_\phi}\Big[\ln p_\phi(o_{1:T}, \class{m-orange}{z_{1:T}}\mid \class{m-pink}{a_{1:T}}) - \ln q_\phi(\class{m-orange}{z_{1:T}}\mid \class{m-blue}{x_{1:T}}, \class{m-pink}{a_{1:T}})\Big] $$<p class="why">The same Jensen step as the single-variable ELBO in the primer, now with the whole latent sequence as \(z\).</p></li>
+  <li>$$ = \sum_{t=1}^{T}\mathbb{E}_{q_\phi}\Big[\ln p_\phi(o_t\mid \class{m-green}{h_t},\class{m-orange}{z_t}) + \ln p_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t}) - \ln q_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t},\class{m-blue}{x_t})\Big] $$<p class="why">Insert the products from steps 1-2; the log of a product is a sum, and the expectation is linear.</p></li>
+  <li>$$ = \sum_{t=1}^{T}\Big(\mathbb{E}_{q_\phi}\big[\ln p_\phi(o_t\mid \class{m-green}{h_t},\class{m-orange}{z_t})\big] - \mathbb{E}_{q_\phi(\class{m-orange}{z_{\lt t}})}\Big[D_{\mathrm{KL}}\big(q_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t},\class{m-blue}{x_t})\,\big\|\,p_\phi(\class{m-orange}{z_t}\mid \class{m-green}{h_t})\big)\Big]\Big) $$<p class="why">For fixed earlier latents (fixed \(h_t\)), averaging \(\ln p(z_t\mid h_t) - \ln q(z_t\mid h_t, x_t)\) over \(z_t \sim q\) is minus the KL. Later latents do not appear in step \(t\)'s terms, so they integrate out.</p></li>
+  <li>$$ -\mathrm{ELBO} = \mathbb{E}_{q_\phi}\Big[\sum_{t=1}^{T}\Big(\underbrace{-\ln p_\phi(\class{m-blue}{x_t}\mid s_t) - \ln p_\phi(\class{m-purple}{r_t}\mid s_t) - \ln p_\phi(c_t\mid s_t)}_{\mathcal{L}_{\text{pred}}} + D_{\mathrm{KL}}\big(q_\phi\,\|\,p_\phi\big)\Big)\Big] $$<p class="why">Assume the three outputs are conditionally independent given the state (separate heads), so \(\ln p(o_t\mid s_t)\) splits into three terms. Negate to get a loss.</p></li>
+</ol>
+<p>So the standard ELBO loss is \(\mathcal{L}_{\text{pred}} + \mathrm{KL}\). Now look at what the stop-gradients do. Write the KL as a function of two parameter "slots", \(F(\phi_q, \phi_p) = D_{\mathrm{KL}}(q_{\phi_q}\|p_{\phi_p})\), where both slots are really the same \(\phi\).</p>
+<ol class="deriv">
+  <li>$$ \nabla_\phi D_{\mathrm{KL}}(q_\phi\|p_\phi) = \underbrace{\frac{\partial F}{\partial \phi_q}}_{\nabla_\phi D_{\mathrm{KL}}(q_\phi\,\|\,\mathrm{sg}(p_\phi))} + \underbrace{\frac{\partial F}{\partial \phi_p}}_{\nabla_\phi D_{\mathrm{KL}}(\mathrm{sg}(q_\phi)\,\|\,p_\phi)} $$<p class="why">Multivariable chain rule: the total derivative is the sum of the partial derivatives through each place \(\phi\) appears. Freezing one slot with \(\mathrm{sg}\) keeps exactly one partial.</p></li>
+  <li>$$ \nabla_\phi\big[\beta_{\text{dyn}}\, D_{\mathrm{KL}}(\mathrm{sg}(q)\|p) + \beta_{\text{rep}}\, D_{\mathrm{KL}}(q\|\mathrm{sg}(p))\big] = \beta_{\text{dyn}}\frac{\partial F}{\partial \phi_p} + \beta_{\text{rep}}\frac{\partial F}{\partial \phi_q} $$<p class="why">Apply the previous line term by term.</p></li>
+</ol>
+<p>With \(\beta_{\text{dyn}} = \beta_{\text{rep}} = 1\) and no clipping we would recover the exact ELBO gradient. DreamerV3 keeps the <em>direction</em> of the KL (\(q\) first, \(p\) second, in both terms) and only re-weights the two gradient paths: the prior is pulled toward the posterior at full strength, the posterior toward the prior at one tenth. This is DreamerV2's "KL balancing" (there: \(\alpha = 0.8\) on the prior side, \(1-\alpha = 0.2\) on the posterior side, times an overall \(\beta\)), now with a 10 : 1 ratio and combined with free bits. It is therefore an ELBO <em>variant</em>, not a bound: the reweighted, clipped objective no longer lower-bounds \(\ln p(o_{1:T})\) exactly, but every term still has the ELBO's meaning.</p>
+
+<h3 id="d-freebits">2. What free bits do to the gradient</h3>
+<ol class="deriv">
+  <li>$$ \nabla_\phi \max\big(1, D_{\mathrm{KL}}\big) = \begin{cases} \nabla_\phi D_{\mathrm{KL}} & \text{if } D_{\mathrm{KL}} \gt 1\\ 0 & \text{if } D_{\mathrm{KL}} \lt 1\end{cases} $$<p class="why">\(\max(1, u)\) has slope 1 in \(u\) above the threshold and slope 0 below it (the kink at exactly 1 has measure zero in practice).</p></li>
+</ol>
+<p>So below 1 nat per time step, the KL terms disappear from the gradient and the representation is shaped only by the prediction loss. This is the opposite of what a large \(\beta\) does: instead of always squeezing information out of \(z_t\), it lets \(z_t\) carry about 1 nat of "surprise" per step for free, which is plenty for most frames, and only regularizes beyond that.</p>
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="The free-bits loss max(1, KL) as a function of KL: flat at 1 below one nat, then the identity">
+    <line class="ln" x1="80" y1="170" x2="420" y2="170" marker-end="url(#ah)"/>
+    <line class="ln" x1="80" y1="170" x2="80" y2="20" marker-end="url(#ah)"/>
+    <line class="ln-muted" x1="80" y1="70" x2="380" y2="70"/>
+    <polyline class="s-purple" points="80,120 180,120 380,20"/>
+    <polyline class="s-orange" points="80,170 180,120" stroke-dasharray="5 4"/>
+    <line class="ln-muted" x1="180" y1="120" x2="180" y2="170"/>
+    <text x="180" y="188" text-anchor="middle" class="t-sm">1 nat</text>
+    <text x="420" y="188" text-anchor="end" class="t-sm">KL</text>
+    <text x="70" y="124" text-anchor="end" class="t-sm">1</text>
+    <text x="130" y="110" text-anchor="middle" class="t-sm">flat: zero gradient</text>
+    <text x="300" y="52" text-anchor="middle" class="t-sm">slope 1: normal KL gradient</text>
+    <text x="470" y="80" class="t-sm">purple: max(1, KL)</text>
+    <text x="470" y="102" class="t-sm">dashed orange: plain KL below 1</text>
+    <text x="470" y="124" class="t-sm">(would keep pushing toward 0)</text>
+  </svg>
+  <figcaption>Free bits clip the KL loss from below at 1 nat. The model is never punished for keeping up to 1 nat of information per step in its latents.</figcaption>
+</figure>
+
+<h3 id="d-unimix">3. Why 1% unimix keeps the KL bounded</h3>
+<p>Let \(p\) be a categorical over \(K\) classes with unimix, so \(p_k \ge \epsilon/K\) with \(\epsilon = 0.01\). For any \(q\):</p>
+<ol class="deriv">
+  <li>$$ D_{\mathrm{KL}}(q\|p) = \sum_k q_k \ln q_k \; - \; \sum_k q_k \ln p_k $$<p class="why">Split the log of the ratio.</p></li>
+  <li>$$ \le 0 \; + \; \sum_k q_k \ln\frac{K}{\epsilon} = \ln\frac{K}{\epsilon} $$<p class="why">The first sum is minus the entropy of \(q\), which is \(\le 0\). In the second, \(-\ln p_k \le -\ln(\epsilon/K)\) for every class, and the \(q_k\) sum to 1.</p></li>
+</ol>
+<p>For \(K = 64\) codes: at most \(\ln(6400) = 8.76\) nats per latent variable, and at most \(32 \times 8.76 \approx 280\) nats for 32 latents. Without unimix, a prior that is confidently wrong (\(p_k \to 0\) on the class the posterior picks) gives an unbounded KL and an exploding gradient: those are the "spikes in the KL losses" the paper reports. The same floor keeps \(\ln \pi_\theta(a\mid s)\) finite for the actor's categorical actions.</p>
+
+<h3 id="d-lambda">4. The λ-return with continue flags</h3>
+<p>In imagination, the world model predicts a continue probability \(c_{t+1}\) for each step. With continuation, the n-step return becomes</p>
+$$ G^{(n)}_t = \sum_{k=1}^{n}\Big(\gamma^{k-1}\prod_{j=1}^{k-1} c_{t+j}\Big)\class{m-purple}{r_{t+k}} + \gamma^{n}\Big(\prod_{j=1}^{n} c_{t+j}\Big)\class{m-purple}{v_{t+n}}, $$
+<p>since a reward or value \(k\) steps ahead only counts if every step before it continued. Repeating the primer's derivation with the one-step identity \(G^{(n)}_t = \class{m-purple}{r_{t+1}} + \gamma c_{t+1} G^{(n-1)}_{t+1}\) (and \(G^{(1)}_t = r_{t+1} + \gamma c_{t+1} v_{t+1}\)) gives exactly Eq. (5): every \(\gamma\) picks up the continue flag of the step it crosses. The base case \(R^\lambda_H = \class{m-purple}{v_H}\) assigns the leftover weight \(\lambda^{H-t-1}\) to the longest return available inside the imagined trajectory, as in DreamerV1's Eq. (6): \(V_\lambda = (1-\lambda)\sum_{n=1}^{H-1}\lambda^{n-1}V^n_N + \lambda^{H-1}V^H_N\).</p>
+
+<h3 id="d-symlog">5. Why the symlog squared error is scale-robust</h3>
+<p>For vector observations, the network predicts in symlog space (Eq. 8):</p>
+<div class="keyeq"><span class="label">symlog squared error (Eq. 8)</span>
+$$ \mathcal{L}(\theta) = \tfrac12\big(f(x,\theta) - \mathrm{symlog}(y)\big)^2, \qquad \hat y = \mathrm{symexp}\big(f(x,\theta)\big). \tag{8} $$
+</div>
+<ol class="deriv">
+  <li>$$ \mathrm{symexp}(\mathrm{symlog}(y)) = \mathrm{sign}(y)\big(e^{\ln(|y|+1)} - 1\big) = \mathrm{sign}(y)\,|y| = y $$<p class="why">symlog keeps the sign and maps \(|y| \mapsto \ln(|y|+1)\); exponentiating and subtracting 1 undoes it, so symexp is the exact inverse.</p></li>
+  <li>$$ \frac{\partial \mathcal{L}}{\partial f} = f - \mathrm{symlog}(y), \qquad \big|\mathrm{symlog}(y)\big| = \ln(|y|+1) $$<p class="why">Derivative of a half square. The error signal is measured in log-magnitude units, so a target of \(10^4\) contributes at most about 9.2 to the gradient instead of \(10^4\).</p></li>
+  <li>$$ \frac{d}{dy}\mathrm{symlog}(y) = \frac{1}{|y|+1} \quad\Rightarrow\quad \mathrm{symlog}(y) = y - \tfrac{1}{2}y\,|y| + O(|y|^3) \text{ near } 0 $$<p class="why">For small targets the transform is nearly the identity, so learning of "targets that are already small enough" is unaffected.</p></li>
+</ol>
+<p>Unlike the plain logarithm, symlog is defined for negative values and at zero, and unlike normalization by running statistics it is a fixed function, so it adds no non-stationarity. The paper applies it to vector observations "both for the encoder inputs and the decoder targets". One caveat: minimizing squared error in symlog space estimates the mean of \(\mathrm{symlog}(y)\), not of \(y\). That is fine for (nearly) deterministic targets like observations, and it is exactly why the paper uses the two-hot loss instead for "potentially stochastic targets, such as rewards or returns".</p>
+
+<h3 id="d-twohot">6. Two-hot: exact encoding, bounded gradients, unbiased mean</h3>
+<p>Take bins \(b_1\lt\dots\lt b_K\) and \(b_k \le y \lt b_{k+1}\). The paper's Eq. 12 gives \(w_k = \frac{b_{k+1}-y}{b_{k+1}-b_k}\), \(w_{k+1} = \frac{y-b_k}{b_{k+1}-b_k}\).</p>
+<ol class="deriv">
+  <li>$$ w_k + w_{k+1} = \frac{(b_{k+1}-y) + (y - b_k)}{b_{k+1}-b_k} = 1 $$<p class="why">The two weights form a valid probability vector.</p></li>
+  <li>$$ w_k b_k + w_{k+1}b_{k+1} = \frac{(b_{k+1}-y)b_k + (y-b_k)b_{k+1}}{b_{k+1}-b_k} = \frac{y\,(b_{k+1}-b_k)}{b_{k+1}-b_k} = y $$<p class="why">The \(b_k b_{k+1}\) terms cancel. The two-hot encoding preserves the value exactly: its "mean bin" is \(y\).</p></li>
+</ol>
+<p>Now the loss \(\mathcal{L} = -\sum_i y_i \ln p_i\) with \(p = \mathrm{softmax}(\ell)\) and two-hot target \(y\):</p>
+<ol class="deriv">
+  <li>$$ \ln p_i = \ell_i - \ln\sum_j e^{\ell_j} \quad\Rightarrow\quad \frac{\partial \ln p_i}{\partial \ell_m} = \mathbb{1}[i=m] - p_m $$<p class="why">Differentiate the log-softmax; the log-sum-exp's derivative is the softmax itself.</p></li>
+  <li>$$ \frac{\partial \mathcal{L}}{\partial \ell_m} = -\sum_i y_i\big(\mathbb{1}[i=m] - p_m\big) = -y_m + p_m\sum_i y_i = p_m - y_m $$<p class="why">Use \(\sum_i y_i = 1\) from the previous derivation.</p></li>
+</ol>
+<p>Every logit gradient lies in \([-1, 1]\), whether the target return is 0.3 or 300,000. This is the precise sense in which the loss "decouples the size of the gradients from the size of the targets". Finally, what does the critic learn when the target \(Y\) is random (the λ-return varies from one imagined rollout to another)?</p>
+<ol class="deriv">
+  <li>$$ \mathbb{E}_Y\big[\mathcal{L}\big] = -\sum_i \mathbb{E}\big[\mathrm{twohot}(Y)_i\big]\ln p_i \quad\text{is minimized at}\quad p^\star = \mathbb{E}\big[\mathrm{twohot}(Y)\big] $$<p class="why">Cross-entropy \(-\sum_i \bar y_i \ln p_i\) over distributions \(p\) is minimized at \(p = \bar y\) (Gibbs' inequality: the gap is \(D_{\mathrm{KL}}(\bar y\|p) \ge 0\)).</p></li>
+  <li>$$ \sum_i p^\star_i b_i = \mathbb{E}\Big[\sum_i \mathrm{twohot}(Y)_i\, b_i\Big] = \mathbb{E}[Y] $$<p class="why">Linearity of expectation plus the exact-encoding property above.</p></li>
+</ol>
+<p>So the read-out \(\hat y = \mathrm{softmax}(f)^\top B\) of an optimal critic is the expected return, which is the value function we want, and the full softmax is a histogram of the return distribution. (The first arXiv version of the paper interpolated in symlog space, \(\mathrm{twohot}(\mathrm{symlog}(y))\) with read-out \(\mathrm{symexp}(\cdot)\); the v2 formulation above interpolates between symexp-spaced bins in raw units, which is what makes the mean-preservation argument exact.)</p>
+
+<h3 id="d-actor">7. The actor gradient, the baseline and what \(\max(1,S)\) means</h3>
+<p>Write \(A_t = R^\lambda_t - \class{m-purple}{v_\psi(s_t)}\) and \(\sigma = \max(1, S)\). Because of the stop-gradient, \(A_t/\sigma\) is a constant weight.</p>
+<ol class="deriv">
+  <li>$$ \nabla_\theta \mathcal{L}(\theta) = -\sum_{t}\Big[\frac{A_t}{\sigma}\,\nabla_\theta \ln \pi_\theta(\class{m-pink}{a_t}\mid s_t) + \eta\,\nabla_\theta \mathrm{H}\big[\pi_\theta(\cdot\mid s_t)\big]\Big] $$<p class="why">The stop-gradient removes any dependence of the weight on \(\theta\); the entropy is differentiated analytically.</p></li>
+  <li>$$ \mathbb{E}_{\class{m-pink}{a}\sim\pi_\theta}\big[\class{m-purple}{v_\psi(s_t)}\,\nabla_\theta\ln\pi_\theta(\class{m-pink}{a}\mid s_t)\big] = \class{m-purple}{v_\psi(s_t)}\,\nabla_\theta \sum_a \pi_\theta(a\mid s_t) = 0 $$<p class="why">The baseline does not depend on the action, and probabilities sum to 1. The same argument shows that adding any constant offset to all returns leaves the expected gradient unchanged, which is why only the range \(S\), not an offset, is needed.</p></li>
+  <li>$$ \sigma\,\nabla_\theta\mathcal{L} = -\sum_t\Big[A_t\,\nabla_\theta\ln\pi_\theta + (\eta\,\sigma)\,\nabla_\theta \mathrm{H}\big[\pi_\theta\big]\Big] $$<p class="why">Multiply through by the positive constant \(\sigma\): the direction of the update is unchanged (step size is handled by the optimizer).</p></li>
+</ol>
+<p>The last line is the clearest way to read Eq. (6). In raw reward units, the effective entropy weight is \(\eta\cdot\max(1,S)\):</p>
+<ul>
+<li>when returns span a large range (\(S \gg 1\)), the entropy weight grows proportionally, so the balance between "earn return" and "stay random" is <strong>invariant to reward scale</strong>;</li>
+<li>when returns span less than 1 (\(S \lt 1\)), the entropy weight is fixed at \(\eta\) in raw units, so small or absent returns cannot be blown up into large, noisy advantages, and the policy stays exploratory.</li>
+</ul>
+<p>The threshold \(L = 1\) is an absolute scale in reward units; this is the one place where DreamerV3 implicitly assumes that "meaningful" returns are of order 1 or more. Minecraft's +1 per milestone and the -0.01 per lost heart fit this convention well.</p>
+
+<dl class="qa">
+<dt>Check: Setting \(\beta_{\text{dyn}} = \beta_{\text{rep}} = 1\) and removing the \(\max\), which objective's gradient do we recover?</dt>
+<dd>The exact negative sequential ELBO (Part 3, derivation 1), because the two stop-gradient terms add up to the full KL gradient.</dd>
+<dt>Check: A unimix prior over 32 classes is confidently wrong. What is the largest possible KL for that latent?</dt>
+<dd>\(\ln(32/0.01) = 8.07\) nats.</dd>
+<dt>Check: A two-hot critic outputs probability 0.5 on bin 1.72 and 0.5 on bin 6.39. What value does it predict, and what is the logit gradient on bin 6.39 if the target two-hot puts 0.27 there?</dt>
+<dd>\(\hat y = 0.5(1.72 + 6.39) = 4.06\); gradient \(p - y = 0.5 - 0.27 = 0.23\).</dd>
+<dt>Check: Why is a symlog squared error fine for image or joint-state reconstruction but not for returns?</dt>
+<dd>It estimates the mean in symlog space, which is biased for random targets. Observations are nearly deterministic given the state; returns are not, so they get the two-hot loss, whose optimum has the correct mean.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training and Acting: The Full Algorithm</h2>
+<p>Here is everything from Parts 1-3 in one place. The paper presents the method in prose; the pseudocode below is our condensation of it (with batch sizes and constants from Table 4 and the Methods).</p>
+<pre class="algo"><code>Algorithm 1  DreamerV3 training (one agent, one GPU)
+ 1: init world model φ, actor θ, critic ψ, slow critic ψ' ← ψ, return scale S ← 0
+ 2: zero-init the output layers of the reward head and the critic
+ 3: while env steps &lt; budget:
+ 4:   ACT in 16 envs: update posterior state s_t = (h_t, z_t) from x_t,
+ 5:        sample a_t ~ π_θ(·|s_t), store (x_t, a_t, r_t, c_t) and latents in replay (5e6)
+ 6:   every B·T·action_repeat / replay_ratio env steps:
+ 7:     batch ← 16 sequences × 64 steps (online queue first, then uniform replay)
+ 8:     # world model
+ 9:     run RSSM over batch from stored latents → priors p(z_t|h_t), posteriors q(z_t|h_t,x_t)
+10:     L_wm = Σ_t [ L_pred + 1.0·max(1, KL[sg(q)‖p]) + 0.1·max(1, KL[q‖sg(p)]) ]
+11:     update φ with AGC(0.3) + LaProp(lr 4e-5, ε 1e-20); write fresh latents back to replay
+12:     # imagination from all 16·64 = 1,024 posterior states (gradients stopped)
+13:     for k = 1..15: a ~ π_θ(s); h ← f_φ(h, z, a); z ~ p_φ(z|h); read r, c from heads
+14:     v_t ← critic mean on all 16 states; compute R^λ backward with γ = 0.997, λ = 0.95
+15:     S ← 0.99·S + 0.01·(Per(R^λ, 95) − Per(R^λ, 5))
+16:     L_actor  = −Σ_t [ sg((R^λ_t − v_t) / max(1, S))·ln π_θ(a_t|s_t) + 3e-4·H[π_θ(·|s_t)] ]
+17:     L_critic = −Σ_t ln p_ψ(R^λ_t | s_t)                    (two-hot, imagined, weight 1)
+18:               + slow-critic regularizer (weight 1) + replay λ-return loss (weight 0.3)
+19:     update θ, ψ (same optimizer);  ψ' ← 0.98·ψ' + 0.02·ψ
+</code></pre>
+<p>Acting is simple because there is no planner. On a robot running at its control rate, inference is one filter step and one policy sample:</p>
+<pre class="algo"><code>Algorithm 2  Acting with a trained Dreamer
+ 1: h ← h_0, z ← z_0, a ← 0
+ 2: loop at the control frequency:
+ 3:     x ← sensors (image resized to 64×64; vector readings → symlog)
+ 4:     h ← f_φ(h, z, a)                  # GRU step with the previous latent and action
+ 5:     z ~ q_φ(z | h, x)                 # posterior: fold in the new observation
+ 6:     a ~ π_θ(a | h, z)                 # actor; no lookahead planning
+ 7:     send a to the robot
+</code></pre>
+
+<h3 id="hparams">Hyperparameters</h3>
+<p>The same values are used "across all benchmarks, including proprioceptive and visual inputs, continuous and discrete actions, and 2D and 3D domains", with no annealing, prioritized replay, weight decay or dropout (Table 4):</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Symbol</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Replay capacity</td><td></td><td>5 × 10⁶</td></tr>
+<tr><td>Batch size / batch length</td><td>B / T</td><td>16 / 64</td></tr>
+<tr><td>Activation</td><td></td><td>RMSNorm + SiLU</td></tr>
+<tr><td>Learning rate</td><td></td><td>4 × 10⁻⁵</td></tr>
+<tr><td>Gradient clipping / optimizer</td><td></td><td>AGC(0.3) / LaProp(ε = 10⁻²⁰)</td></tr>
+<tr><td>Prediction, dynamics, representation loss scales</td><td>β<sub>pred</sub>, β<sub>dyn</sub>, β<sub>rep</sub></td><td>1, 1, 0.1</td></tr>
+<tr><td>Latent unimix / free nats</td><td></td><td>1% / 1</td></tr>
+<tr><td>Imagination horizon</td><td>H</td><td>15</td></tr>
+<tr><td>Discount horizon</td><td>1/(1−γ)</td><td>333</td></tr>
+<tr><td>Return lambda</td><td>λ</td><td>0.95</td></tr>
+<tr><td>Critic loss scale / replay critic loss scale</td><td>β<sub>val</sub> / β<sub>repval</sub></td><td>1 / 0.3</td></tr>
+<tr><td>Critic EMA regularizer / decay</td><td></td><td>1 / 0.98</td></tr>
+<tr><td>Actor loss scale / entropy regularizer</td><td>β<sub>pol</sub> / η</td><td>1 / 3 × 10⁻⁴</td></tr>
+<tr><td>Actor unimix</td><td></td><td>1%</td></tr>
+<tr><td>RetNorm scale / limit / decay</td><td>S / L</td><td>Per(R,95) − Per(R,5) / 1 / 0.99</td></tr>
+</tbody></table></div>
+<p>Two practical notes from the Methods. <strong>AGC</strong> (adaptive gradient clipping) clips each tensor's gradient when it exceeds 30% of that weight matrix's norm, which "decouples the clipping threshold from the loss scales". <strong>LaProp</strong> normalizes gradients by RMSProp first and applies momentum afterward (Adam does both on raw gradients), which "allows for a smaller epsilon and avoids occasional instabilities". What does vary per benchmark is the compute budget, not the algorithm:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Benchmark</th><th class="num">Tasks</th><th class="num">Env steps</th><th class="num">Action repeat</th><th class="num">Envs</th><th class="num">Replay ratio</th><th class="num">GPU days</th><th class="num">Model</th></tr></thead>
+<tbody>
+<tr><td>Minecraft</td><td class="num">1</td><td class="num">100M</td><td class="num">1</td><td class="num">64</td><td class="num">32</td><td class="num">8.9</td><td class="num">200M</td></tr>
+<tr><td>DMLab</td><td class="num">30</td><td class="num">100M</td><td class="num">4</td><td class="num">16</td><td class="num">32</td><td class="num">2.9</td><td class="num">200M</td></tr>
+<tr><td>ProcGen</td><td class="num">16</td><td class="num">50M</td><td class="num">1</td><td class="num">16</td><td class="num">64</td><td class="num">16.1</td><td class="num">200M</td></tr>
+<tr><td>Atari</td><td class="num">57</td><td class="num">200M</td><td class="num">4</td><td class="num">16</td><td class="num">32</td><td class="num">7.7</td><td class="num">200M</td></tr>
+<tr><td>Atari100K</td><td class="num">26</td><td class="num">400K</td><td class="num">4</td><td class="num">1</td><td class="num">128</td><td class="num">0.1</td><td class="num">200M</td></tr>
+<tr><td>BSuite</td><td class="num">23</td><td class="num">n/a</td><td class="num">1</td><td class="num">1</td><td class="num">1024</td><td class="num">0.5</td><td class="num">200M</td></tr>
+<tr><td>Proprio Control</td><td class="num">18</td><td class="num">500K</td><td class="num">2</td><td class="num">16</td><td class="num">512</td><td class="num">0.3</td><td class="num">12M</td></tr>
+<tr><td>Visual Control</td><td class="num">20</td><td class="num">1M</td><td class="num">2</td><td class="num">16</td><td class="num">512</td><td class="num">0.1</td><td class="num">12M</td></tr>
+</tbody></table></div>
+<p>(Table 2; every agent trains on a single NVIDIA A100. On the two control suites the 12M model reaches the same performance as the 200M one and is much faster.)</p>
+
+<h2 id="results">Results</h2>
+<p>The paper compares Dreamer with the best published method on each benchmark and with a carefully tuned PPO that uses one configuration everywhere (and matches the official PPO's published ProcGen score). All numbers below are from the paper's tables.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Benchmark (budget)</th><th>Metric</th><th class="num">Dreamer</th><th>Strongest baseline(s)</th><th class="num">PPO</th></tr></thead>
+<tbody>
+<tr><td>Atari, 57 games (200M)</td><td>gamer median / mean (%)</td><td class="num">830 / 3381</td><td>MuZero 693 / 3054</td><td class="num">180 / 892</td></tr>
+<tr><td>Atari, 57 games (200M)</td><td>record mean, capped (%)</td><td class="num">38</td><td>MuZero 34</td><td class="num">21</td></tr>
+<tr><td>ProcGen, 16 games (50M)</td><td>normalized mean</td><td class="num">66.01</td><td>PPG 64.89</td><td class="num">42.80</td></tr>
+<tr><td>DMLab, 30 tasks (100M)</td><td>human mean capped (%)</td><td class="num">71.4</td><td>IMPALA at 1B: 66.3; R2D2+ at 10B: 85.4</td><td class="num">35.9</td></tr>
+<tr><td>Atari100k, 26 games (400K)</td><td>gamer mean / median (%)</td><td class="num">125 / 49</td><td>IRIS 105 / 29; TWM 96 / 51</td><td class="num">11 / 2</td></tr>
+<tr><td>Proprio Control, 18 tasks (500K)</td><td>task mean / median</td><td class="num">871 / 754</td><td>DMPO 801 / 705; D4PG 792 / 733</td><td class="num">94 / 215</td></tr>
+<tr><td>Visual Control, 20 tasks (1M)</td><td>task mean / median</td><td class="num">861 / 786</td><td>DrQ-v2 770 / 705; CURL 479 / 525</td><td class="num">94 / 206</td></tr>
+<tr><td>BSuite, 23 envs</td><td>task mean / category mean (%)</td><td class="num">66 / 63</td><td>Boot DQN 60 / 57</td><td class="num">49 / 47</td></tr>
+<tr><td>Minecraft Diamond (100M)</td><td>episode return</td><td class="num">9.1</td><td>IMPALA 7.1; Rainbow 6.3</td><td class="num">5.1</td></tr>
+</tbody></table></div>
+<p>(Tables 5-13. On DMLab the baselines are given 10× more data and still only IMPALA and R2D2+ at 10B steps score higher. On Atari100k, EfficientZero scores higher, 190% gamer mean, but uses online tree search, early resets and other protocol changes listed in Table 10.)</p>
+
+<p><strong>Minecraft.</strong> Episodes last up to 36,000 steps (30 minutes at 20 Hz) in a procedurally generated 3D world, with a +1 reward for each of 12 milestones (log, plank, stick, crafting table, wooden pickaxe, cobblestone, stone pickaxe, iron ore, furnace, iron ingot, iron pickaxe, diamond). The agent sees a 64 × 64 × 3 image plus inventory and health vectors. All 10 Dreamer seeds discovered a diamond within 100M environment steps, while IMPALA, Rainbow and PPO reached the iron pickaxe at best (Fig. 5). The paper is candid about the margin: at the end of training Dreamer obtains a diamond in 0.4% of episodes (Fig. 9). For scale, VPT reached diamonds with behavior cloning from contractor data plus RL fine-tuning on 720 GPUs for 9 days; Dreamer used 1 GPU for 9 days and no human data.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="Bar chart of Minecraft Diamond returns at 100 million steps: Dreamer 9.1, IMPALA 7.1, Rainbow 6.3, PPO 5.1">
+    <line class="ln" x1="140" y1="20" x2="140" y2="180"/>
+    <rect class="f-green" x="140" y="28" width="455" height="28"/><text x="130" y="47" text-anchor="end">Dreamer</text><text x="603" y="47">9.1</text>
+    <rect class="f-gray" x="140" y="66" width="355" height="28"/><text x="130" y="85" text-anchor="end">IMPALA</text><text x="503" y="85">7.1</text>
+    <rect class="f-gray" x="140" y="104" width="315" height="28"/><text x="130" y="123" text-anchor="end">Rainbow</text><text x="463" y="123">6.3</text>
+    <rect class="f-gray" x="140" y="142" width="255" height="28"/><text x="130" y="161" text-anchor="end">PPO</text><text x="403" y="161">5.1</text>
+    <text x="420" y="196" text-anchor="middle" class="t-sm t-muted">return at 100M steps = number of the 12 milestones reached (Table 5)</text>
+  </svg>
+  <figcaption>Minecraft Diamond at 100M environment steps. A return of 9 means the agent typically reaches iron-tier milestones; a 12 would include the diamond.</figcaption>
+</figure>
+
+<p><strong>What a robotics reader should look at.</strong> The Proprio and Visual Control suites (DeepMind Control, including manipulation-like Finger, Reacher and Ball-in-Cup tasks) are the closest to arm control. Dreamer is strongest where precise contact sequencing matters (Finger Turn Hard: 889 from joints vs D4PG's 421; 904 from pixels vs DrQ-v2's 247). It is not uniformly best: on the sparse Cartpole Swingup it scores 491 from joints vs D4PG's 752, on Hopper Stand 576 vs 762, and from pixels on Finger Spin 589 vs CURL's 880.</p>
+
+<h2 id="ablations">Ablations and Scaling</h2>
+<p>The ablations run on 14 tasks across domains (Fig. 6, curves per task in Figs. 17-18). The paper reports them as curves, so we describe their findings rather than invent numbers.</p>
+<ul>
+<li><strong>Every robustness technique helps on average</strong>, "most notably the KL objective of the world model" (KL balance and free bits), "followed by return normalization and symexp twohot regression for reward and value prediction". Observation symlog matters too. Each technique is "critical on a subset of tasks but may not affect performance on other tasks", which is exactly what you would expect from tricks whose job is to cover cases the default does not.</li>
+<li><strong>The world model's unsupervised signal carries the agent.</strong> Stopping the reconstruction gradients from shaping the representation hurts far more than stopping the reward and value gradients. Unlike MuZero-style agents that learn their representation only from task signals, "Dreamer rests predominantly on the unsupervised objective of its world model". DreamerV2 found the same on Atari: without image gradients its gamer median fell from 1.64 to 0.04 (V2 Table 2). This hints at pretraining world models on unlabeled data, e.g. video.</li>
+<li><strong>Bigger models learn faster, not just better.</strong> Across 12M to 400M parameters on Crafter and a DMLab task, performance increases monotonically, and "larger models not only increase task performance but also require less environment interaction", with all other hyperparameters (including the learning rate) unchanged.</li>
+<li><strong>More gradient steps per environment step help predictably.</strong> Replay ratios from 1 to 64 trade compute for data efficiency smoothly. For a real robot, where data is the bottleneck and GPU time is cheap, this is the relevant knob.</li>
+</ul>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<ul>
+<li><strong>No directed exploration.</strong> Entropy plus return normalization is not curiosity. On BSuite's exploration category Dreamer scores 0.01 versus Bootstrapped DQN's 0.68, and 0.00 on Deep Sea (Table 13). Diamonds in 0.4% of episodes says the same thing in Minecraft.</li>
+<li><strong>Reconstruction spends capacity on pixels.</strong> The learning-signal ablation shows reconstruction is essential, but it also means the model must explain every pixel. DreamerV2 traced its one big Atari failure (Video Pinball) to a task-relevant ball that occupies a single pixel.</li>
+<li><strong>"Fixed hyperparameters" covers the algorithm, not the budget.</strong> Model size, replay ratio, action repeat and number of environments still vary by benchmark (Table 2). These are compute decisions with predictable effects, but they are choices.</li>
+<li><strong>REINFORCE for continuous control.</strong> V3 dropped DreamerV1/V2's pathwise gradient for continuous actions in favor of one estimator everywhere. It works on the DMC suites, but the variance cost on high-dimensional action spaces (a 7-DoF arm plus gripper) is not studied separately.</li>
+<li><strong>No real robots in the paper.</strong> All experiments are simulated or games. Real-world evidence comes from DayDreamer (below), which used the earlier V2-era agent.</li>
+<li><strong>Uniform replay.</strong> The authors note that prioritized replay improved Dreamer too but was left out "for ease of implementation".</li>
+</ul>
+
+<h3 id="robots">From games to real robots: DayDreamer</h3>
+<p>The natural question for a robotics engineer is whether learning in imagination survives contact with real hardware. DayDreamer (Wu, Escontrela, Hafner, Goldberg and Abbeel, CoRL 2022) applied the Dreamer agent of that time, online and directly on four physical robots with no simulator. Per that paper, a Unitree A1 quadruped learned to roll off its back, stand up and walk from scratch in about one hour, and adapted to being pushed within about ten minutes; two robot arms (a UR5 and an xArm) learned to pick and place multiple objects from camera images and sparse rewards, approaching the performance of a human teleoperator; and a Sphero robot learned visual navigation. The ingredient that makes this practical is the one we saw in Algorithm 1: acting is cheap and decoupled from learning, so the robot keeps collecting data while the learner trains the world model and the policy in parallel. DreamerV3's contribution to that story is the removal of per-task tuning, which on a real robot is the most expensive kind of tuning there is.</p>
+
+<h2 id="connects">How It Connects</h2>
+<ul>
+<li><strong>PETS</strong> also learns a dynamics model, but plans at every step with an ensemble and the cross-entropy method over raw states. Dreamer amortizes planning into an actor, works from pixels via a latent model, and looks beyond its horizon with a critic.</li>
+<li><strong>World Models</strong> (Ha and Schmidhuber) is the ancestor: a VAE, an RNN and a small controller trained in the dream, in separate stages. Dreamer trains all parts jointly and continually, with a stochastic-deterministic latent state and an actor-critic instead of evolution.</li>
+<li><strong>AlphaZero and MuZero</strong> learn a model only through reward, value and policy targets and plan with tree search. DreamerV3 shows on Atari that a reconstruction-driven model plus a policy without search can match and exceed MuZero "while using only a fraction of the computational resources".</li>
+<li><strong>TD-MPC</strong> is the main alternative for continuous control: a latent model trained without reconstruction, used for short-horizon MPPI planning plus a value function. Comparing the two is a good way to understand what reconstruction buys and costs.</li>
+<li><strong>World Action Models (DreamZero)</strong> push world models toward large video-generation models; the Dreamer ablation that reconstruction gradients carry the representation is one argument for that direction.</li>
+<li><strong>Dynamics Randomization</strong> and <strong>Overcoming the Sim-to-Real Gap</strong> train in a hand-built simulator and worry about the gap; Dreamer learns its simulator from the real system, so the "gap" becomes model error on the data distribution it was trained on.</li>
+<li><strong>HIL-SERL</strong> and <strong>RLDG</strong> do real-robot RL with model-free, off-policy learners plus human help; DayDreamer is the model-based counterpart, and V3's robustness tricks (symlog rewards, return normalization) transfer directly to such pipelines.</li>
+<li><strong>Asymmetric Actor-Critic</strong> gives the critic privileged state; in Dreamer both actor and critic share the learned latent state, so the "privilege" is whatever the world model has inferred.</li>
+<li><strong>DPPO</strong> trains diffusion policies with REINFORCE-style policy gradients; DreamerV3's percentile return normalization is a robust alternative to the advantage normalization used there.</li>
+<li><strong>Curiosity (ICM)</strong> and <strong>Hindsight Experience Replay</strong> attack exactly the weakness Dreamer's BSuite exploration score exposes: sparse rewards that are never found by chance.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+<li>Dreamer = world model (RSSM) + critic + actor. The world model learns from replay; the actor and critic learn only from 15-step dreams in latent space; acting needs no planner.</li>
+<li>The RSSM state is a GRU memory \(h_t\) plus categorical latents \(z_t\); the prior predicts \(z_t\) from \(h_t\), the posterior also sees \(x_t\).</li>
+<li>The world-model loss is a negative sequential ELBO whose KL is split by stop-gradients into a dynamics loss (weight 1) and a representation loss (weight 0.1), each clipped at 1 free nat; 1% unimix caps the KL.</li>
+<li>Rewards and values are predicted by classification over symexp-spaced bins with two-hot targets: logit gradients stay in \([-1, 1]\) and the predicted mean is unbiased.</li>
+<li>The actor uses REINFORCE with advantages divided by \(\max(1, S)\), where \(S\) is an EMA of the 5th-95th percentile return range: scale invariance for large returns, exploration for sparse ones.</li>
+<li>One configuration across 150+ tasks; larger models and higher replay ratios help predictably; first diamonds in Minecraft from scratch.</li>
+</ul></div>
+<p>Where to go next: the <a href="https://github.com/danijar/dreamerv3">official DreamerV3 code</a> (JAX) is compact and readable, and the best place to check details the paper leaves out (number of latents, bin count, the continuous action distribution). DayDreamer is the real-robot reference. Plan2Explore and Director (also from Hafner and colleagues) add directed exploration and hierarchy on top of the same world model. TD-MPC2 is the strongest planning-based counterpart for continuous control. If you build a robot learner on DreamerV3, the two knobs worth spending compute on are the ones the paper shows scale predictably: model size and replay ratio.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>D. Hafner, J. Pasukonis, J. Ba, T. Lillicrap. Mastering Diverse Domains through World Models. arXiv 2023 (v2 2024); Nature 2025. <a href="https://arxiv.org/abs/2301.04104">arXiv:2301.04104</a></li>
+  <li>D. Hafner, T. Lillicrap, J. Ba, M. Norouzi. Dream to Control: Learning Behaviors by Latent Imagination. ICLR 2020. <a href="https://arxiv.org/abs/1912.01603">arXiv:1912.01603</a></li>
+  <li>D. Hafner, T. Lillicrap, M. Norouzi, J. Ba. Mastering Atari with Discrete World Models. ICLR 2021. <a href="https://arxiv.org/abs/2010.02193">arXiv:2010.02193</a></li>
+  <li>D. Hafner, T. Lillicrap, I. Fischer, R. Villegas, D. Ha, H. Lee, J. Davidson. Learning Latent Dynamics for Planning from Pixels (PlaNet, RSSM). ICML 2019. <a href="https://arxiv.org/abs/1811.04551">arXiv:1811.04551</a></li>
+  <li>P. Wu, A. Escontrela, D. Hafner, K. Goldberg, P. Abbeel. DayDreamer: World Models for Physical Robot Learning. CoRL 2022. <a href="https://arxiv.org/abs/2206.14176">arXiv:2206.14176</a></li>
+  <li>D. P. Kingma, M. Welling. Auto-Encoding Variational Bayes. 2013. <a href="https://arxiv.org/abs/1312.6114">arXiv:1312.6114</a></li>
+  <li>D. P. Kingma, T. Salimans, R. Jozefowicz, X. Chen, I. Sutskever, M. Welling. Improved Variational Inference with Inverse Autoregressive Flow (free bits). NeurIPS 2016. <a href="https://arxiv.org/abs/1606.04934">arXiv:1606.04934</a></li>
+  <li>Y. Bengio, N. Léonard, A. Courville. Estimating or Propagating Gradients Through Stochastic Neurons (straight-through). 2013. <a href="https://arxiv.org/abs/1308.3432">arXiv:1308.3432</a></li>
+  <li>K. Cho et al. Learning Phrase Representations using RNN Encoder-Decoder (GRU). 2014. <a href="https://arxiv.org/abs/1406.1078">arXiv:1406.1078</a></li>
+  <li>R. J. Williams. Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning (REINFORCE). Machine Learning, 1992.</li>
+  <li>R. S. Sutton, A. G. Barto. Reinforcement Learning: An Introduction (λ-returns), 2nd ed., 2018. <a href="http://incompleteideas.net/book/the-book-2nd.html">book</a></li>
+  <li>M. G. Bellemare, W. Dabney, R. Munos. A Distributional Perspective on Reinforcement Learning. ICML 2017. <a href="https://arxiv.org/abs/1707.06887">arXiv:1707.06887</a></li>
+  <li>J. Schrittwieser et al. Mastering Atari, Go, Chess and Shogi by Planning with a Learned Model (MuZero). 2019. <a href="https://arxiv.org/abs/1911.08265">arXiv:1911.08265</a></li>
+  <li>J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov. Proximal Policy Optimization Algorithms. 2017. <a href="https://arxiv.org/abs/1707.06347">arXiv:1707.06347</a></li>
+  <li>D. Ha, J. Schmidhuber. World Models. 2018. <a href="https://arxiv.org/abs/1803.10122">arXiv:1803.10122</a></li>
+  <li>B. Baker et al. Video PreTraining (VPT): Learning to Act by Watching Unlabeled Online Videos. 2022. <a href="https://arxiv.org/abs/2206.11795">arXiv:2206.11795</a></li>
+  <li>A. Brock, S. De, S. L. Smith, K. Simonyan. High-Performance Large-Scale Image Recognition Without Normalization (AGC). ICML 2021. <a href="https://arxiv.org/abs/2102.06171">arXiv:2102.06171</a></li>
+  <li>L. Ziyin, Z. T. Wang, M. Ueda. LaProp: Separating Momentum and Adaptivity in Adam. 2020. <a href="https://arxiv.org/abs/2002.04839">arXiv:2002.04839</a></li>
+  <li>R. S. Sutton. Dyna, an Integrated Architecture for Learning, Planning, and Reacting. SIGART Bulletin, 1991.</li>
+</ol>
+
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

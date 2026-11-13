@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated 3D Diffusion Policy</title>
+<meta name="description" content="How 3D Diffusion Policy (DP3) turns one depth camera into a sparse, colorless point cloud, compresses it with a tiny max-pooled MLP, and conditions a diffusion policy on it to learn manipulation from 10 to 40 demonstrations.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure mjx-container svg { display: inline; margin: 0; max-width: none; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+
+<h1>The Illustrated 3D Diffusion Policy</h1>
+<p class="post-date">Paper: Yanjie Ze, Gu Zhang, Kangning Zhang, Chenyuan Hu, Muhan Wang, Huazhe Xu (RSS 2024) · <a href="https://arxiv.org/abs/2403.03954">arXiv</a></p>
+
+<p>Picture a robot hand that has to wrap a sheet of plasticine into a roll, or a gripper that has to find a bowl that sits a few centimeters away from where it was during training. An image-based policy sees these scenes as grids of colored pixels. The geometry it actually needs (how far away the bowl is, how tall the drill is, where the fingertips are relative to the dough) is hidden inside those pixels, and the network has to dig it out from a handful of demonstrations. With 10 or 40 demonstrations, that is often too much to ask.</p>
+
+<p><strong>3D Diffusion Policy (DP3)</strong> takes a different route. It turns a single depth camera into a small cloud of 3D points, throws away the color, compresses the cloud with a deliberately tiny network into a 64-number summary, and then lets a diffusion policy (the same action generator as in <em>The Illustrated Diffusion Policy</em>) turn noise into a short chunk of actions conditioned on that summary. The one-sentence idea: <strong>give a diffusion policy a compact, sparse 3D view of the scene instead of an image, and it learns faster, generalizes further and behaves more safely.</strong> The paper tests that swap on 72 simulated tasks (most with only 10 demonstrations) and on 4 real tasks with 40 demonstrations each.</p>
+
+<p>In this post we will build DP3 from the ground up. We start with the camera geometry needed to turn depth pixels into points, the sampling trick that thins a cloud without losing its shape, the "max-pool" idea that lets a network read an unordered set, and a compact diffusion refresher. Then we open the model, derive every equation (including a few the paper uses without proof), and go through the experiments with the paper's real numbers.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need: 3D geometry, cameras, sampling, set functions, and diffusion. Parts 1-2 build DP3 from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results. If you already know diffusion models, skim concepts 12-14 of Part 0.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">A high-level look</a></li>
+    <li><a href="#open-box">Opening the box</a></li>
+    <li><a href="#pixels-to-points">From pixels to points</a></li>
+    <li><a href="#fps">Thinning the cloud without losing the shape</a></li>
+    <li><a href="#encoder">The DP3 Encoder</a></li>
+    <li><a href="#why-small">Why a tiny encoder wins</a></li>
+    <li><a href="#no-color">Why throw away color?</a></li>
+    <li><a href="#decision">The decision module</a></li>
+    <li><a href="#math-camera">Deriving the point cloud</a></li>
+    <li><a href="#math-fps">How good is greedy sampling?</a></li>
+    <li><a href="#math-pool">Order invariance, proved</a></li>
+    <li><a href="#math-diffusion">The diffusion equations of DP3</a></li>
+    <li><a href="#math-objective">The end-to-end objective</a></li>
+    <li><a href="#training">Training and inference</a></li>
+    <li><a href="#benchmark">The 72-task benchmark</a></li>
+    <li><a href="#results-sim">Results in simulation</a></li>
+    <li><a href="#ablations">What the ablations teach</a></li>
+    <li><a href="#results-real">Real robots</a></li>
+    <li><a href="#safety">Fewer hands on the e-stop</a></li>
+    <li><a href="#limitations">Limitations and open questions</a></li>
+    <li><a href="#connections">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>DP3 sits on two pillars. The first is <strong>3D geometry</strong>: how a camera maps the world onto pixels, how we invert that map to get points, and how we process a pile of points. The second is <strong>diffusion</strong>: how a network learns to turn noise into actions. We build both from scratch. Throughout the post, colors carry meaning: <span class="w-blue">blue</span> for observations (points, depth), <span class="w-purple">purple</span> for the compact 3D feature \(\class{m-purple}{v}\), <span class="w-green">green</span> for learned networks, <span class="w-pink">pink</span> for actions, and <span class="w-orange">orange</span> for noise.</p>
+
+<h3 id="primer-frames">1. Points, vectors and coordinate frames</h3>
+<div class="analogy"><span class="label">Analogy</span><p>"The cup is 40 cm in front of me and 10 cm to my left" only means something if we agree where "me" is and which way "front" points. A <strong>coordinate frame</strong> is exactly that agreement: an origin plus three perpendicular directions.</p></div>
+<p>A 3D point is a column of three numbers \(\class{m-blue}{\mathbf{p}} = (x, y, z)^\top\), measured in meters along the three axes of some frame. Robotics uses many frames at once: the <strong>world</strong> (or robot base) frame, the <strong>camera</strong> frame, the gripper frame. The same physical point has different coordinates in each. We write \(\mathbf{p}^{W}\) for world coordinates and \(\mathbf{p}^{C}\) for camera coordinates. The distance between two points is the Euclidean norm \(\lVert \mathbf{p} - \mathbf{q} \rVert = \sqrt{(p_x-q_x)^2 + (p_y-q_y)^2 + (p_z-q_z)^2}\).</p>
+<p><strong>Tiny example.</strong> Fingertip at \((0.40, 0.10, 0.05)\) and cube corner at \((0.43, 0.14, 0.05)\): the difference is \((0.03, 0.04, 0)\), so the distance is \(\sqrt{0.0009 + 0.0016} = 0.05\) m, 5 cm.</p>
+<p><strong>Where it shows up here.</strong> A point cloud is a list of such points, and DP3's sampling step (farthest point sampling) is driven entirely by these distances.</p>
+
+<h3 id="primer-rigid">2. Rotations and rigid transforms</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Walk around a table while staring at a mug. The mug does not move, but its position relative to your eyes keeps changing. Converting between "relative to my eyes" and "relative to the table" is a rotation (which way you face) plus a translation (where you stand).</p></div>
+<p>A <strong>rotation matrix</strong> \(R\) is a \(3\times 3\) matrix with orthonormal columns (\(R^\top R = I\)) and determinant \(+1\). Its columns are the axes of one frame written in the coordinates of the other. A <strong>rigid transform</strong> (rotation \(R\) plus translation \(\mathbf{t}\)) maps camera coordinates to world coordinates:</p>
+$$ \mathbf{p}^{W} = R\,\mathbf{p}^{C} + \mathbf{t}, \qquad \mathbf{p}^{C} = R^\top(\mathbf{p}^{W} - \mathbf{t}). $$
+<p>The second formula is the inverse: subtract the translation, then undo the rotation with \(R^{-1} = R^\top\). Rigid transforms preserve distances, which is why a point cloud keeps its shape whatever frame we write it in.</p>
+<p><strong>Tiny example.</strong> A rotation by \(90^\circ\) about the \(z\) axis is \(R_z = \begin{pmatrix}0&-1&0\\1&0&0\\0&0&1\end{pmatrix}\). It sends \((1,0,0)\) to \((0,1,0)\). With \(\mathbf{t} = (0.5, 0, 0)\), the camera point \((1,0,0)\) lands at world point \((0.5, 1, 0)\). Going back: \(R^\top((0.5,1,0) - (0.5,0,0)) = R^\top (0,1,0) = (1,0,0)\). Round trip complete.</p>
+<p><strong>Where it shows up here.</strong> DP3 converts depth into a point cloud "with camera extrinsics and intrinsics" (Sec. III-B). The extrinsics are exactly this \(R\) and \(\mathbf{t}\).</p>
+
+<h3 id="primer-homog">3. Homogeneous coordinates</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Rotation is a multiplication and translation is an addition, which makes chaining several transforms clumsy. Homogeneous coordinates are a bookkeeping trick: append a 1 to every point so that "add a translation" also becomes a multiplication.</p></div>
+<p>Write a point as \(\tilde{\mathbf{p}} = (x, y, z, 1)^\top\) and pack \(R\) and \(\mathbf{t}\) into one \(4\times 4\) matrix:</p>
+$$ T = \begin{pmatrix} R & \mathbf{t} \\ \mathbf{0}^\top & 1 \end{pmatrix}, \qquad T\tilde{\mathbf{p}} = \begin{pmatrix} R\mathbf{p} + \mathbf{t} \\ 1 \end{pmatrix}. $$
+<p>Chaining is now matrix multiplication: if \(T_{WC}\) maps camera to world and \(T_{CB}\) maps some body frame to the camera, then \(T_{WB} = T_{WC}\,T_{CB}\). The inverse is \(T^{-1} = \begin{pmatrix} R^\top & -R^\top\mathbf{t} \\ \mathbf{0}^\top & 1\end{pmatrix}\).</p>
+<p><strong>Tiny example.</strong> With the rotation and translation of the previous example, \(T\,(1,0,0,1)^\top = (0.5, 1, 0, 1)^\top\): the same answer in one product. A calibrated camera's extrinsics are usually stored exactly as such a \(4\times4\) matrix.</p>
+<p><strong>Where it shows up here.</strong> Turning a whole depth image into world points is one matrix product per point, which is why the conversion costs almost nothing compared with the network.</p>
+
+<h3 id="primer-pinhole">4. The pinhole camera and the intrinsics matrix K</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Hold your thumb at arm's length: it covers a whole car far away. Apparent size shrinks in proportion to distance. A pinhole camera is just that rule written as a formula.</p></div>
+<p>Put the camera frame at the pinhole with \(z\) pointing out of the lens, \(x\) to the right and \(y\) down (the usual computer-vision convention). A point \((x, y, z)\) with \(z \gt 0\) hits the image at pixel</p>
+$$ u = f_x \frac{x}{z} + c_x, \qquad v = f_y \frac{y}{z} + c_y . $$
+<p>Here \(u\) is the column and \(v\) the row of the pixel, \(f_x, f_y\) are the <strong>focal lengths in pixels</strong>, and \((c_x, c_y)\) is the <strong>principal point</strong> (where the optical axis pierces the image, near the center). These four numbers are the <strong>intrinsics</strong>, usually packed into</p>
+$$ K = \begin{pmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{pmatrix}, \qquad z\begin{pmatrix}u\\v\\1\end{pmatrix} = K\begin{pmatrix}x\\y\\z\end{pmatrix}. $$
+<p>The division by \(z\) is the "thumb rule": the same sideways offset \(x\) moves the pixel less when the point is farther away. The figure shows the similar triangles behind it.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 270" role="img" aria-label="Side view of a pinhole camera: a point at depth z and height x projects onto the image plane at distance f, giving u minus c equals f x over z">
+    <line class="ln-muted" x1="60" y1="190" x2="660" y2="190"/>
+    <text x="640" y="212" class="t-sm t-muted" text-anchor="end">optical axis (z)</text>
+    <rect class="f-gray" x="40" y="160" width="40" height="60" rx="6"/>
+    <text x="60" y="242" class="t-sm" text-anchor="middle">pinhole</text>
+    <line class="ln-thick" x1="200" y1="70" x2="200" y2="225"/>
+    <text x="200" y="60" class="t-sm" text-anchor="middle">image plane</text>
+    <line class="ln" x1="80" y1="190" x2="560" y2="60"/>
+    <circle class="d-blue" cx="560" cy="60" r="7"/>
+    <text x="574" y="55" class="t-sm">point (x, z)</text>
+    <circle class="d-pink" cx="200" cy="157.5" r="6"/>
+    <text x="192" y="146" class="t-sm" text-anchor="end">pixel u</text>
+    <line class="s-blue" x1="560" y1="190" x2="560" y2="60"/>
+    <text x="568" y="130" class="t-sm">x</text>
+    <line class="s-orange" x1="80" y1="250" x2="560" y2="250" marker-end="url(#ah)"/>
+    <text x="320" y="266" class="t-sm" text-anchor="middle">z (depth)</text>
+    <line class="s-green" x1="80" y1="232" x2="200" y2="232" marker-end="url(#ah)"/>
+    <text x="140" y="226" class="t-sm" text-anchor="middle">f</text>
+    <line class="s-pink" x1="226" y1="190" x2="226" y2="160"/>
+    <text x="234" y="182" class="t-sm">u − c</text>
+    <text x="440" y="120" class="t-sm t-muted">similar triangles:</text>
+    <text x="440" y="140" class="t-sm t-muted">(u − c) / f = x / z</text>
+  </svg>
+  <figcaption>The pinhole model in side view. The ray from the point through the pinhole crosses the image plane at height <em>u</em> − <em>c</em>. The small triangle (legs <em>f</em> and <em>u</em> − <em>c</em>) and the big one (legs <em>z</em> and <em>x</em>) are similar, so (<em>u</em> − <em>c</em>)/<em>f</em> = <em>x</em>/<em>z</em>.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Take an \(84\times84\) depth image like DP3's, from a camera with a \(45^\circ\) vertical field of view (a common MuJoCo default; this camera is our illustration, not the paper's). The focal length is \(f = (84/2)/\tan(22.5^\circ) = 42/0.4142 \approx 101.4\) pixels and \(c_x = c_y = 42\). A point at \((0.142, -0.095, 0.80)\) m projects to \(u = 101.4 \cdot 0.142/0.80 + 42 \approx 60\) and \(v = 101.4 \cdot (-0.095)/0.80 + 42 \approx 30\).</p>
+<p><strong>Where it shows up here.</strong> Every DP3 observation starts as a depth image from one camera, and the intrinsics are what lets us undo this projection.</p>
+
+<h3 id="primer-backproj">5. Back-projection: from a depth image to a point cloud</h3>
+<div class="analogy"><span class="label">Analogy</span><p>An ordinary photo tells you which direction each pixel looks in, but not how far. A depth camera adds the missing distance. Direction plus distance is a full 3D position, like a laser rangefinder pointed through every pixel.</p></div>
+<p>A <strong>depth image</strong> stores, at each pixel \((u, v)\), the depth \(z(u,v)\) of the surface seen there (distance along the optical axis, in meters). Solve the pinhole equations for \(x\) and \(y\):</p>
+$$ x = \frac{(u - c_x)\,z}{f_x}, \qquad y = \frac{(v - c_y)\,z}{f_y}, \qquad z = z(u,v). $$
+<p>That is all of <strong>back-projection</strong> (also called unprojection). In matrix form, \(\mathbf{p}^{C} = z\,K^{-1}(u, v, 1)^\top\). Doing it for every pixel turns an \(H\times W\) depth image into a list of \(HW\) points: a <strong>point cloud</strong>. For DP3's \(84\times84\) images that is at most \(7{,}056\) points per frame.</p>
+<p><strong>Tiny example.</strong> Reverse the previous example: pixel \((u,v) = (60, 30)\) with depth \(z = 0.80\) gives \(x = (60-42)(0.80)/101.4 = 0.142\) m and \(y = (30-42)(0.80)/101.4 = -0.095\) m. We recover the point we started with.</p>
+<div class="note"><span class="label">Practical gotchas</span><p>Two details bite people on real hardware. First, some sensors and renderers report <em>range</em> (distance along the ray) rather than depth along the optical axis; the two differ by a factor \(\sqrt{1 + \tilde{x}^2 + \tilde{y}^2}\) with \(\tilde{x} = (u-c_x)/f_x\), \(\tilde{y} = (v-c_y)/f_y\). Second, some simulators return a nonlinear z-buffer value that must be converted to meters with the near and far clipping planes. Back-projecting the wrong quantity bends flat tables into bowls.</p></div>
+<p><strong>Where it shows up here.</strong> This is the first operation in DP3's perception pipeline (Fig. 2 of the paper), applied in simulation and on the real RealSense L515 camera alike.</p>
+
+<h3 id="primer-extrinsics">6. Extrinsics: from the camera frame to the world frame</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Back-projection gives positions "relative to the camera's eye". The robot thinks "relative to its base". Extrinsics are the camera's pose in the robot's world: where it is bolted and which way it looks.</p></div>
+<p>The <strong>extrinsics</strong> are the rigid transform \((R, \mathbf{t})\) (or the \(4\times4\) matrix \(T_{WC}\)) that maps camera coordinates to world coordinates, found by hand-eye calibration on a real robot or read from the simulator. The full chain from pixel to world point is</p>
+$$ \class{m-blue}{\mathbf{p}^{W}} = R\, z\, K^{-1}\begin{pmatrix}u\\v\\1\end{pmatrix} + \mathbf{t}. $$
+<p><strong>Tiny example.</strong> Mount the camera 1.0 m above the table looking straight down, so the camera's \(z\) axis is the world's \(-z\). One valid rotation is \(R = \operatorname{diag}(1, -1, -1)\) (its columns are the camera axes in world coordinates, and \(\det R = +1\)). With \(\mathbf{t} = (0.3, 0, 1.0)\), the camera point \((0.142, -0.095, 0.80)\) maps to \((0.142 + 0.3,\; 0.095,\; -0.80 + 1.0) = (0.442, 0.095, 0.20)\): a point 20 cm above the table.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 300" role="img" aria-label="A camera above a table, a pixel ray going to a point on a cube, with camera axes and world axes drawn">
+    <rect class="f-gray" x="90" y="220" width="520" height="22" rx="4"/>
+    <text x="350" y="236" class="t-sm" text-anchor="middle">table (world z = 0)</text>
+    <rect class="f-blue" x="380" y="160" width="70" height="60" rx="4"/>
+    <text x="415" y="196" class="t-sm" text-anchor="middle">cube</text>
+    <rect class="f-gray" x="140" y="40" width="70" height="40" rx="6"/>
+    <text x="175" y="65" class="t-sm" text-anchor="middle">camera</text>
+    <line class="ln" x1="210" y1="70" x2="400" y2="162" marker-end="url(#ah)"/>
+    <circle class="d-blue" cx="402" cy="163" r="6"/>
+    <text x="300" y="100" class="t-sm" transform="rotate(26 300 100)">ray through pixel (u, v)</text>
+    <text x="456" y="152" class="t-sm">p (depth z along the camera axis)</text>
+    <line class="s-orange" x1="175" y1="80" x2="235" y2="125" marker-end="url(#ah)"/>
+    <text x="190" y="140" class="t-sm">z_C</text>
+    <line class="s-orange" x1="175" y1="80" x2="235" y2="50" marker-end="url(#ah)"/>
+    <text x="240" y="48" class="t-sm">x_C</text>
+    <line class="s-green" x1="60" y1="270" x2="120" y2="270" marker-end="url(#ah)"/>
+    <text x="126" y="275" class="t-sm">x_W</text>
+    <line class="s-green" x1="60" y1="270" x2="60" y2="210" marker-end="url(#ah)"/>
+    <text x="66" y="208" class="t-sm">z_W</text>
+    <text x="520" y="70" class="t-sm" text-anchor="middle">p_C = z K⁻¹ (u, v, 1)</text>
+    <text x="520" y="92" class="t-sm" text-anchor="middle">p_W = R p_C + t</text>
+  </svg>
+  <figcaption>Back-projection, then extrinsics. The pixel fixes a ray (orange camera axes), the depth fixes how far along it the point sits, and the calibrated pose (<em>R</em>, <strong>t</strong>) re-expresses the point in the world frame (green axes) where the robot plans.</figcaption>
+</figure>
+<p><strong>Where it shows up here.</strong> Expressing points in a fixed world frame is what makes the workspace crop (concept 8) a simple box test, and it is why DP3's view-generalization experiment needs a manual re-transform when the camera moves (Sec. V-C).</p>
+
+<h3 id="primer-repr">7. Images, voxels and point clouds</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Three ways to describe a room: a photograph (a grid of what you see), a Minecraft model (a 3D grid of filled or empty blocks), or a list of GPS pins on every surface. DP3 bets on the list of pins.</p></div>
+<p>An <strong>image</strong> (RGB, depth, or RGB-D) is a 2D grid; geometry is implicit and a 2D CNN must learn perspective. A <strong>voxel grid</strong> chops space into an \(n\times n\times n\) grid of cells and marks the occupied ones; geometry is explicit, but memory grows as \(n^3\) and most cells are empty. A <strong>point cloud</strong> is an unordered set \(\{\class{m-blue}{\mathbf{p}_1}, \dots, \class{m-blue}{\mathbf{p}_N}\}\) of surface points; geometry is explicit and memory grows only with the number of points.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Three panels: a depth image grid, a voxel grid, and a sparse point cloud of the same cube on a table">
+    <text x="115" y="24" text-anchor="middle">image (2D grid)</text>
+    <g>
+      <rect class="f-blue" x="40" y="40" width="150" height="150"/>
+      <line class="ln-muted" x1="65" y1="40" x2="65" y2="190"/><line class="ln-muted" x1="90" y1="40" x2="90" y2="190"/><line class="ln-muted" x1="115" y1="40" x2="115" y2="190"/><line class="ln-muted" x1="140" y1="40" x2="140" y2="190"/><line class="ln-muted" x1="165" y1="40" x2="165" y2="190"/>
+      <line class="ln-muted" x1="40" y1="65" x2="190" y2="65"/><line class="ln-muted" x1="40" y1="90" x2="190" y2="90"/><line class="ln-muted" x1="40" y1="115" x2="190" y2="115"/><line class="ln-muted" x1="40" y1="140" x2="190" y2="140"/><line class="ln-muted" x1="40" y1="165" x2="190" y2="165"/>
+      <rect class="f-pink" x="90" y="90" width="50" height="50"/>
+    </g>
+    <text x="115" y="214" class="t-sm t-muted" text-anchor="middle">84×84 = 7,056 pixels</text>
+    <text x="350" y="24" text-anchor="middle">voxels (3D grid)</text>
+    <g>
+      <polygon class="f-gray" points="280,170 380,170 420,140 320,140"/>
+      <polygon class="f-blue" points="320,150 350,150 350,120 320,120"/>
+      <polygon class="f-blue" points="350,150 365,138 365,108 350,120"/>
+      <polygon class="f-blue" points="320,120 350,120 365,108 335,108"/>
+      <polygon class="f-blue" points="335,120 350,120 350,90 335,90"/>
+      <polygon class="f-blue" points="335,90 350,90 365,78 350,78"/>
+      <polygon class="f-blue" points="350,120 365,108 365,78 350,90"/>
+      <polygon class="none ln-muted" points="270,190 400,190 450,150 450,40 320,40 270,80"/>
+    </g>
+    <text x="350" y="214" class="t-sm t-muted" text-anchor="middle">60³ = 216,000 cells, mostly empty</text>
+    <text x="585" y="24" text-anchor="middle">point cloud (a set)</text>
+    <g>
+      <circle class="d-blue" cx="560" cy="150" r="3.5"/><circle class="d-blue" cx="575" cy="148" r="3.5"/><circle class="d-blue" cx="590" cy="151" r="3.5"/><circle class="d-blue" cx="605" cy="149" r="3.5"/>
+      <circle class="d-blue" cx="558" cy="130" r="3.5"/><circle class="d-blue" cx="560" cy="112" r="3.5"/><circle class="d-blue" cx="559" cy="95" r="3.5"/>
+      <circle class="d-blue" cx="607" cy="130" r="3.5"/><circle class="d-blue" cx="606" cy="113" r="3.5"/><circle class="d-blue" cx="608" cy="96" r="3.5"/>
+      <circle class="d-blue" cx="575" cy="94" r="3.5"/><circle class="d-blue" cx="592" cy="95" r="3.5"/><circle class="d-blue" cx="583" cy="82" r="3.5"/><circle class="d-blue" cx="598" cy="83" r="3.5"/><circle class="d-blue" cx="570" cy="83" r="3.5"/>
+      <circle class="d-blue" cx="620" cy="140" r="3.5"/><circle class="d-blue" cx="621" cy="120" r="3.5"/><circle class="d-blue" cx="620" cy="100" r="3.5"/>
+    </g>
+    <text x="585" y="214" class="t-sm t-muted" text-anchor="middle">512 points × 3 = 1,536 numbers</text>
+  </svg>
+  <figcaption>The same cube three ways. Counts are for DP3's sizes (84×84 depth, 512 sampled points) and, for the voxel panel, our example of a 0.6 m cube at 1 cm resolution.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> A 0.6 m workspace at 1 cm resolution needs \(60^3 = 216{,}000\) voxels. The same scene as 512 surface points is \(512 \times 3 = 1{,}536\) numbers, about 140 times smaller, and it still knows where every surface is to sub-centimeter precision (coordinates are real numbers, not grid indices).</p>
+<p><strong>Where it shows up here.</strong> The paper's Table IV compares exactly these choices inside DP3: point clouds average 78.3% success on six tasks, against 40.7% for images, 32.0% for depth images, 34.7% for RGB-D and 32.3% for voxels.</p>
+
+<h3 id="primer-crop">8. Cropping the workspace</h3>
+<div class="analogy"><span class="label">Analogy</span><p>When you sort screws on a workbench, you ignore the floor, the wall and the coffee mug at the far end. Cropping is the robot equivalent: only look inside the box where the task happens.</p></div>
+<p>Once points are in the world frame, an <strong>axis-aligned bounding box</strong> \([x_{\min}, x_{\max}] \times [y_{\min}, y_{\max}] \times [z_{\min}, z_{\max}]\) defines the workspace. Cropping keeps point \(\mathbf{p}\) if and only if every coordinate lies inside its interval:</p>
+$$ \operatorname{keep}(\mathbf{p}) = \mathbb{1}[x_{\min} \le p_x \le x_{\max}] \cdot \mathbb{1}[y_{\min} \le p_y \le y_{\max}] \cdot \mathbb{1}[z_{\min} \le p_z \le z_{\max}], $$
+<p>where \(\mathbb{1}[\cdot]\) is 1 when the condition holds and 0 otherwise. Setting \(z_{\min}\) a centimeter above the table surface removes the table; setting \(y_{\max}\) in front of the back wall removes the wall.</p>
+<p><strong>Tiny example.</strong> With the box \(x\in[0, 0.6]\), \(y\in[-0.3, 0.3]\), \(z\in[0.01, 0.5]\): the cube point \((0.442, 0.095, 0.20)\) is kept; a table point \((0.20, 0.10, 0.00)\) fails \(z \ge 0.01\) and is dropped.</p>
+<p><strong>Where it shows up here.</strong> DP3 crops "redundant points, such as points from the table and the ground" (Sec. III-B). It looks like housekeeping, but Table VII shows it is the single most important small design choice: without cropping, the six-task average falls from 78.3% to 45.3%.</p>
+
+<h3 id="primer-fps">9. Farthest point sampling</h3>
+<div class="analogy"><span class="label">Analogy</span><p>You have to place 10 fire stations in a city so that no house is far from one. A good greedy plan: put the first anywhere, then always put the next one at the house that is currently farthest from every station. That is farthest point sampling.</p></div>
+<p>Given \(N\) points and a budget of \(M \lt N\), <strong>farthest point sampling (FPS)</strong> builds a subset \(S\) greedily. Keep, for every point, its distance to the nearest chosen point, \(d(\mathbf{p}) = \min_{\mathbf{s}\in S}\lVert \mathbf{p}-\mathbf{s}\rVert\):</p>
+<ol>
+  <li>Pick a start point \(\mathbf{s}_1\) (random or a fixed index). Set \(d(\mathbf{p}) = \lVert \mathbf{p} - \mathbf{s}_1\rVert\) for all points.</li>
+  <li>For \(j = 2, \dots, M\): choose \(\mathbf{s}_j = \arg\max_{\mathbf{p}} d(\mathbf{p})\), then update \(d(\mathbf{p}) \leftarrow \min\big(d(\mathbf{p}), \lVert\mathbf{p}-\mathbf{s}_j\rVert\big)\).</li>
+</ol>
+<p>Each round costs \(N\) distance computations, so the whole thing is \(O(NM)\). The quantity it keeps small is the <strong>covering radius</strong> \(r(S) = \max_{\mathbf{p}} d(\mathbf{p})\): the largest gap between any point and the subset. Uniform random sampling picks points in proportion to density, so it over-samples big flat surfaces and can miss thin parts (a drill trigger, a fingertip). FPS spreads out regardless of density. In Part 3 we prove that its covering radius is never more than twice the best possible.</p>
+<p><strong>Tiny example.</strong> Five points in a plane: \(A(0,0)\), \(B(1,0)\), \(C(4,0)\), \(D(5,1)\), \(E(2,4)\), keep 4, start at \(A\). Distances to \(\{A\}\): \(B\,1,\ C\,4,\ D\,5.10,\ E\,4.47\), so pick \(D\). Update with \(D\): \(B \to \min(1, 4.12) = 1\), \(C\to\min(4, 1.41) = 1.41\), \(E \to \min(4.47, 4.24) = 4.24\); pick \(E\). Update with \(E\): \(B\) stays 1, \(C\) stays 1.41; pick \(C\). Result \(\{A, D, E, C\}\): the corners of the shape. A random draw could just as well return \(\{A, B, \dots\}\), two points one unit apart.</p>
+<p><strong>Where it shows up here.</strong> DP3 downsamples the cropped cloud to 512 or 1,024 points with FPS, which "helps cover the 3D space sufficiently and reduces the randomness of point cloud sampling, compared to uniform sampling" (Sec. III-B). We animate it in Part 2.</p>
+
+<h3 id="primer-sets">10. Permutation invariance and symmetric functions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A shopping list is the same list whether you read it top-down or bottom-up. If you want "the heaviest item on the list", the answer does not depend on the order either. Some questions about a set are order-blind by nature; a point-cloud network should be built only from such questions.</p></div>
+<p>A point cloud is a <strong>set</strong>: there is no "first" point. But we store it as an \(N\times 3\) array, and any of the \(N!\) row orders describes the same scene. A function \(f\) of the array is <strong>permutation invariant</strong> if \(f(\mathbf{p}_{\pi(1)}, \dots, \mathbf{p}_{\pi(N)}) = f(\mathbf{p}_1, \dots, \mathbf{p}_N)\) for every reordering \(\pi\). Functions with this property are called <strong>symmetric</strong>. Sum, mean and elementwise maximum are symmetric. "Concatenate all points and feed them to an MLP" is not.</p>
+<p>The <strong>PointNet</strong> recipe (Qi et al., 2017) builds a learnable symmetric function in three steps: apply the same small network \(h\) to every point separately (a <strong>shared MLP</strong>), take the elementwise max over points, then post-process with another network \(\rho\):</p>
+$$ f(\{\mathbf{p}_1,\dots,\mathbf{p}_N\}) = \rho\Big(\max_{i=1..N} h(\mathbf{p}_i)\Big). $$
+<p>Each output channel of the max asks "how strongly does <em>any</em> point have feature \(j\)?", for example "is there something tall near the left edge?".</p>
+<p><strong>Tiny example.</strong> Three points with 2-channel features \(h_1 = (0.2, 0.9)\), \(h_2 = (0.7, 0.1)\), \(h_3 = (0.5, 0.4)\). The max is \((0.7, 0.9)\). Shuffle them to \((h_3, h_1, h_2)\): the max is still \((0.7, 0.9)\). Concatenation would give \((0.2, 0.9, 0.7, 0.1, 0.5, 0.4)\) in one order and \((0.5, 0.4, 0.2, 0.9, 0.7, 0.1)\) in the other.</p>
+
+<div class="fig-scroll">
+<figure class="diagram">
+  <svg viewBox="0 0 700 240" role="img" aria-label="Three points each go through the same shared MLP into feature rows; an elementwise max over rows produces one pooled vector">
+    <text x="70" y="28" class="t-sm t-muted" text-anchor="middle">points</text>
+    <rect class="f-blue" x="30" y="45" width="80" height="34" rx="6"/><text x="70" y="67" class="t-sm" text-anchor="middle">p₁</text>
+    <rect class="f-blue" x="30" y="100" width="80" height="34" rx="6"/><text x="70" y="122" class="t-sm" text-anchor="middle">p₂</text>
+    <rect class="f-blue" x="30" y="155" width="80" height="34" rx="6"/><text x="70" y="177" class="t-sm" text-anchor="middle">p₃</text>
+    <rect class="f-green" x="170" y="45" width="100" height="34" rx="6"/><text x="220" y="67" class="t-sm" text-anchor="middle">h</text>
+    <rect class="f-green" x="170" y="100" width="100" height="34" rx="6"/><text x="220" y="122" class="t-sm" text-anchor="middle">h</text>
+    <rect class="f-green" x="170" y="155" width="100" height="34" rx="6"/><text x="220" y="177" class="t-sm" text-anchor="middle">h</text>
+    <text x="220" y="28" class="t-sm t-muted" text-anchor="middle">same weights</text>
+    <line class="ln" x1="110" y1="62" x2="168" y2="62" marker-end="url(#ah)"/>
+    <line class="ln" x1="110" y1="117" x2="168" y2="117" marker-end="url(#ah)"/>
+    <line class="ln" x1="110" y1="172" x2="168" y2="172" marker-end="url(#ah)"/>
+    <line class="ln" x1="270" y1="62" x2="318" y2="62" marker-end="url(#ah)"/>
+    <line class="ln" x1="270" y1="117" x2="318" y2="117" marker-end="url(#ah)"/>
+    <line class="ln" x1="270" y1="172" x2="318" y2="172" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="320" y="45" width="50" height="34"/><rect class="f-yellow" x="370" y="45" width="50" height="34"/>
+    <text x="345" y="67" class="t-sm" text-anchor="middle">0.2</text><text x="395" y="67" class="t-sm" text-anchor="middle">0.9</text>
+    <rect class="f-yellow" x="320" y="100" width="50" height="34"/><rect class="f-yellow" x="370" y="100" width="50" height="34"/>
+    <text x="345" y="122" class="t-sm" text-anchor="middle">0.7</text><text x="395" y="122" class="t-sm" text-anchor="middle">0.1</text>
+    <rect class="f-yellow" x="320" y="155" width="50" height="34"/><rect class="f-yellow" x="370" y="155" width="50" height="34"/>
+    <text x="345" y="177" class="t-sm" text-anchor="middle">0.5</text><text x="395" y="177" class="t-sm" text-anchor="middle">0.4</text>
+    <rect class="none s-pink" x="320" y="100" width="50" height="34"/>
+    <rect class="none s-pink" x="370" y="45" width="50" height="34"/>
+    <line class="ln" x1="430" y1="117" x2="508" y2="117" marker-end="url(#ah)"/>
+    <text x="469" y="106" class="t-sm" text-anchor="middle">max</text>
+    <text x="469" y="140" class="t-sm t-muted" text-anchor="middle">per column</text>
+    <rect class="f-purple" x="512" y="100" width="50" height="34"/><rect class="f-purple" x="562" y="100" width="50" height="34"/>
+    <text x="537" y="122" class="t-sm" text-anchor="middle">0.7</text><text x="587" y="122" class="t-sm" text-anchor="middle">0.9</text>
+    <text x="562" y="168" class="t-sm" text-anchor="middle">same for any order</text>
+    <text x="562" y="186" class="t-sm" text-anchor="middle">of the three rows</text>
+  </svg>
+  <figcaption>The PointNet idea with the numbers from the example. A shared network maps each point to a feature row; the column-wise max (pink boxes mark the winners) gives one vector that ignores row order.</figcaption>
+</figure>
+</div>
+<p><strong>Where it shows up here.</strong> The DP3 Encoder is exactly this recipe with a three-layer shared MLP, a max-pool, and a one-layer projection as \(\rho\).</p>
+
+<h3 id="primer-mlp">11. MLPs, ReLU and LayerNorm (and why not BatchNorm)</h3>
+<div class="analogy"><span class="label">Analogy</span><p>An MLP is a stack of "mix, then bend" stages: each layer mixes its inputs with learned weights, then bends the result so the stack can represent curved relationships. Normalization is a volume knob between stages that keeps signals from getting too loud or too quiet.</p></div>
+<p>A <strong>linear layer</strong> maps \(\mathbf{x}\in\mathbb{R}^{d_{in}}\) to \(W\mathbf{x} + \mathbf{b}\in\mathbb{R}^{d_{out}}\), with \(d_{out}\cdot d_{in} + d_{out}\) parameters. <strong>ReLU</strong> is \(\max(0, x)\) applied to each entry. An <strong>MLP</strong> (multi-layer perceptron) alternates them. <strong>LayerNorm</strong> normalizes one sample's feature vector across its own \(d\) channels:</p>
+$$ \operatorname{LN}(\mathbf{x})_j = \gamma_j \frac{x_j - \mu}{\sqrt{\sigma^2 + \varepsilon_{\mathrm{LN}}}} + \beta_j, \qquad \mu = \frac{1}{d}\sum_{j} x_j, \quad \sigma^2 = \frac{1}{d}\sum_j (x_j - \mu)^2, $$
+<p>with learned per-channel scale \(\gamma_j\) and shift \(\beta_j\), and a tiny constant \(\varepsilon_{\mathrm{LN}}\) for numerical safety. <strong>BatchNorm</strong> instead normalizes each channel across the <em>batch</em> (and, in PointNet, across all points of all clouds in the batch), and at test time switches to running averages collected during training. So BatchNorm's output for one sample depends on what else was in the batch; LayerNorm's never does.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Two grids of samples by channels: LayerNorm normalizes each row across channels, BatchNorm normalizes each column across the batch">
+    <text x="175" y="24" text-anchor="middle">LayerNorm: per sample</text>
+    <text x="525" y="24" text-anchor="middle">BatchNorm: per channel</text>
+    <g>
+      <rect class="f-gray" x="60" y="40" width="230" height="150"/>
+      <rect class="f-yellow" x="60" y="77" width="230" height="37"/>
+      <line class="ln-muted" x1="60" y1="77" x2="290" y2="77"/><line class="ln-muted" x1="60" y1="114" x2="290" y2="114"/><line class="ln-muted" x1="60" y1="151" x2="290" y2="151"/>
+      <line class="ln-muted" x1="117" y1="40" x2="117" y2="190"/><line class="ln-muted" x1="175" y1="40" x2="175" y2="190"/><line class="ln-muted" x1="232" y1="40" x2="232" y2="190"/>
+      <text x="175" y="210" class="t-sm t-muted" text-anchor="middle">channels →</text>
+      <text x="44" y="118" class="t-sm t-muted" text-anchor="middle" transform="rotate(-90 44 118)">samples</text>
+    </g>
+    <g>
+      <rect class="f-gray" x="410" y="40" width="230" height="150"/>
+      <rect class="f-yellow" x="467" y="40" width="58" height="150"/>
+      <line class="ln-muted" x1="410" y1="77" x2="640" y2="77"/><line class="ln-muted" x1="410" y1="114" x2="640" y2="114"/><line class="ln-muted" x1="410" y1="151" x2="640" y2="151"/>
+      <line class="ln-muted" x1="467" y1="40" x2="467" y2="190"/><line class="ln-muted" x1="525" y1="40" x2="525" y2="190"/><line class="ln-muted" x1="582" y1="40" x2="582" y2="190"/>
+      <text x="525" y="210" class="t-sm t-muted" text-anchor="middle">channels →</text>
+      <text x="394" y="118" class="t-sm t-muted" text-anchor="middle" transform="rotate(-90 394 118)">samples</text>
+    </g>
+  </svg>
+  <figcaption>Which numbers get averaged together (yellow). LayerNorm statistics come from one sample, so training and deployment behave identically. BatchNorm statistics come from the batch during training and from stored running averages at test time.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> \(\mathbf{x} = (1, 2, 3, 6)\): \(\mu = 3\), \(\sigma^2 = (4+1+0+9)/4 = 3.5\), \(\sigma = 1.871\). With \(\gamma = 1, \beta = 0\): \(\operatorname{LN}(\mathbf{x}) = (-1.069, -0.535, 0, 1.604)\), zero mean and unit variance whatever the input's scale.</p>
+<p><strong>Where it shows up here.</strong> The DP3 Encoder interleaves LayerNorm after every linear layer, and the paper's Table VI finds that BatchNorm (together with PointNet's T-Net) is what makes a stock PointNet fail inside DP3.</p>
+
+<h3 id="primer-gauss">12. Gaussians, expectations and the reparameterization trick</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Measure the same peg position a thousand times with a slightly shaky sensor and the readings pile up in a bell shape around the true value. That bell is the Gaussian, and it is the only kind of noise diffusion models use.</p></div>
+<p>A <strong>Gaussian</strong> (normal) random vector \(\mathbf{x} \sim \mathcal{N}(\boldsymbol\mu, \sigma^2 I)\) has density \(p(\mathbf{x}) = (2\pi\sigma^2)^{-d/2}\exp\!\big(-\lVert\mathbf{x}-\boldsymbol\mu\rVert^2/(2\sigma^2)\big)\): mean \(\boldsymbol\mu\), the same variance \(\sigma^2\) in each of the \(d\) independent coordinates. Three facts carry the whole diffusion story:</p>
+<ul>
+  <li><strong>Expectation</strong> \(\mathbb{E}[g(\mathbf{x})]\) is the probability-weighted average of \(g\); in practice we estimate it by averaging over samples. Training losses are expectations estimated on minibatches.</li>
+  <li><strong>Reparameterization.</strong> If \(\class{m-orange}{\boldsymbol\epsilon} \sim \mathcal{N}(\mathbf{0}, I)\) then \(\boldsymbol\mu + \sigma\class{m-orange}{\boldsymbol\epsilon} \sim \mathcal{N}(\boldsymbol\mu, \sigma^2 I)\). Any Gaussian sample is "mean plus scaled standard noise".</li>
+  <li><strong>Sums.</strong> If \(\mathbf{x}\sim\mathcal{N}(\mathbf{0}, a^2 I)\) and \(\mathbf{y}\sim\mathcal{N}(\mathbf{0}, b^2 I)\) are independent, then \(\mathbf{x}+\mathbf{y} \sim \mathcal{N}(\mathbf{0}, (a^2+b^2) I)\). Variances add.</li>
+</ul>
+<p><strong>Tiny example.</strong> Scale one standard noise by 0.6 and another by 0.8 and add them: the variance is \(0.36 + 0.64 = 1\), so the sum is again a standard Gaussian. This is exactly the identity that makes diffusion's forward process collapse into one step, as we see next.</p>
+<p><strong>Where it shows up here.</strong> DP3's actions are generated by starting from \(\mathcal{N}(\mathbf{0}, I)\) noise; its training loss is an expectation over data, noise level and noise.</p>
+
+<h3 id="primer-diffusion">13. Diffusion in one page: noising, the closed form, and what the network predicts</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Take a clean demonstration trajectory and keep shaking it a little until it is pure static. If you can learn to undo one small shake at a time, you can start from static and shake your way back to a plausible trajectory.</p></div>
+<p>Let \(\class{m-pink}{a^0}\) be a clean action sequence from a demonstration (normalized to \([-1, 1]\)). The <strong>forward process</strong> adds a little Gaussian noise at each of \(K\) steps, with a small variance \(\beta_k\) at step \(k\):</p>
+$$ a^k = \sqrt{1-\beta_k}\; a^{k-1} + \sqrt{\beta_k}\;\class{m-orange}{\boldsymbol\epsilon_k}, \qquad \class{m-orange}{\boldsymbol\epsilon_k}\sim\mathcal{N}(\mathbf{0}, I). $$
+<p>Write \(\alpha_k = 1 - \beta_k\) and \(\bar\alpha_k = \prod_{s=1}^{k}\alpha_s\). Using the "variances add" fact repeatedly (derived in Part 3), all \(k\) steps collapse into one:</p>
+$$ a^k = \sqrt{\bar\alpha_k}\,\class{m-pink}{a^0} + \sqrt{1-\bar\alpha_k}\;\class{m-orange}{\boldsymbol\epsilon}, \qquad \class{m-orange}{\boldsymbol\epsilon}\sim\mathcal{N}(\mathbf{0}, I). $$
+<p>As \(k\) grows, \(\bar\alpha_k\) falls from about 1 to about 0: the signal fades and the noise takes over. A network is trained to undo this. There are two common choices of target. <strong>\(\epsilon\)-prediction</strong> asks the network to output the noise \(\class{m-orange}{\boldsymbol\epsilon}\) that was added; <strong>sample prediction</strong> (also called \(x_0\)-prediction) asks it to output the clean \(\class{m-pink}{a^0}\) directly. Given \(a^k\), either answer determines the other through the closed form, so they carry the same information but weight errors differently (Part 3 makes this precise). DP3 uses sample prediction.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="A chain from clean action a0 through noisier a1, a2 to pure noise aK, with a long arrow jumping directly from a0 to ak">
+    <rect class="f-pink" x="20" y="80" width="90" height="44" rx="8"/><text x="65" y="107" text-anchor="middle">a⁰ clean</text>
+    <rect class="f-orange" x="170" y="80" width="80" height="44" rx="8"/><text x="210" y="107" text-anchor="middle">a¹</text>
+    <rect class="f-orange" x="310" y="80" width="80" height="44" rx="8"/><text x="350" y="107" text-anchor="middle">a²</text>
+    <text x="440" y="107" text-anchor="middle">· · ·</text>
+    <rect class="f-orange" x="490" y="80" width="80" height="44" rx="8"/><text x="530" y="107" text-anchor="middle">aᵏ</text>
+    <rect class="f-gray" x="610" y="80" width="80" height="44" rx="8"/><text x="650" y="107" text-anchor="middle">aᴷ ≈ noise</text>
+    <line class="ln" x1="110" y1="102" x2="168" y2="102" marker-end="url(#ah)"/>
+    <line class="ln" x1="250" y1="102" x2="308" y2="102" marker-end="url(#ah)"/>
+    <line class="ln" x1="570" y1="102" x2="608" y2="102" marker-end="url(#ah)"/>
+    <text x="140" y="74" class="t-sm t-muted" text-anchor="middle">+ small noise</text>
+    <path class="s-orange" d="M65,80 C150,10 440,10 528,78" marker-end="url(#ah)"/>
+    <text x="300" y="30" class="t-sm" text-anchor="middle">one jump: aᵏ = √ᾱₖ a⁰ + √(1−ᾱₖ) ε</text>
+    <path class="ln-muted" d="M528,126 C440,190 150,190 67,126" marker-end="url(#ah-muted)"/>
+    <text x="300" y="186" class="t-sm t-muted" text-anchor="middle">learned reverse: denoise step by step</text>
+  </svg>
+  <figcaption>The forward process adds noise in many small steps, but the closed form lets training jump straight from <em>a</em><sup>0</sup> to any noise level <em>k</em>. The network learns the reverse direction.</figcaption>
+</figure>
+<p><strong>Tiny example.</strong> One action coordinate (say a normalized end-effector \(x\)-velocity) \(a^0 = 0.5\), a step with \(\bar\alpha_k = 0.64\), and a noise draw \(\epsilon = -1.0\): \(a^k = 0.8(0.5) + 0.6(-1.0) = -0.2\). An \(\epsilon\)-predictor should output \(-1.0\); a sample predictor should output \(0.5\). Check the conversion: \((a^k - 0.6\,\epsilon)/0.8 = (-0.2 + 0.6)/0.8 = 0.5\).</p>
+<p><strong>Where it shows up here.</strong> This is the "decision" half of DP3: Eq. (2) of the paper is this training setup, conditioned on the 3D feature and the robot pose.</p>
+
+<h3 id="primer-ddim">14. DDIM: taking big steps backward</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Training teaches the network to recognize the trajectory at every one of 100 blur levels. At run time you do not have to walk down all 100 stairs; if you can guess where the bottom is from any stair, you can jump down ten at a time.</p></div>
+<p>The original reverse process (DDPM) samples \(a^{k-1}\) from \(a^k\) one step at a time, adding fresh noise each step. <strong>DDIM</strong> (Song et al., 2021) observes that the training loss only ever looks at the one-step marginals \(q(a^k \mid a^0)\), so we may use any reverse process with the same marginals. Its deterministic version is: estimate the clean sample \(\hat a^0\), compute the implied noise \(\hat{\boldsymbol\epsilon} = (a^k - \sqrt{\bar\alpha_k}\,\hat a^0)/\sqrt{1-\bar\alpha_k}\), and re-noise to any lower level \(k'\):</p>
+$$ a^{k'} = \sqrt{\bar\alpha_{k'}}\;\hat a^0 + \sqrt{1-\bar\alpha_{k'}}\;\hat{\boldsymbol\epsilon}. $$
+<p>Because \(k'\) can be far below \(k\), we can use a short subsequence of levels at inference.</p>
+<p><strong>Tiny example.</strong> Continue with \(a^k = -0.2\), \(\bar\alpha_k = 0.64\). Suppose the network predicts \(\hat a^0 = 0.45\) (slightly off). Then \(\hat\epsilon = (-0.2 - 0.8\cdot 0.45)/0.6 = -0.933\). Jump to a level with \(\bar\alpha_{k'} = 0.81\): \(a^{k'} = 0.9(0.45) + 0.436(-0.933) = -0.002\). The next call will refine \(\hat a^0\) from this less noisy point.</p>
+<p><strong>Where it shows up here.</strong> DP3 uses DDIM "with 100 timesteps at training and 10 timesteps at inference" (Sec. III-C): ten network calls per action chunk.</p>
+
+<div class="recap"><span class="label">Recap of Part 0</span><ul>
+<li>Pixel plus depth plus intrinsics gives a camera-frame point; extrinsics move it to the world frame.</li>
+<li>Cropping is a box test; FPS greedily picks well-spread points.</li>
+<li>Shared MLP plus max-pool gives an order-blind summary of a set. LayerNorm normalizes within one sample.</li>
+<li>Diffusion trains on \(a^k = \sqrt{\bar\alpha_k}a^0 + \sqrt{1-\bar\alpha_k}\epsilon\); DDIM samples in a few big deterministic steps.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<p>Let's begin by treating DP3 as a black box. Every control step, the box receives what the robot currently sees and feels, and it returns a short plan of motor commands.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 200" role="img" aria-label="Black box: point cloud and robot pose go in, a short chunk of actions comes out">
+    <rect class="f-blue" x="20" y="40" width="150" height="50" rx="8"/>
+    <text x="95" y="62" class="t-sm" text-anchor="middle">point cloud</text>
+    <text x="95" y="80" class="t-sm" text-anchor="middle">from one depth camera</text>
+    <rect class="f-blue" x="20" y="115" width="150" height="50" rx="8"/>
+    <text x="95" y="137" class="t-sm" text-anchor="middle">robot pose q</text>
+    <text x="95" y="155" class="t-sm" text-anchor="middle">(joints / end effector)</text>
+    <line class="ln" x1="170" y1="65" x2="258" y2="92" marker-end="url(#ah)"/>
+    <line class="ln" x1="170" y1="140" x2="258" y2="112" marker-end="url(#ah)"/>
+    <rect class="f-green" x="262" y="60" width="176" height="80" rx="10"/>
+    <text x="350" y="96" class="t-lg" text-anchor="middle">DP3</text>
+    <text x="350" y="118" class="t-sm" text-anchor="middle">3D encoder + diffusion</text>
+    <line class="ln" x1="438" y1="100" x2="498" y2="100" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="502" y="78" width="42" height="44"/><rect class="f-pink" x="544" y="78" width="42" height="44"/><rect class="f-pink" x="586" y="78" width="42" height="44"/><rect class="f-pink" x="628" y="78" width="42" height="44"/>
+    <text x="523" y="105" class="t-sm" text-anchor="middle">a₁</text><text x="565" y="105" class="t-sm" text-anchor="middle">a₂</text><text x="607" y="105" class="t-sm" text-anchor="middle">a₃</text><text x="649" y="105" class="t-sm" text-anchor="middle">a₄</text>
+    <text x="586" y="145" class="t-sm" text-anchor="middle">H = 4 actions predicted,</text>
+    <text x="586" y="163" class="t-sm" text-anchor="middle">3 executed</text>
+  </svg>
+  <figcaption>DP3 from the outside. It reads a point cloud and the robot's own pose and outputs a short chunk of actions (sizes from Appendix A of the paper).</figcaption>
+</figure>
+
+<div class="analogy"><span class="label">Analogy</span><p>Think of an apprentice watching a pastry chef make 40 dumplings. A camera-only apprentice memorizes how the scene <em>looks</em> (the color of the dough, the shadow of the hand). A DP3 apprentice wears 3D glasses that show only shapes and distances, then rehearses the chef's hand motions as a "sketch, refine, refine" process. With so few examples, the shape-only view leaves less to memorize and more to understand. (The analogy breaks in one place: DP3's apprentice is colorblind on purpose, so it could not learn a task that depends on color, like "pick the red cube".)</p></div>
+
+<p>Before we open the box, one experiment from the paper shows why it is worth opening. In the MetaWorld <em>Reach</em> task, a gripper must move to a target point in 3D. The authors train each method on only <strong>5 demonstrations</strong> and then test 1,000 targets spread through the space (Fig. 3). The number of successful reaches is 0 for BC-RNN, 285 for IBC, 327 for image-based Diffusion Policy, and <strong>415 for DP3</strong>. More telling than the counts is <em>where</em> the successes are: the image methods succeed in a roughly planar region, while DP3's successes fill the 3D volume. From five examples, DP3 has learned "go to the target" rather than "go to where targets looked like they were".</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 190" role="img" aria-label="Bar chart: successful reaches out of 1000 with 5 demos. BC-RNN 0, IBC 285, Diffusion Policy 327, DP3 415">
+    <line class="ln" x1="150" y1="20" x2="150" y2="170"/>
+    <text x="140" y="45" class="t-sm" text-anchor="end">BC-RNN</text>
+    <text x="140" y="80" class="t-sm" text-anchor="end">IBC</text>
+    <text x="140" y="115" class="t-sm" text-anchor="end">Diffusion Policy</text>
+    <text x="140" y="150" class="t-sm" text-anchor="end">DP3</text>
+    <rect class="f-gray" x="150" y="32" width="2" height="20"/>
+    <rect class="f-blue" x="150" y="67" width="285" height="20"/>
+    <rect class="f-blue" x="150" y="102" width="327" height="20"/>
+    <rect class="f-pink" x="150" y="137" width="415" height="20"/>
+    <text x="160" y="47" class="t-sm">0</text>
+    <text x="443" y="82" class="t-sm">285</text>
+    <text x="485" y="117" class="t-sm">327</text>
+    <text x="573" y="152" class="t-sm">415</text>
+    <text x="400" y="186" class="t-sm t-muted" text-anchor="middle">successful reaches out of 1,000 test targets, 5 demonstrations (paper Fig. 3)</text>
+  </svg>
+  <figcaption>The motivating example. Same five demonstrations, same task; the 3D policy covers the most of the space.</figcaption>
+</figure>
+
+<h2 id="open-box">Opening the Box: Perception, Then Decision</h2>
+<p>Inside, DP3 has exactly two parts, and the paper names them plainly (Sec. III):</p>
+<ul>
+  <li><strong>Perception</strong> turns the depth image into a <span class="w-purple">compact 3D representation</span> \(\class{m-purple}{v}\), a vector of only 64 numbers.</li>
+  <li><strong>Decision</strong> is a conditional diffusion model, the convolutional Diffusion Policy of Chi et al. (2023), that denoises random noise into an action chunk \(\class{m-pink}{a}\), conditioned on \(\class{m-purple}{v}\) and the robot pose \(q\).</li>
+</ul>
+<p>Both are trained together, end to end, from demonstrations only: no pretraining, no auxiliary losses, no reward. Here is the full data path with the paper's sizes.</p>
+
+<div class="fig-scroll">
+<figure class="diagram">
+  <svg viewBox="0 0 760 330" role="img" aria-label="DP3 architecture: depth image to point cloud, crop, FPS, DP3 encoder to a 64-d feature, robot pose MLP to 64-d, concatenated to 128 per step, conditioning a conv U-Net denoiser run for 10 DDIM steps, producing a 4-step action chunk">
+    <text x="20" y="22" class="t-sm t-muted">PERCEPTION</text>
+    <rect class="f-blue" x="20" y="35" width="100" height="56" rx="8"/>
+    <text x="70" y="59" class="t-sm" text-anchor="middle">depth image</text>
+    <text x="70" y="78" class="t-sm t-mono" text-anchor="middle">84×84</text>
+    <line class="ln" x1="120" y1="63" x2="148" y2="63" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="150" y="35" width="110" height="56" rx="8"/>
+    <text x="205" y="59" class="t-sm" text-anchor="middle">back-project</text>
+    <text x="205" y="78" class="t-sm" text-anchor="middle">K, R, t</text>
+    <line class="ln" x1="260" y1="63" x2="288" y2="63" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="290" y="35" width="90" height="56" rx="8"/>
+    <text x="335" y="59" class="t-sm" text-anchor="middle">crop</text>
+    <text x="335" y="78" class="t-sm" text-anchor="middle">to box</text>
+    <line class="ln" x1="380" y1="63" x2="408" y2="63" marker-end="url(#ah)"/>
+    <rect class="f-gray" x="410" y="35" width="90" height="56" rx="8"/>
+    <text x="455" y="59" class="t-sm" text-anchor="middle">FPS</text>
+    <text x="455" y="78" class="t-sm t-mono" text-anchor="middle">N×3</text>
+    <line class="ln" x1="500" y1="63" x2="528" y2="63" marker-end="url(#ah)"/>
+    <rect class="f-green" x="530" y="35" width="110" height="56" rx="8"/>
+    <text x="585" y="59" class="t-sm" text-anchor="middle">DP3 Encoder</text>
+    <text x="585" y="78" class="t-sm t-mono" text-anchor="middle">~59k params</text>
+    <line class="ln" x1="640" y1="63" x2="668" y2="63" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="670" y="40" width="70" height="46" rx="6"/>
+    <text x="705" y="68" class="t-sm" text-anchor="middle">v: 64</text>
+    <text x="455" y="110" class="t-sm t-muted" text-anchor="middle">N = 512 or 1,024, xyz only</text>
+    <rect class="f-blue" x="410" y="125" width="90" height="46" rx="8"/>
+    <text x="455" y="153" class="t-sm" text-anchor="middle">pose q</text>
+    <line class="ln" x1="500" y1="148" x2="528" y2="148" marker-end="url(#ah)"/>
+    <rect class="f-green" x="530" y="125" width="110" height="46" rx="8"/>
+    <text x="585" y="153" class="t-sm" text-anchor="middle">MLP → 64</text>
+    <line class="ln" x1="640" y1="148" x2="668" y2="148" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="670" y="125" width="70" height="46" rx="6"/>
+    <text x="705" y="153" class="t-sm" text-anchor="middle">64</text>
+    <line class="ln-muted" x1="705" y1="86" x2="705" y2="123"/>
+    <text x="20" y="208" class="t-sm t-muted">DECISION</text>
+    <path class="ln" d="M705,171 L705,200 L560,200 L560,222" marker-end="url(#ah)"/>
+    <text x="550" y="200" class="t-sm" text-anchor="end">concat: 128 per obs step,</text>
+    <text x="550" y="216" class="t-sm" text-anchor="end">Nobs = 2 steps</text>
+    <rect class="f-orange" x="20" y="240" width="120" height="56" rx="8"/>
+    <text x="80" y="264" class="t-sm" text-anchor="middle">noise aᴷ</text>
+    <text x="80" y="283" class="t-sm t-mono" text-anchor="middle">H×d_a</text>
+    <line class="ln" x1="140" y1="268" x2="178" y2="268" marker-end="url(#ah)"/>
+    <rect class="f-green" x="180" y="226" width="400" height="84" rx="10"/>
+    <text x="380" y="256" text-anchor="middle">conditional 1D conv U-Net (Diffusion Policy)</text>
+    <text x="380" y="278" class="t-sm" text-anchor="middle">predicts the clean chunk; DDIM, 10 steps at inference</text>
+    <text x="380" y="298" class="t-sm" text-anchor="middle">(trained with 100 noise levels)</text>
+    <line class="ln" x1="580" y1="268" x2="618" y2="268" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="620" y="240" width="120" height="56" rx="8"/>
+    <text x="680" y="264" class="t-sm" text-anchor="middle">actions a⁰</text>
+    <text x="680" y="283" class="t-sm t-mono" text-anchor="middle">H = 4, run 3</text>
+  </svg>
+  <figcaption>The whole of DP3. Blue boxes are observations, green are learned networks, purple is the compact 3D feature <em>v</em>, pink the output actions. Sizes come from Sec. III and Appendix A; the parameter count is our own tally of the encoder layers listed there.</figcaption>
+</figure>
+</div>
+
+<p>Let's walk through it once at the level of shapes. A batch of \(B\) depth images \((B, 84, 84)\) becomes, after back-projection, cropping and FPS, a batch of point clouds \((B, N, 3)\) with \(N = 512\) or \(1{,}024\). The encoder maps each cloud to \((B, 64)\). The robot pose (its dimension depends on the robot and is not listed in the paper; for reference, the action dimensions are 22 for the Allegro hand on a Franka arm and 7 for the gripper setup, Table III) goes through a two-layer MLP to \((B, 64)\). The two are concatenated into \((B, 128)\) per observation step. DP3 looks at \(N_{\mathrm{obs}} = 2\) consecutive steps, and in the Diffusion Policy framework the per-step features are stacked into one global conditioning vector. The denoiser then turns a noise tensor of shape \((B, H, d_a)\) with horizon \(H = 4\) into a clean action chunk of the same shape, of which the robot executes \(N_{\mathrm{act}} = 3\) actions before asking again.</p>
+
+<p>That is the whole model. There is no transformer, no pretrained backbone, no multi-view fusion, and no color. Most of the paper's interest lies in showing that this short list of choices is not a compromise but the reason it works.</p>
+
+<div class="deeper"><span class="label">Going deeper: why "single view" matters</span><p>Many earlier 3D manipulation policies (PerAct, GNFactor, Act3D, RVT) fuse several calibrated cameras and predict a few "keyframe" poses for a motion planner to connect. DP3 deliberately uses one camera and predicts dense, low-level actions every step, because that is what a dexterous hand needs and what a real lab can set up quickly (Sec. II-B, III-B). The price is that occluded surfaces are simply missing from the cloud; the policy has to cope with half-seen objects.</p></div>
+
+<dl class="qa">
+  <dt>Check your understanding: what are the two inputs of DP3's decision module?</dt>
+  <dd>The 64-dimensional point-cloud feature \(v\) and the robot pose \(q\) (encoded to 64 numbers), concatenated per observation step, for 2 observation steps.</dd>
+  <dt>How many numbers describe the visual scene by the time it reaches the diffusion model?</dt>
+  <dd>64 per observation step, down from \(84\times84 = 7{,}056\) depth values (or 1,536 to 3,072 coordinates after FPS).</dd>
+  <dt>In the Reach example, what does "planar" success for image policies suggest?</dt>
+  <dd>That the image policies generalized along directions visible in the image but not along depth, which a single 2D view encodes only indirectly. The 3D policy generalized in all three directions.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="pixels-to-points">From Pixels to Points</h2>
+<p>The perception module begins with one depth camera. In simulation it is a rendered depth buffer; on the real robot it is a RealSense L515 (Fig. 8). Either way the image is <strong>84×84</strong>, the same size the image baseline gets, so the comparison is fair (Sec. IV-A). Each pixel is back-projected with the intrinsics and moved to the world frame with the extrinsics, exactly as in Part 0. The animation shows a toy tabletop: a cube and a cup on a table in front of a wall.</p>
+
+<figure class="anim">
+  <video src="media/back_project_crop.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Back-projection and cropping on a toy 20×20 depth image. Each pixel lifts to one 3D point (gray: table and wall; blue: cube; pink: cup). The green workspace box then removes the table and the wall, leaving only the objects. DP3 does the same on 84×84 images.</figcaption>
+</figure>
+
+<p>Three choices in this step are worth pausing on.</p>
+<p><strong>No color.</strong> DP3 keeps only \((x, y, z)\). The image is never used. We will see in a moment why this is a feature and not a cost-saving shortcut.</p>
+<p><strong>Crop before anything else.</strong> In a typical tabletop view, most pixels see the table, the floor or the background. If we kept them, FPS would spend most of its budget spreading points over a flat table, and the max-pool would have to learn to ignore a large, constant structure. Cropping removes them for free. Table VII of the paper puts a number on it: removing the crop drops the six-task average from 78.3% to 45.3%, the largest single drop among the design choices. On the MetaWorld Assembly task it goes from 99% to 19%.</p>
+<p><strong>The same frame every time.</strong> Because the camera is fixed and the crop is in world coordinates, the same physical point gets the same coordinates in every episode. The network never has to learn the camera geometry; it is solved analytically by \(K\), \(R\) and \(\mathbf{t}\). This is a large part of why 3D helps with few demonstrations: an image network has to learn perspective from data, a point-cloud network gets it for free.</p>
+
+<div class="note"><span class="label">For your own cell</span><p>The crop box and the extrinsics are the only scene-specific constants in DP3's perception. When the paper tests new camera views on the real robot (Table XII), the authors "manually transform the point clouds and adjust the cropped space" to the new camera (Sec. V-C). In other words, a moved camera needs a re-calibrated \(T_{WC}\), not new demonstrations.</p></div>
+
+<h2 id="fps">Thinning the Cloud Without Losing the Shape</h2>
+<p>After cropping, the cloud still has a variable number of points, often a few thousand, and its density is uneven: surfaces facing the camera are dense, grazing surfaces and thin parts are sparse. DP3 downsamples to a fixed <strong>512 or 1,024 points</strong> with farthest point sampling (Sec. III-B; the paper reports either number is enough for all its tasks).</p>
+
+<figure class="anim">
+  <video src="media/farthest_point_sampling.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Farthest point sampling on a 2D toy cloud with a dense patch and a thin L-shaped part. Point color shows the current distance to the chosen set (orange = far). Each new pick is the most orange point; the covering radius shrinks every step. At the end, the same budget drawn uniformly at random clusters in the dense patch and leaves a larger gap.</figcaption>
+</figure>
+
+<p>Why does a fixed-size, well-spread subset matter so much for a policy?</p>
+<ul>
+  <li><strong>Batching and speed.</strong> A fixed \(N\) gives a fixed tensor shape \((B, N, 3)\), and the encoder's cost is linear in \(N\).</li>
+  <li><strong>Coverage of small parts.</strong> In a dexterous task the important geometry is often small (fingertips, the rim of a bowl, a drill handle). FPS guarantees every surface region within the covering radius gets a representative, whatever its density.</li>
+  <li><strong>Less randomness.</strong> Uniform sampling gives a different subset every call; two nearly identical scenes can produce visibly different clouds, which the policy sees as observation noise. Once its start point is fixed, FPS is deterministic, and even with a random start the result is a well-spread subset whose shape barely changes. The paper cites this reduction in randomness as one reason to prefer FPS (Sec. III-B).</li>
+</ul>
+<p>There is one more benefit the paper highlights later, in the instance-generalization experiment: a sparse, downsampled cloud describes coarse shape, not fine detail, which makes "a mouse" and "a toy figure" look more alike than their images do (Sec. V-C). We come back to that in Part 4.</p>
+
+<h2 id="encoder">The DP3 Encoder: A Small Network With a Big Max</h2>
+<p>Now we reach the heart of the perception module. The paper calls it the <strong>DP3 Encoder</strong> and gives its full PyTorch code in Appendix A. It is the PointNet recipe from Part 0, stripped to the bone:</p>
+
+<div class="fig-scroll">
+<figure class="diagram">
+  <svg viewBox="0 0 700 300" role="img" aria-label="DP3 encoder layers: per-point Linear 3 to 64, LayerNorm, ReLU, Linear 64 to 128, LayerNorm, ReLU, Linear 128 to 256, LayerNorm, ReLU, then max over N points, then Linear 256 to 64 and LayerNorm giving v">
+    <text x="20" y="24" class="t-sm t-muted">shared across all N points</text>
+    <rect class="none ln-muted" x="12" y="32" width="452" height="200" rx="10"/>
+    <rect class="f-blue" x="24" y="110" width="60" height="44" rx="6"/>
+    <text x="54" y="130" class="t-sm" text-anchor="middle">p</text>
+    <text x="54" y="146" class="t-sm t-mono" text-anchor="middle">3</text>
+    <line class="ln" x1="84" y1="132" x2="102" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-green" x="104" y="50" width="100" height="164" rx="8"/>
+    <text x="154" y="82" class="t-sm" text-anchor="middle">Linear</text>
+    <text x="154" y="100" class="t-sm t-mono" text-anchor="middle">3→64</text>
+    <text x="154" y="132" class="t-sm" text-anchor="middle">LayerNorm</text>
+    <text x="154" y="164" class="t-sm" text-anchor="middle">ReLU</text>
+    <line class="ln" x1="204" y1="132" x2="222" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-green" x="224" y="50" width="100" height="164" rx="8"/>
+    <text x="274" y="82" class="t-sm" text-anchor="middle">Linear</text>
+    <text x="274" y="100" class="t-sm t-mono" text-anchor="middle">64→128</text>
+    <text x="274" y="132" class="t-sm" text-anchor="middle">LayerNorm</text>
+    <text x="274" y="164" class="t-sm" text-anchor="middle">ReLU</text>
+    <line class="ln" x1="324" y1="132" x2="342" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-green" x="344" y="50" width="108" height="164" rx="8"/>
+    <text x="398" y="82" class="t-sm" text-anchor="middle">Linear</text>
+    <text x="398" y="100" class="t-sm t-mono" text-anchor="middle">128→256</text>
+    <text x="398" y="132" class="t-sm" text-anchor="middle">LayerNorm</text>
+    <text x="398" y="164" class="t-sm" text-anchor="middle">ReLU</text>
+    <line class="ln" x1="464" y1="132" x2="490" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="492" y="102" width="62" height="60" rx="6"/>
+    <text x="523" y="128" class="t-sm" text-anchor="middle">max</text>
+    <text x="523" y="146" class="t-sm" text-anchor="middle">over N</text>
+    <line class="ln" x1="554" y1="132" x2="572" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-green" x="574" y="82" width="76" height="100" rx="8"/>
+    <text x="612" y="110" class="t-sm" text-anchor="middle">Linear</text>
+    <text x="612" y="128" class="t-sm t-mono" text-anchor="middle">256→64</text>
+    <text x="612" y="158" class="t-sm" text-anchor="middle">LayerNorm</text>
+    <line class="ln" x1="650" y1="132" x2="664" y2="132" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="666" y="112" width="30" height="40" rx="4"/>
+    <text x="681" y="137" class="t-sm" text-anchor="middle">v</text>
+    <text x="238" y="256" class="t-sm t-mono" text-anchor="middle">(B, N, 3) → (B, N, 64) → (B, N, 128) → (B, N, 256)</text>
+    <text x="580" y="256" class="t-sm t-mono" text-anchor="middle">→ (B, 256) → (B, 64)</text>
+    <text x="350" y="286" class="t-sm t-muted" text-anchor="middle">parameters: 41,600 in the shared MLP + 16,576 in the projection + 896 in the LayerNorms ≈ 59k</text>
+  </svg>
+  <figcaption>The DP3 Encoder, layer by layer, as listed in the paper's Appendix A code. Everything left of the max runs on each point independently with the same weights; the projection head runs once per cloud.</figcaption>
+</figure>
+</div>
+
+<p>In words: each point's three coordinates go through a three-layer MLP (widths 64, 128, 256) with a LayerNorm and a ReLU after every linear layer. That gives a \((B, N, 256)\) tensor of per-point features. A max over the \(N\) points collapses it to \((B, 256)\). A projection head, one linear layer from 256 to 64 followed by LayerNorm, gives the final <span class="w-purple">compact 3D representation</span> \(\class{m-purple}{v} \in \mathbb{R}^{64}\) (Sec. III-B). The robot pose gets its own tiny MLP, Linear\((d_q, 64)\), ReLU, Linear\((64, 64)\), and the two 64-vectors are concatenated to 128 numbers (Appendix A).</p>
+
+<p>Let's count what this costs. The shared MLP has \((3\cdot64 + 64) + (64\cdot128 + 128) + (128\cdot256 + 256) = 256 + 8{,}320 + 33{,}024 = 41{,}600\) weights, the projection \(256\cdot64 + 64 = 16{,}448\), and the four LayerNorms \(2(64+128+256+64) = 1{,}024\) more. (In the figure we folded the projection's LayerNorm into its 16,576.) The total is about <strong>59 thousand parameters</strong>. Per point the MLP does \(3\cdot64 + 64\cdot128 + 128\cdot256 = 41{,}152\) multiply-adds, so a 512-point cloud costs about 21 million multiply-adds. For scale, a ResNet-18 (the image encoder family Diffusion Policy uses) has about 11 million parameters. These counts are our arithmetic from the listed layers, not numbers reported in the paper.</p>
+
+<p>The max is the step that makes the encoder see a <em>set</em>. The animation shows it with five points and four channels.</p>
+
+<figure class="anim">
+  <video src="media/max_pool_invariance.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>A shared MLP turns each point into a feature row; the column-wise max (pink boxes) builds the pooled vector <em>v</em>. Shuffling the points moves the rows around but cannot change which value is largest in each column, so <em>v</em> stays identical.</figcaption>
+</figure>
+
+<p>What does each piece buy?</p>
+<ul>
+  <li><strong>The shared per-point MLP</strong> lifts each coordinate triple into 256 "feature detectors". Because the weights are shared, the network has the same number of parameters for 512 or 1,024 points, and it cannot memorize "point number 37" (there is no such thing).</li>
+  <li><strong>LayerNorm</strong> after every linear layer keeps activations in a stable range. The paper's Table VII shows that removing it costs 5 points on average (78.3% to 73.0%) and attributes its value to stable training "across different tasks", whose point clouds and action scales differ widely.</li>
+  <li><strong>The max-pool</strong> makes the output independent of point order, so FPS ordering, sensor scan order or a shuffled tensor are all the same to the policy. It also makes the encoder robust to missing points: as long as the point that "wins" a channel survives, that channel does not change.</li>
+  <li><strong>The projection head</strong> shrinks 256 numbers to 64. Table VII says removing it barely changes accuracy (77.7% versus 78.3%) but it "accelerates the inference by projecting features to the lower dimension" (Sec. IV-C), because the diffusion network that consumes \(v\) runs ten times per action chunk.</li>
+</ul>
+
+<div class="note"><span class="label">A small wording fix</span><p>The paper describes max-pooling as "an order-equivariant operation". Strictly, the max-pool is order-<em>invariant</em> (reordering the input leaves the output unchanged), while the shared MLP before it is order-<em>equivariant</em> (reordering the input reorders the output the same way). The composition is invariant, which is what the encoder needs. We prove both facts in Part 3.</p></div>
+
+<h2 id="why-small">Why a Tiny Encoder Beats Big, Pretrained Ones</h2>
+<p>The most surprising result in the paper is how badly well-known point-cloud networks do when dropped into DP3's place. Table V swaps the DP3 Encoder for PointNet, PointNet++, PointNeXt and Point Transformer, including pretrained versions of PointNet++ and PointNeXt, on six tasks with 10 demonstrations each:</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Encoder (Table V)</th><th class="num">Hammer</th><th class="num">Door</th><th class="num">Pen</th><th class="num">Assembly</th><th class="num">Disassemble</th><th class="num">Stick-Push</th><th class="num">Average</th></tr></thead>
+  <tbody>
+    <tr><td><strong>DP3 Encoder</strong></td><td class="num">100</td><td class="num">62</td><td class="num">43</td><td class="num">99</td><td class="num">69</td><td class="num">97</td><td class="num"><strong>78.3</strong></td></tr>
+    <tr><td>PointNet</td><td class="num">46</td><td class="num">34</td><td class="num">14</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">15.7</td></tr>
+    <tr><td>PointNet++</td><td class="num">0</td><td class="num">0</td><td class="num">13</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">2.2</td></tr>
+    <tr><td>PointNeXt</td><td class="num">0</td><td class="num">0</td><td class="num">14</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">2.3</td></tr>
+    <tr><td>Point Transformer</td><td class="num">0</td><td class="num">0</td><td class="num">6</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1.0</td></tr>
+    <tr><td>PointNet++ (pretrained)</td><td class="num">5</td><td class="num">19</td><td class="num">17</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">6.8</td></tr>
+    <tr><td>PointNeXt (pretrained)</td><td class="num">0</td><td class="num">36</td><td class="num">17</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">8.8</td></tr>
+  </tbody>
+</table></div>
+<p>The DP3 Encoder is itself a PointNet without some parts, so the authors dissect the gap by turning a PointNet into a DP3-style encoder one switch at a time (Table VI). The switches are: convolution versus linear layers, with or without the <strong>T-Net</strong> (a small sub-network in PointNet that predicts a transformation matrix and applies it to the input points and features to "canonicalize" them), with or without <strong>BatchNorm</strong>, and a 1,024- versus 256-wide feature before the projection.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Conv layers</th><th>T-Net</th><th>BatchNorm</th><th>1024-d</th><th class="num">Average (6 tasks)</th></tr></thead>
+  <tbody>
+    <tr><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td class="num">15.7 (stock PointNet)</td></tr>
+    <tr><td>no</td><td>yes</td><td>yes</td><td>yes</td><td class="num">15.7</td></tr>
+    <tr><td>yes</td><td>no</td><td>yes</td><td>yes</td><td class="num">16.0</td></tr>
+    <tr><td>no</td><td>no</td><td>yes</td><td>yes</td><td class="num">26.0</td></tr>
+    <tr><td>no</td><td>yes</td><td>yes</td><td>no</td><td class="num">18.2</td></tr>
+    <tr><td>yes</td><td><strong>no</strong></td><td><strong>no</strong></td><td>yes</td><td class="num"><strong>72.5</strong></td></tr>
+    <tr><td>no</td><td>no</td><td>yes</td><td>no</td><td class="num">19.8</td></tr>
+    <tr><td>no</td><td>yes</td><td>no</td><td>no</td><td class="num">26.8</td></tr>
+    <tr><td>no</td><td><strong>no</strong></td><td><strong>no</strong></td><td>no</td><td class="num"><strong>72.3</strong></td></tr>
+  </tbody>
+</table></div>
+<p>The pattern is stark: performance only jumps (to 72.5 and 72.3) when <em>both</em> the T-Net and BatchNorm are removed. Removing either alone leaves the network in the 16-27 range. The conv-versus-linear switch does nothing, and that is expected: PointNet's "convolutions" are 1×1 convolutions over the point axis, which apply the same matrix to every point, so they are exactly a shared linear layer written differently. (This is also why the paper's "72.5 → 72.3" comparison, which changes both the conv switch and the width, isolates the width change in practice.)</p>
+
+<p>Why would these two components hurt? The paper offers one explanation and leaves the rest to future work:</p>
+<ul>
+  <li><strong>T-Net (paper's explanation).</strong> DP3 uses a fixed camera, and the points are already in a fixed world frame, so there is nothing to canonicalize. Worse, for a policy the absolute position <em>is</em> the information: a T-Net that learns to "normalize away" a translation or rotation removes exactly what the gripper needs to know.</li>
+  <li><strong>BatchNorm (our reading, not stated in the paper).</strong> Demonstration batches contain highly correlated frames from a few trajectories, so batch statistics are noisy and differ from the running averages used at test time. In a closed loop, a small train/test mismatch in the features shifts the actions, which shifts the next observation. LayerNorm has no such train/test gap. This matches common experience in RL and imitation, where BatchNorm is often replaced by LayerNorm, but the paper does not test the mechanism.</li>
+  <li><strong>Pretraining (our reading).</strong> PointNet++ and PointNeXt are pretrained on clean, object-centric shape datasets. A single-view, cropped, partial cloud of a hand and some plasticine is far from that distribution, and with 10 demonstrations there is little data to adapt a large model. The paper notes this agrees with an earlier finding that a properly designed small encoder can beat large pretrained ones in visuomotor control (Hansen et al., ICML 2023).</li>
+</ul>
+<p>The hierarchical encoders (PointNet++, PointNeXt, Point Transformer) also do local grouping with nearest-neighbor queries and relative coordinates, which emphasizes local shape over absolute position. That is great for recognizing a chair and not obviously useful for "move 3 cm left". Treat this as a hypothesis too: the paper itself says it "would explore the reason for the failures of other encoders in the future".</p>
+
+<h2 id="no-color">Why Throw Away Color?</h2>
+<p>DP3 feeds only \((x, y, z)\) to the encoder, even though the code supports \((x, y, z, r, g, b)\) (Appendix A). The reason is <strong>appearance generalization</strong>: if the policy never sees color, a change of color cannot confuse it. Three experiments in the paper measure the trade.</p>
+<ul>
+  <li><strong>Simulation (Table VII).</strong> Adding color to the points lowers the six-task average from 78.3% to 72.0%, mostly on Assembly (99 to 76) and Stick-Push (97 to 68). Color adds input dimensions that 10 demonstrations cannot fully constrain.</li>
+  <li><strong>Real appearance test (Table X).</strong> Trained on a green cube in the Drill task, then tested once each on five cubes of other colors: DP3 succeeds 5 of 5, both image-based and depth-based Diffusion Policy succeed 0 of 5.</li>
+  <li><strong>Cluttered scene (Table XIII).</strong> A gripper picks a cube from clutter and places it in a bowl, 50 demonstrations. On the training-color cube, DP3 with and without color both reach 80% (10 trials). On three cubes of other colors plus a charger, a cylinder and a rope (one trial each), color-free DP3 succeeds on all six and color DP3 on none.</li>
+</ul>
+<p>The cost is obvious and the paper states it implicitly by design: a colorless policy cannot solve tasks that are defined by color ("put the red block in the bowl") or by texture. For those, one would have to bring color back and pay for it with data augmentation or more demonstrations.</p>
+
+<h2 id="decision">The Decision Module: Diffusion Policy, Conditioned on 3D</h2>
+<p>With the scene compressed to \(\class{m-purple}{v}\), the rest of DP3 is borrowed almost unchanged from Diffusion Policy. The authors say so directly: "We use the convolutional network-based diffusion policy [10]" and "we utilize the official PyTorch framework" (Sec. III-C, Appendix A). If you have read <em>The Illustrated Diffusion Policy</em>, this section is a short reminder; if not, here is what you need.</p>
+
+<p>The denoiser \(\class{m-green}{\epsilon_\theta}\) is a <strong>1D temporal convolutional U-Net</strong>. Its input is a noisy action sequence of shape \((H, d_a)\), treated like a short 1D "signal" with \(d_a\) channels and \(H\) time steps. Its conditioning (the observation features and the diffusion step \(k\)) enters every residual block through <strong>FiLM</strong> (feature-wise linear modulation): the conditioning vector is mapped to a per-channel scale and shift that multiply and offset the block's features. This conditioning design is Diffusion Policy's (Chi et al., 2023); DP3 changes only what goes into the conditioning vector: the 64-number point-cloud feature and the 64-number pose feature, for each of the two most recent observation steps.</p>
+
+<p>Running the denoiser once gives a guess of the clean action chunk. Running it 10 times along a DDIM schedule (out of 100 training noise levels) gives the final chunk. Each action dimension is scaled to \([-1, 1]\) using the min and max seen in the training data, and the appendix stresses that this normalization "is a must" because the DDPM and DDIM samplers "clip the prediction to \([-1, 1]\) for stability" (Appendix A).</p>
+
+<h3 id="decision-chunks">Short chunks: predict 4, execute 3</h3>
+<p>DP3 sets the prediction horizon \(H = 4\), the observation horizon \(N_{\mathrm{obs}} = 2\) and the execution horizon \(N_{\mathrm{act}} = 3\) (Appendix A). The timeline makes the indexing concrete.</p>
+
+<div class="fig-scroll">
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Timeline: observations at t-1 and t, predicted actions at t-1, t, t+1, t+2, of which t, t+1, t+2 are executed; the next inference happens at t+3">
+    <line class="ln" x1="40" y1="150" x2="670" y2="150" marker-end="url(#ah)"/>
+    <text x="664" y="172" class="t-sm t-muted" text-anchor="end">time</text>
+    <g class="t-sm">
+      <text x="120" y="172" class="t-sm" text-anchor="middle">t−1</text>
+      <text x="220" y="172" class="t-sm" text-anchor="middle">t</text>
+      <text x="320" y="172" class="t-sm" text-anchor="middle">t+1</text>
+      <text x="420" y="172" class="t-sm" text-anchor="middle">t+2</text>
+      <text x="520" y="172" class="t-sm" text-anchor="middle">t+3</text>
+    </g>
+    <text x="20" y="44" class="t-sm t-muted">observe</text>
+    <rect class="f-blue" x="90" y="28" width="60" height="28" rx="5"/><text x="120" y="47" class="t-sm" text-anchor="middle">o</text>
+    <rect class="f-blue" x="190" y="28" width="60" height="28" rx="5"/><text x="220" y="47" class="t-sm" text-anchor="middle">o</text>
+    <text x="20" y="92" class="t-sm t-muted">predict</text>
+    <rect class="f-gray" x="90" y="76" width="60" height="28" rx="5"/><text x="120" y="95" class="t-sm" text-anchor="middle">a</text>
+    <rect class="f-pink" x="190" y="76" width="60" height="28" rx="5"/><text x="220" y="95" class="t-sm" text-anchor="middle">a</text>
+    <rect class="f-pink" x="290" y="76" width="60" height="28" rx="5"/><text x="320" y="95" class="t-sm" text-anchor="middle">a</text>
+    <rect class="f-pink" x="390" y="76" width="60" height="28" rx="5"/><text x="420" y="95" class="t-sm" text-anchor="middle">a</text>
+    <path class="s-pink" d="M190,118 L190,126 L450,126 L450,118"/>
+    <text x="320" y="142" class="t-sm" text-anchor="middle">executed: Nact = 3</text>
+    <line class="ln-muted" x1="520" y1="20" x2="520" y2="150"/>
+    <text x="528" y="44" class="t-sm">observe again,</text>
+    <text x="528" y="62" class="t-sm">predict the next chunk</text>
+    <text x="350" y="210" class="t-sm t-muted" text-anchor="middle">H = 4 predicted (the first lines up with the older observation and is not executed)</text>
+  </svg>
+  <figcaption>DP3's receding-horizon loop. The model sees two observation steps, predicts four actions starting at the older observation's time, and executes the last three before re-planning. The paper's Appendix A says it executes "the last <em>N</em><sub>act</sub> actions".</figcaption>
+</figure>
+</div>
+
+<p>Diffusion Policy's own default is longer (\(H = 16\), \(N_{\mathrm{act}} = 8\)). The authors chose a short horizon because their tasks have sparser time steps and because "the environment would be changed by human intervention and the policy needs to switch action immediately" (Appendix C). Table XV checks the choice: DP3 with the long horizon scores 78.2% versus 78.3% with the short one, so nothing is lost. Interestingly, the image-based Diffusion Policy gets <em>worse</em> with the long horizon in their setting (40.7% to 33.0%).</p>
+
+<p>One more practical number: the whole policy runs at about <strong>12.7 inferences per second</strong>, slightly faster than image-based Diffusion Policy's 12.3 (Table XVI). Point-cloud methods are often assumed to be slow; DP3 is not, because 512 points through a 59k-parameter MLP is cheaper than an image through a ResNet. A trimmed variant, <strong>Simple DP3</strong>, removes "redundant components in the UNet backbone" and reaches 25.3 inferences per second at a small accuracy cost (70.2% versus 74.4% on ten tasks, Appendix D). The paper does not say exactly what one "frame" of this speed measures; if it counts policy calls, each call yields three executed actions.</p>
+
+<div class="recap"><span class="label">Recap of Part 2</span><ul>
+<li>Single 84×84 depth image → back-project → crop to a workspace box → FPS to 512 or 1,024 \((x,y,z)\) points.</li>
+<li>DP3 Encoder: shared MLP (3→64→128→256, LayerNorm + ReLU), max over points, projection to 64. About 59k parameters.</li>
+<li>T-Net and BatchNorm break a stock PointNet here; removing both recovers most of the gap.</li>
+<li>Decision: Diffusion Policy's conv U-Net with FiLM, conditioned on \(v\) and pose for 2 steps; predicts 4 actions, executes 3; DDIM with 10 steps.</li>
+</ul></div>
+
+<dl class="qa">
+  <dt>Check your understanding: why does PointNet's "1×1 convolution versus linear" switch make no difference in Table VI?</dt>
+  <dd>A 1×1 convolution over the point axis multiplies every point's feature vector by the same matrix and adds the same bias, which is exactly a shared linear layer. The two are the same function class.</dd>
+  <dt>What would happen to DP3's output if the point cloud arrived in a different order?</dt>
+  <dd>Nothing. The shared MLP is applied to each point independently and the max over points ignores order, so \(v\) is identical.</dd>
+  <dt>Why is cropping so important (45.3% without, 78.3% with)?</dt>
+  <dd>Without it, most of the 512 FPS points are spent on the table, floor and background, leaving few points on the objects and the hand, and the encoder has to learn to ignore large irrelevant surfaces from very few demonstrations.</dd>
+  <dt>Which of DP3's design choices would you have to undo for a "pick the red block" task?</dt>
+  <dd>Dropping color. A colorless cloud cannot tell a red block from a blue one of the same shape.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math-camera">Deriving the Point Cloud</h2>
+<p>The paper states in one sentence that it converts depth to points "with camera extrinsics and intrinsics". Let's derive that conversion properly, because every later stage trusts it.</p>
+<p>Start from the pinhole projection of a camera-frame point \(\mathbf{p}^C = (x, y, z)^\top\) with \(z \gt 0\). Its homogeneous pixel is \(z(u, v, 1)^\top = K\mathbf{p}^C\).</p>
+<ol class="deriv">
+  <li>$$ z\begin{pmatrix}u\\v\\1\end{pmatrix} = \begin{pmatrix} f_x x + c_x z\\ f_y y + c_y z\\ z\end{pmatrix} $$<p class="why">Multiply out \(K\mathbf{p}^C\). The third row confirms that the scale factor on the left is exactly the depth \(z\).</p></li>
+  <li>$$ u = f_x\frac{x}{z} + c_x,\qquad v = f_y \frac{y}{z} + c_y $$<p class="why">Divide the first two rows by \(z\): the pinhole equations from Part 0.</p></li>
+  <li>$$ x = \frac{(u - c_x)\,z}{f_x},\qquad y = \frac{(v-c_y)\,z}{f_y} $$<p class="why">Solve each equation for the unknown coordinate. This needs \(z\), which a color camera does not give us and a depth camera does.</p></li>
+  <li>$$ K^{-1} = \begin{pmatrix} 1/f_x & 0 & -c_x/f_x \\ 0 & 1/f_y & -c_y/f_y \\ 0&0&1\end{pmatrix} $$<p class="why">Check by multiplication: \(K K^{-1} = I\). Since \(K\) is upper triangular with nonzero diagonal, the inverse exists whenever the focal lengths are nonzero.</p></li>
+  <li>$$ \class{m-blue}{\mathbf{p}^C} = z\,K^{-1}\begin{pmatrix}u\\v\\1\end{pmatrix} \tag{1} $$<p class="why">Step 3 in matrix form: \(K^{-1}(u, v, 1)^\top = ((u-c_x)/f_x, (v-c_y)/f_y, 1)^\top\) is the ray direction with unit depth, and scaling it by \(z\) walks along the ray to the measured depth.</p></li>
+  <li>$$ \class{m-blue}{\mathbf{p}^W} = R\,\class{m-blue}{\mathbf{p}^C} + \mathbf{t} = z\,R K^{-1}\begin{pmatrix}u\\v\\1\end{pmatrix} + \mathbf{t} \tag{2} $$<p class="why">Apply the camera-to-world extrinsics. Because \(R\) is orthonormal, distances between points are the same in both frames, so FPS and cropping can safely run in the world frame.</p></li>
+</ol>
+<p>Equation (2) is applied to every valid pixel, giving at most \(84 \times 84 = 7{,}056\) points. In a batched implementation it is a single matrix product of a \(3\times3\) matrix with a \(3\times 7{,}056\) array, plus a broadcast add.</p>
+
+<h2 id="math-fps">How Good Is Greedy Sampling?</h2>
+<p>The paper chooses FPS because it "helps cover the 3D space sufficiently". We can make "sufficiently" precise. Define the covering radius of a subset \(S\) of the cloud \(P\) as \(r(S) = \max_{\mathbf{p}\in P}\min_{\mathbf{s}\in S}\lVert\mathbf{p}-\mathbf{s}\rVert\), and let \(r^\star_M\) be the smallest covering radius any \(M\)-point subset can achieve. (Finding \(r^\star_M\) exactly is the <em>k-center problem</em>, which is NP-hard.) The classic result, due to Gonzalez (1985), is:</p>
+
+<div class="keyeq">
+  <span class="label">FPS is a 2-approximation for coverage</span>
+  $$ r(S_{\mathrm{FPS}}) \le 2\, r^\star_M \tag{3} $$
+</div>
+
+<ol class="deriv">
+  <li>$$ d_j(\mathbf{p}) = \min_{i \lt j}\lVert \mathbf{p} - \mathbf{s}_i\rVert \;\ge\; d_{j+1}(\mathbf{p}) $$<p class="why">Let \(d_j\) be the distance to the nearest of the first \(j-1\) picks. Adding a pick can only shrink each point's distance to the set, never grow it.</p></li>
+  <li>$$ \lVert \mathbf{s}_j - \mathbf{s}_i \rVert \ge d_j(\mathbf{s}_j) = \max_{\mathbf{p}} d_j(\mathbf{p}) \ge \max_{\mathbf{p}} d_{M+1}(\mathbf{p}) = r(S_{\mathrm{FPS}}) \quad (i \lt j) $$<p class="why">Pick \(j\) was chosen as the farthest point at its time, so it is at least \(d_j(\mathbf{s}_j)\) from every earlier pick. By step 1 the maximum distance only decreases with more picks, so it is at least the final covering radius.</p></li>
+  <li>$$ \mathbf{p}^\dagger = \arg\max_{\mathbf{p}} d_{M+1}(\mathbf{p}) \;\Rightarrow\; \lVert \mathbf{p}^\dagger - \mathbf{s}_i\rVert \ge r(S_{\mathrm{FPS}}) \;\; \forall i $$<p class="why">The point that defines the final covering radius is, by definition, at least that far from every pick. Together with step 2, the \(M+1\) points \(\mathbf{s}_1, \dots, \mathbf{s}_M, \mathbf{p}^\dagger\) are pairwise at least \(r(S_{\mathrm{FPS}})\) apart.</p></li>
+  <li>$$ \exists\, a \ne b:\;\; \lVert \mathbf{x}_a - \mathbf{x}_b\rVert \le 2 r^\star_M $$<p class="why">Take an optimal subset: \(M\) balls of radius \(r^\star_M\) cover all points. By pigeonhole, two of our \(M+1\) points, call them \(\mathbf{x}_a\) and \(\mathbf{x}_b\), must share a ball, and two points in a ball of radius \(r^\star_M\) are at most \(2r^\star_M\) apart (triangle inequality through its center).</p></li>
+  <li>$$ r(S_{\mathrm{FPS}}) \le \lVert \mathbf{x}_a - \mathbf{x}_b \rVert \le 2r^\star_M $$<p class="why">Combine steps 3 and 4: those two points are at least \(r(S_{\mathrm{FPS}})\) apart and at most \(2r^\star_M\) apart. This is Eq. (3).</p></li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Pigeonhole argument: M optimal balls of radius r star cover the cloud; M plus 1 well-separated points must put two into the same ball, so they are at most 2 r star apart">
+    <circle class="f-gray" cx="150" cy="110" r="70"/>
+    <circle class="f-gray" cx="330" cy="110" r="70"/>
+    <circle class="f-gray" cx="510" cy="110" r="70"/>
+    <text x="150" y="32" class="t-sm" text-anchor="middle">optimal ball 1</text>
+    <text x="330" y="32" class="t-sm" text-anchor="middle">optimal ball 2</text>
+    <text x="510" y="32" class="t-sm" text-anchor="middle">optimal ball M</text>
+    <circle class="d-green" cx="130" cy="90" r="7"/>
+    <circle class="d-green" cx="345" cy="140" r="7"/>
+    <circle class="d-green" cx="480" cy="80" r="7"/>
+    <circle class="d-orange" cx="548" cy="150" r="7"/>
+    <line class="s-orange" x1="480" y1="80" x2="548" y2="150"/>
+    <text x="600" y="112" class="t-sm">≤ 2r*</text>
+    <line class="ln-muted" x1="150" y1="110" x2="220" y2="110"/>
+    <text x="185" y="104" class="t-sm" text-anchor="middle">r*</text>
+    <text x="350" y="208" class="t-sm t-muted" text-anchor="middle">M + 1 points pairwise ≥ r_FPS apart (green: FPS picks, orange: the farthest leftover point)</text>
+  </svg>
+  <figcaption>The proof of Eq. (3) in one picture. Two of the <em>M</em> + 1 mutually distant points must land in the same optimal ball, which caps their distance, and therefore FPS's covering radius, at 2<em>r</em>*.</figcaption>
+</figure>
+<p>Uniform random sampling has no such guarantee: its covering radius depends on the density, and a thin, sparsely sampled part can be missed entirely with high probability. The cost of FPS is \(O(NM)\) distance evaluations, about \(7{,}056 \times 512 \approx 3.6\) million for an uncropped DP3 frame, which is small on a GPU and fine on a CPU.</p>
+
+<h2 id="math-pool">Order Invariance, Proved (and What the Max Does to Gradients)</h2>
+<p>Write the encoder as \(\class{m-purple}{v} = \rho\big(\max_i h(\class{m-blue}{\mathbf{p}_i})\big)\), where \(h:\mathbb{R}^3\to\mathbb{R}^{256}\) is the shared MLP, the max is taken separately in each of the 256 channels, and \(\rho\) is the projection head. Stack the points into a matrix \(P \in \mathbb{R}^{N\times 3}\) and let \(\Pi\) be any \(N\times N\) permutation matrix (it reorders rows).</p>
+<ol class="deriv">
+  <li>$$ H(P) = \begin{pmatrix} h(\mathbf{p}_1)^\top \\ \vdots \\ h(\mathbf{p}_N)^\top \end{pmatrix}, \qquad H(\Pi P) = \Pi\, H(P) $$<p class="why">Row \(i\) of \(H\) depends only on row \(i\) of \(P\), through the same function \(h\). Reordering the input rows reorders the output rows the same way. This is <strong>permutation equivariance</strong>.</p></li>
+  <li>$$ \operatorname{maxpool}(\Pi H)_j = \max_i (\Pi H)_{ij} = \max_i H_{ij} = \operatorname{maxpool}(H)_j $$<p class="why">A column of \(\Pi H\) contains exactly the same numbers as the column of \(H\), just in another order, and the maximum of a set of numbers does not depend on order. This is <strong>permutation invariance</strong>.</p></li>
+  <li>$$ \class{m-purple}{v}(\Pi P) = \rho\big(\operatorname{maxpool}(H(\Pi P))\big) = \rho\big(\operatorname{maxpool}(H(P))\big) = \class{m-purple}{v}(P) \tag{4} $$<p class="why">Compose steps 1 and 2: equivariant, then invariant, then any function \(\rho\) gives an invariant result.</p></li>
+</ol>
+<p>Qi et al. (2017) also proved the converse direction in approximate form: any continuous set function (continuous under the Hausdorff distance between sets) can be approximated arbitrarily well by \(\rho \circ \max \circ h\) given enough channels. So the recipe does not limit what the encoder can represent in principle; it limits only <em>how</em> it represents it.</p>
+
+<p>Now look at learning. Let \(i^\star_j = \arg\max_i H_{ij}\) be the point that wins channel \(j\). The derivative of the pooled value is</p>
+$$ \frac{\partial\, \operatorname{maxpool}(H)_j}{\partial H_{ij}} = \begin{cases} 1 & i = i^\star_j \\ 0 & \text{otherwise.} \end{cases} \tag{5} $$
+<p>(At exact ties the max is not differentiable; frameworks pick one winner, which is a valid subgradient.) So each backward pass sends gradient to at most 256 points, one per channel: PointNet calls them <strong>critical points</strong>. Two consequences matter for a policy. First, the representation depends only on a small skeleton of the cloud, so removing or perturbing non-critical points leaves \(\class{m-purple}{v}\) unchanged: a robustness that helps when sensor noise or a slightly different object adds or removes points. Second, the gradient signal is sparse; our conjecture (not tested in the paper) is that this is part of why a small, well-normalized encoder (LayerNorm on every layer) trains more reliably here than a deep one.</p>
+
+<h2 id="math-diffusion">The Diffusion Equations of DP3</h2>
+<p>The paper writes two equations. Its Eq. (1) is the reverse step and its Eq. (2) is the training loss:</p>
+$$ a^{k-1} = \alpha_k\big(a^k - \gamma_k\,\epsilon_\theta(a^k, k, v, q)\big) + \sigma_k\,\mathcal{N}(0, I) \qquad\text{(paper Eq. 1)} $$
+$$ \mathcal{L} = \operatorname{MSE}\big(\epsilon^k,\; \epsilon_\theta(\bar\alpha_k a^0 + \bar\beta_k\epsilon^k, k, v, q)\big) \qquad\text{(paper Eq. 2)} $$
+<p>Both are stated without derivation, and their symbols overlap with the standard DDPM symbols in a confusing way. Here is a translation table; from now on we use the standard (right-hand) column.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Paper's symbol</th><th>Meaning</th><th>Standard DDPM form</th></tr></thead>
+  <tbody>
+    <tr><td>\(\bar\alpha_k\) in Eq. 2</td><td>signal scale at level \(k\)</td><td>\(\sqrt{\bar\alpha_k}\), with \(\bar\alpha_k = \prod_{s\le k}(1-\beta_s)\)</td></tr>
+    <tr><td>\(\bar\beta_k\) in Eq. 2</td><td>noise scale at level \(k\)</td><td>\(\sqrt{1-\bar\alpha_k}\)</td></tr>
+    <tr><td>\(\alpha_k\) in Eq. 1</td><td>outer rescaling</td><td>\(1/\sqrt{1-\beta_k}\)</td></tr>
+    <tr><td>\(\gamma_k\) in Eq. 1</td><td>noise-removal weight</td><td>\(\beta_k/\sqrt{1-\bar\alpha_k}\)</td></tr>
+    <tr><td>\(\sigma_k\) in Eq. 1</td><td>fresh-noise scale</td><td>\(\sqrt{\tilde\beta_k}\), \(\tilde\beta_k = \beta_k(1-\bar\alpha_{k-1})/(1-\bar\alpha_k)\)</td></tr>
+  </tbody>
+</table></div>
+<p>We derive each row below. One more point before we start: Eq. (2) is written as \(\epsilon\)-prediction, but the implementation paragraph right after it says DP3 uses "sample prediction instead of epsilon prediction for better high-dimensional action generation" (Sec. III-C), and Table VII and Fig. 7 compare the two. So the loss DP3 actually trains is the sample-prediction version, which we derive too. To keep the notation light we drop the conditioning \((\class{m-purple}{v}, q)\) inside the derivations; it rides along unchanged.</p>
+
+<h3 id="math-closed-form">The closed form of the forward process</h3>
+<ol class="deriv">
+  <li>$$ a^k = \sqrt{\alpha_k}\,a^{k-1} + \sqrt{1-\alpha_k}\,\boldsymbol\epsilon_k $$<p class="why">One forward step with \(\alpha_k = 1-\beta_k\) and fresh standard noise \(\boldsymbol\epsilon_k\).</p></li>
+  <li>$$ a^k = \sqrt{\alpha_k\alpha_{k-1}}\,a^{k-2} + \sqrt{\alpha_k(1-\alpha_{k-1})}\,\boldsymbol\epsilon_{k-1} + \sqrt{1-\alpha_k}\,\boldsymbol\epsilon_k $$<p class="why">Substitute the same rule for \(a^{k-1}\).</p></li>
+  <li>$$ \alpha_k(1-\alpha_{k-1}) + (1-\alpha_k) = 1 - \alpha_k\alpha_{k-1} $$<p class="why">The two noise terms are independent zero-mean Gaussians, so their variances add (Part 0, concept 12). Their sum is one Gaussian with this variance.</p></li>
+  <li>$$ a^k = \sqrt{\alpha_k\alpha_{k-1}}\,a^{k-2} + \sqrt{1-\alpha_k\alpha_{k-1}}\;\bar{\boldsymbol\epsilon} $$<p class="why">Rewrite the merged noise as a scaled standard Gaussian \(\bar{\boldsymbol\epsilon}\) (reparameterization).</p></li>
+  <li>$$ q(a^k\mid a^0) = \mathcal{N}\big(\sqrt{\bar\alpha_k}\,\class{m-pink}{a^0},\; (1-\bar\alpha_k)I\big), \quad a^k = \sqrt{\bar\alpha_k}\,\class{m-pink}{a^0} + \sqrt{1-\bar\alpha_k}\,\class{m-orange}{\boldsymbol\epsilon} \tag{6} $$<p class="why">Repeating the merge down to \(a^0\) multiplies all the \(\alpha\)'s together (by induction on \(k\)). This is the inside of the paper's Eq. 2, with its \(\bar\alpha_k, \bar\beta_k\) equal to our \(\sqrt{\bar\alpha_k}, \sqrt{1-\bar\alpha_k}\).</p></li>
+</ol>
+
+<h3 id="math-targets">Two training targets, and how they weight errors</h3>
+<p>Training samples a demonstration chunk \(\class{m-pink}{a^0}\) with its observation, a level \(k\) uniformly from \(\{1,\dots,K\}\) (\(K = 100\) in DP3), and noise \(\class{m-orange}{\boldsymbol\epsilon}\), builds \(a^k\) with Eq. (6), and regresses. The two targets give two losses:</p>
+<div class="keyeq">
+  <span class="label">Epsilon prediction (paper Eq. 2) and sample prediction (what DP3 trains)</span>
+  $$ \begin{aligned} \mathcal{L}_\epsilon &= \mathbb{E}\Big[\big\lVert \class{m-orange}{\boldsymbol\epsilon} - \class{m-green}{\epsilon_\theta}(a^k, k, \class{m-purple}{v}, q)\big\rVert^2\Big] \\ \mathcal{L}_{0} &= \mathbb{E}\Big[\big\lVert \class{m-pink}{a^0} - \class{m-green}{x_\theta}(a^k, k, \class{m-purple}{v}, q)\big\rVert^2\Big] \end{aligned} \tag{7} $$
+</div>
+<p>Here \(\class{m-green}{x_\theta}\) is the same U-Net, simply trained to output the clean chunk. How do the two compare? Any \(\epsilon\)-prediction implies a sample prediction through Eq. (6), so let's convert:</p>
+<ol class="deriv">
+  <li>$$ \hat a^0 = \frac{a^k - \sqrt{1-\bar\alpha_k}\,\hat{\boldsymbol\epsilon}}{\sqrt{\bar\alpha_k}}, \qquad a^0 = \frac{a^k - \sqrt{1-\bar\alpha_k}\,\boldsymbol\epsilon}{\sqrt{\bar\alpha_k}} $$<p class="why">Solve Eq. (6) for \(a^0\), once with the predicted noise and once with the true noise.</p></li>
+  <li>$$ a^0 - \hat a^0 = \sqrt{\frac{1-\bar\alpha_k}{\bar\alpha_k}}\,\big(\hat{\boldsymbol\epsilon} - \boldsymbol\epsilon\big) $$<p class="why">Subtract: the \(a^k\) terms cancel.</p></li>
+  <li>$$ \lVert a^0 - \hat a^0\rVert^2 = \frac{1-\bar\alpha_k}{\bar\alpha_k}\,\lVert \boldsymbol\epsilon - \hat{\boldsymbol\epsilon}\rVert^2 = \frac{1}{\mathrm{SNR}_k}\,\lVert \boldsymbol\epsilon - \hat{\boldsymbol\epsilon}\rVert^2 \tag{8} $$<p class="why">Square the norm. \(\mathrm{SNR}_k = \bar\alpha_k/(1-\bar\alpha_k)\) is the signal-to-noise ratio at level \(k\).</p></li>
+</ol>
+<p>Equation (8) says the two losses have the same minimizer (the true conditional expectation, at every \(k\)) but weight the noise levels differently. Sample prediction multiplies the \(\epsilon\)-loss by \(1/\mathrm{SNR}_k\), so it puts much more weight on the <strong>high-noise</strong> levels, the ones where the sampler decides which behavior mode to commit to. Read the other way, it explains a failure mode of \(\epsilon\)-prediction with few sampling steps: at high noise, a small error in \(\hat{\boldsymbol\epsilon}\) is amplified by \(\sqrt{(1-\bar\alpha_k)/\bar\alpha_k}\) when converted to an action estimate.</p>
+<p><strong>Tiny example.</strong> At a level with \(\bar\alpha_k = 0.01\), the amplification is \(\sqrt{0.99/0.01} \approx 9.95\). An \(\epsilon\)-error of 0.1 per coordinate becomes an action error of about 1.0, half the whole normalized range \([-1, 1]\); the sampler's clipping then hides the error rather than fixing it. A sample predictor makes its error directly in action units. This is our explanation of the paper's empirical finding; the paper itself reports only that sample prediction "brings faster convergence" (Fig. 7) and raises the six-task average from 67.0% to 78.3% (Table VII), while noting \(\epsilon\)-prediction "is also competitive".</p>
+
+<h3 id="math-reverse">Where the paper's Eq. 1 comes from</h3>
+<p>The reverse step uses the true posterior of one forward step, which is Gaussian. We derive its mean and variance, then plug in the network's prediction.</p>
+<ol class="deriv">
+  <li>$$ q(a^{k-1}\mid a^k, a^0) \propto q(a^k \mid a^{k-1})\; q(a^{k-1}\mid a^0) $$<p class="why">Bayes' rule. The forward process is Markov, so \(q(a^k\mid a^{k-1}, a^0) = q(a^k\mid a^{k-1})\).</p></li>
+  <li>$$ \propto \exp\!\Big(-\frac{\lVert a^k - \sqrt{\alpha_k}a^{k-1}\rVert^2}{2\beta_k}\Big)\exp\!\Big(-\frac{\lVert a^{k-1} - \sqrt{\bar\alpha_{k-1}}a^0\rVert^2}{2(1-\bar\alpha_{k-1})}\Big) $$<p class="why">Both factors are Gaussians: the one-step forward rule and Eq. (6) at level \(k-1\).</p></li>
+  <li>$$ \frac{1}{\tilde\beta_k} = \frac{\alpha_k}{\beta_k} + \frac{1}{1-\bar\alpha_{k-1}} = \frac{1-\bar\alpha_k}{\beta_k(1-\bar\alpha_{k-1})} $$<p class="why">Collect the terms quadratic in \(a^{k-1}\): the precisions add. The numerator simplifies because \(\alpha_k(1-\bar\alpha_{k-1}) + \beta_k = \alpha_k - \bar\alpha_k + 1 - \alpha_k = 1 - \bar\alpha_k\).</p></li>
+  <li>$$ \tilde{\boldsymbol\mu}_k = \tilde\beta_k\Big(\frac{\sqrt{\alpha_k}}{\beta_k}a^k + \frac{\sqrt{\bar\alpha_{k-1}}}{1-\bar\alpha_{k-1}}a^0\Big) = \frac{\sqrt{\alpha_k}(1-\bar\alpha_{k-1})}{1-\bar\alpha_k}a^k + \frac{\sqrt{\bar\alpha_{k-1}}\,\beta_k}{1-\bar\alpha_k}a^0 $$<p class="why">Collect the linear terms: the mean of a product of Gaussians is the precision-weighted combination of the two "pulls".</p></li>
+  <li>$$ \tilde{\boldsymbol\mu}_k = \frac{1}{\sqrt{\alpha_k}}\Big(a^k - \frac{\beta_k}{\sqrt{1-\bar\alpha_k}}\,\boldsymbol\epsilon\Big) $$<p class="why">Substitute \(a^0 = (a^k - \sqrt{1-\bar\alpha_k}\boldsymbol\epsilon)/\sqrt{\bar\alpha_k}\) and use \(\sqrt{\bar\alpha_{k-1}}/\sqrt{\bar\alpha_k} = 1/\sqrt{\alpha_k}\). The coefficient of \(a^k\) collapses to \([\alpha_k(1-\bar\alpha_{k-1}) + \beta_k]/[(1-\bar\alpha_k)\sqrt{\alpha_k}] = 1/\sqrt{\alpha_k}\).</p></li>
+  <li>$$ a^{k-1} = \frac{1}{\sqrt{\alpha_k}}\Big(a^k - \frac{\beta_k}{\sqrt{1-\bar\alpha_k}}\,\class{m-green}{\epsilon_\theta}(a^k, k, \class{m-purple}{v}, q)\Big) + \sqrt{\tilde\beta_k}\;\mathbf{z} \tag{9} $$<p class="why">Replace the unknown true noise by the network's estimate and sample with \(\mathbf{z}\sim\mathcal{N}(0, I)\). This is exactly the paper's Eq. 1 with \(\alpha_k \to 1/\sqrt{\alpha_k}\), \(\gamma_k \to \beta_k/\sqrt{1-\bar\alpha_k}\), \(\sigma_k \to \sqrt{\tilde\beta_k}\) (DDPM also allows \(\sigma_k = \sqrt{\beta_k}\)).</p></li>
+</ol>
+<p>With a sample predictor, step 4 is used directly: plug \(\hat a^0 = \class{m-green}{x_\theta}(a^k, k, \class{m-purple}{v}, q)\) (clipped to \([-1,1]\)) into \(\tilde{\boldsymbol\mu}_k\). The paper's Eq. 1 is the \(\epsilon\)-form of the same step.</p>
+
+<h3 id="math-ddim">DDIM: why ten steps are allowed</h3>
+<p>DDPM's Eq. (9) must visit all 100 levels. DDIM replaces the posterior with a family that has the <em>same</em> marginals as Eq. (6) but lets us skip levels. For any target level \(k' \lt k\) and any \(\sigma \ge 0\), define</p>
+$$ q_\sigma(a^{k'}\mid a^k, a^0) = \mathcal{N}\Big(\sqrt{\bar\alpha_{k'}}\,a^0 + \sqrt{1-\bar\alpha_{k'}-\sigma^2}\;\frac{a^k - \sqrt{\bar\alpha_k}a^0}{\sqrt{1-\bar\alpha_k}},\;\; \sigma^2 I\Big). $$
+<ol class="deriv">
+  <li>$$ \frac{a^k - \sqrt{\bar\alpha_k}a^0}{\sqrt{1-\bar\alpha_k}} = \boldsymbol\epsilon \sim \mathcal{N}(0, I) $$<p class="why">If \(a^k\) has the correct marginal (Eq. 6), this fraction is exactly the standard noise that produced it.</p></li>
+  <li>$$ a^{k'} = \sqrt{\bar\alpha_{k'}}\,a^0 + \sqrt{1-\bar\alpha_{k'}-\sigma^2}\;\boldsymbol\epsilon + \sigma\,\mathbf{z} $$<p class="why">Sample from \(q_\sigma\) by reparameterization with fresh \(\mathbf{z}\) independent of \(\boldsymbol\epsilon\).</p></li>
+  <li>$$ \operatorname{Var} = (1-\bar\alpha_{k'}-\sigma^2) + \sigma^2 = 1 - \bar\alpha_{k'} $$<p class="why">Independent Gaussian noises: variances add. So \(a^{k'}\sim\mathcal{N}(\sqrt{\bar\alpha_{k'}}a^0, (1-\bar\alpha_{k'})I)\), the same marginal as Eq. (6) at level \(k'\). The training loss only sees these marginals, so the network trained for DDPM works unchanged.</p></li>
+  <li>$$ a^{k'} = \sqrt{\bar\alpha_{k'}}\;\hat a^0 + \sqrt{1-\bar\alpha_{k'}}\;\frac{a^k - \sqrt{\bar\alpha_k}\,\hat a^0}{\sqrt{1-\bar\alpha_k}}, \qquad \hat a^0 = \class{m-green}{x_\theta}(a^k, k, \class{m-purple}{v}, q) \tag{10} $$<p class="why">Set \(\sigma = 0\) (deterministic DDIM) and replace the unknown \(a^0\) by the network's sample prediction. Nothing forces \(k' = k-1\), so DP3 runs Eq. (10) on 10 levels spread over the 100 it trained on.</p></li>
+</ol>
+<p>Table VII also tries a different fast sampler, DPM-solver++, in place of DDIM. It is "competitive" on the low-dimensional MetaWorld tasks (93%, 58%, 92% on Assembly, Disassemble, Stick-Push) but collapses on the high-dimensional dexterous-hand tasks (12%, 9%, 26% on Hammer, Door, Pen), for a 48.3% average. The paper does not analyze why; a higher-order solver that extrapolates along the denoising trajectory is more sensitive to prediction errors, which are larger when the action has 28 dimensions (Adroit's Shadow hand) instead of 4, but that is our guess.</p>
+
+<h2 id="math-objective">The End-to-End Objective</h2>
+<p>Putting the pieces together with the networks named explicitly: the encoder \(\class{m-green}{f_\phi}\) (DP3 Encoder), the pose MLP \(\class{m-green}{g_\psi}\), and the denoiser \(\class{m-green}{x_\theta}\). For a demonstration sample with point clouds \(\class{m-blue}{P}\) and poses \(q\) over the last two steps and the action chunk \(\class{m-pink}{a^0}\) that follows:</p>
+<div class="keyeq">
+  <span class="label">What DP3 minimizes (sample-prediction form)</span>
+  $$ \begin{aligned} \mathcal{L}(\theta, \phi, \psi) = \;&\mathbb{E}_{(\class{m-blue}{P}, q, \class{m-pink}{a^0})\sim\mathcal{D},\; k\sim\mathcal{U}\{1..K\},\; \class{m-orange}{\boldsymbol\epsilon}\sim\mathcal{N}(0,I)} \\ &\Big\lVert \class{m-pink}{a^0} - \class{m-green}{x_\theta}\big(\sqrt{\bar\alpha_k}\,\class{m-pink}{a^0} + \sqrt{1-\bar\alpha_k}\,\class{m-orange}{\boldsymbol\epsilon},\; k,\; \underbrace{\class{m-green}{f_\phi}(\class{m-blue}{P})}_{\class{m-purple}{v}},\; \class{m-green}{g_\psi}(q)\big)\Big\rVert^2 \end{aligned} \tag{11} $$
+</div>
+<p>The gradient with respect to the encoder weights flows through \(\class{m-purple}{v}\) by the chain rule: \(\nabla_\phi\mathcal{L} = \mathbb{E}\big[(\partial \mathcal{L}/\partial \class{m-purple}{v})\,(\partial \class{m-purple}{v}/\partial\phi)\big]\), and inside \(\partial\class{m-purple}{v}/\partial\phi\) the max routes it to the critical points only (Eq. 5). There is no separate perception loss: the encoder learns whatever 64 numbers make the denoiser's job easiest. That is what "end-to-end" in the paper's Fig. 2 means, and it is one reason pretrained encoders have no head start here; their features were optimized for a different question.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: the paper's Eq. 2 writes \(\bar\alpha_k a^0 + \bar\beta_k\epsilon^k\). If \(a^0\) has unit variance per coordinate, what relation between \(\bar\alpha_k\) and \(\bar\beta_k\) keeps the noisy action at unit variance?</dt>
+  <dd>\(\bar\alpha_k^2 + \bar\beta_k^2 = 1\), since independent variances add. That is why the paper's coefficients correspond to \(\sqrt{\bar\alpha_k}\) and \(\sqrt{1-\bar\alpha_k}\) in standard notation.</dd>
+  <dt>By Eq. (8), at which noise levels does sample prediction care more than \(\epsilon\)-prediction?</dt>
+  <dd>At high noise (small \(\bar\alpha_k\), low SNR), where the weight \(1/\mathrm{SNR}_k\) is large.</dd>
+  <dt>Why does DDIM not need retraining to skip from level 100 to level 90?</dt>
+  <dd>Its reverse process is built to have the same marginals \(q(a^k\mid a^0)\) as training, and the training loss depends only on those marginals.</dd>
+  <dt>Suppose FPS returns a cloud with covering radius 2 cm. What can you say about the best possible 512-point subset?</dt>
+  <dd>Its covering radius is at least 1 cm (Eq. 3 gives \(r^\star \ge r_{\mathrm{FPS}}/2\)), so FPS is within a factor of two of optimal.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training">Training and Inference, Step by Step</h2>
+<p>Here is the whole procedure as pseudocode. Training follows Eq. (11); inference follows Eq. (10) inside a receding-horizon loop.</p>
+
+<pre class="algo"><code>Algorithm 1  DP3 training (sample prediction)
+ 1: for epoch = 1 .. E do                      # E = 1000 (MetaWorld) or 3000 (others)
+ 2:   for each minibatch of 128 samples (depth_{t-1:t}, q_{t-1:t}, a0_{t-1:t+2}) do
+ 3:     P   = FPS(crop(backproject(depth, K, R, t)), N)   # (B, 2, N, 3), N = 512 or 1024
+ 4:     v   = DP3Encoder(P)                     # (B, 2, 64)
+ 5:     c   = concat(v, PoseMLP(q))             # (B, 2, 128) -> flattened conditioning
+ 6:     a0  = normalize_to_[-1,1](a0)           # (B, H=4, d_a)
+ 7:     k   ~ Uniform{1..100};  eps ~ N(0, I)
+ 8:     ak  = sqrt(abar_k) * a0 + sqrt(1 - abar_k) * eps
+ 9:     loss = || a0 - UNet(ak, k, c) ||^2      # gradient reaches UNet, PoseMLP and DP3Encoder
+10:     take an optimizer step on loss</code></pre>
+
+<pre class="algo"><code>Algorithm 2  DP3 inference (DDIM, 10 steps, receding horizon)
+ 1: loop
+ 2:   read the last 2 depth images and robot poses
+ 3:   c  = concat(DP3Encoder(FPS(crop(backproject(depth)))), PoseMLP(q))
+ 4:   a  ~ N(0, I) of shape (H=4, d_a)
+ 5:   for k in 10 levels spaced over {100, ..., 1}, high to low do
+ 6:     a0_hat = clip(UNet(a, k, c), -1, 1)
+ 7:     a = DDIM_step(a, a0_hat, k -> next lower level)    # Eq. (10)
+ 8:   execute de-normalized actions a[1], a[2], a[3]        # Nact = 3; a[0] is skipped
+ 9: end loop</code></pre>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>Value in the paper</th><th>Where</th></tr></thead>
+  <tbody>
+    <tr><td>Camera / depth size</td><td>1 camera, 84×84 depth (sim and real); RealSense L515 on the real robot</td><td>Sec. III-B, V-A</td></tr>
+    <tr><td>Points after FPS</td><td>512 or 1,024, xyz only (no color)</td><td>Sec. III-B, App. A</td></tr>
+    <tr><td>Encoder</td><td>MLP 3→64→128→256 (LayerNorm + ReLU each), max-pool, Linear 256→64 + LayerNorm</td><td>App. A</td></tr>
+    <tr><td>Pose encoder</td><td>Linear \(d_q\)→64, ReLU, Linear 64→64</td><td>App. A</td></tr>
+    <tr><td>Horizons</td><td>\(H = 4\), \(N_{\mathrm{obs}} = 2\), \(N_{\mathrm{act}} = 3\)</td><td>App. A</td></tr>
+    <tr><td>Denoiser</td><td>Convolutional (U-Net) Diffusion Policy</td><td>Sec. III-C</td></tr>
+    <tr><td>Prediction target</td><td>sample (\(a^0\)), not \(\epsilon\)</td><td>Sec. III-C</td></tr>
+    <tr><td>Scheduler / steps</td><td>DDIM; 100 training levels, 10 inference steps</td><td>Sec. III-C</td></tr>
+    <tr><td>Epochs / batch</td><td>1,000 (MetaWorld), 3,000 (other sim and real); batch 128</td><td>Sec. III-C</td></tr>
+    <tr><td>Normalization</td><td>min-max to \([-1, 1]\) per action and observation dimension</td><td>App. A</td></tr>
+    <tr><td>Demonstrations</td><td>10 per task (100 for DexArt and HORA); 40 per real task; 50 for the cluttered task</td><td>Table III, Sec. V-C</td></tr>
+    <tr><td>Evaluation</td><td>3 seeds; 20 episodes every 200 epochs; mean of the best 5 evaluations per seed</td><td>Sec. IV-A</td></tr>
+    <tr><td>Optimizer, learning rate, noise schedule</td><td>not stated in the paper (inherited from the Diffusion Policy code base)</td><td></td></tr>
+  </tbody>
+</table></div>
+
+<div class="note"><span class="label">On the evaluation protocol</span><p>Averaging the five best of 15 periodic evaluations (3,000 epochs / 200) is a generous metric: it reports the policy at its best checkpoints rather than at a fixed final one. It is applied identically to every method, so comparisons are fair, but absolute numbers would likely be a bit lower with a single held-out checkpoint. The paper also notes that DP3 typically converges within about 500 epochs (Fig. 5), well before the end of training.</p></div>
+
+<h2 id="benchmark">The 72-Task Benchmark</h2>
+<p>To avoid conclusions that hinge on one benchmark, the authors gather 72 simulated tasks from 7 domains built on 4 simulators (Table III). We checked the full list in the appendix (Table XVIII); the counts add up to 72.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Domain</th><th>Robot</th><th>Objects</th><th>Simulator</th><th class="num">Max action dim</th><th class="num">Tasks</th><th class="num">Demos</th></tr></thead>
+  <tbody>
+    <tr><td>Adroit</td><td>Shadow hand</td><td>rigid / articulated</td><td>MuJoCo</td><td class="num">28</td><td class="num">3</td><td class="num">10</td></tr>
+    <tr><td>Bi-DexHands</td><td>Shadow hands</td><td>rigid / articulated</td><td>IsaacGym</td><td class="num">52</td><td class="num">6</td><td class="num">10</td></tr>
+    <tr><td>DexArt</td><td>Allegro hand</td><td>articulated</td><td>Sapien</td><td class="num">22</td><td class="num">4</td><td class="num">100</td></tr>
+    <tr><td>DexDeform</td><td>Shadow hand</td><td>deformable</td><td>PlasticineLab</td><td class="num">52</td><td class="num">6</td><td class="num">10</td></tr>
+    <tr><td>DexMV</td><td>Shadow hand</td><td>rigid / fluid</td><td>Sapien</td><td class="num">30</td><td class="num">2</td><td class="num">10</td></tr>
+    <tr><td>HORA</td><td>Allegro hand</td><td>rigid</td><td>IsaacGym</td><td class="num">16</td><td class="num">1</td><td class="num">100</td></tr>
+    <tr><td>MetaWorld</td><td>gripper</td><td>rigid / articulated</td><td>MuJoCo</td><td class="num">4</td><td class="num">50</td><td class="num">10</td></tr>
+  </tbody>
+</table></div>
+<p>The tasks are: <strong>Adroit</strong> Hammer, Door, Pen; <strong>Bi-DexHands</strong> Block Stack, Bottle Cap, Door Open Outward, Grasp And Place, Hand Over, Scissors; <strong>DexArt</strong> Laptop, Faucet, Toilet, Bucket; <strong>DexDeform</strong> Rope, Bun, Dumpling, Wrap, Flip, Folding; <strong>DexMV</strong> Pour, Place Inside; <strong>HORA</strong> Rotation (scored by normalized return, not success); and <strong>MetaWorld</strong> split by difficulty into 28 Easy, 11 Medium (Basketball, Bin Picking, Box Close, Coffee Pull, Coffee Push, Hammer, Peg Insert Side, Push Wall, Soccer, Sweep, Sweep Into), 6 Hard (Assembly, Hand Insert, Pick Out of Hole, Pick Place, Push, Push Back) and 5 Very Hard (Shelf Place, Disassemble, Stick Pull, Stick Push, Pick Place Wall).</p>
+<p>Demonstrations come from three sources (Sec. IV-A): human teleoperation for DexDeform, MetaWorld's scripted policies, and reinforcement-learning experts for the rest (VRL3 for Adroit, PPO elsewhere). Every method trains on the same demonstrations, and the expert success rates are reported (Table XIX); some experts are far from perfect, for example 58% on DexArt Faucet and 0% on MetaWorld Push Back, which caps what imitation can reach there.</p>
+
+<h2 id="results-sim">Results in Simulation</h2>
+<p>The headline comparison is DP3 against image-based Diffusion Policy, same demonstrations, same image resolution, same decision backbone (Table I):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Domain (tasks)</th><th class="num">DP3</th><th class="num">Diffusion Policy</th></tr></thead>
+  <tbody>
+    <tr><td>Adroit (3)</td><td class="num"><strong>68.3</strong></td><td class="num">31.7</td></tr>
+    <tr><td>Bi-DexHands (6)</td><td class="num"><strong>70.2</strong></td><td class="num">61.3</td></tr>
+    <tr><td>DexArt (4)</td><td class="num"><strong>68.5</strong></td><td class="num">49.0</td></tr>
+    <tr><td>DexDeform (6)</td><td class="num">87.8</td><td class="num"><strong>90.5</strong></td></tr>
+    <tr><td>DexMV (2)</td><td class="num"><strong>99.5</strong></td><td class="num">95.0</td></tr>
+    <tr><td>HORA (1)</td><td class="num"><strong>71.0</strong></td><td class="num">49.0</td></tr>
+    <tr><td>MetaWorld Easy (28)</td><td class="num"><strong>90.9</strong></td><td class="num">83.6</td></tr>
+    <tr><td>MetaWorld Medium (11)</td><td class="num"><strong>61.6</strong></td><td class="num">31.1</td></tr>
+    <tr><td>MetaWorld Hard (6)</td><td class="num"><strong>31.7</strong></td><td class="num">9.0</td></tr>
+    <tr><td>MetaWorld Very Hard (5)</td><td class="num"><strong>49.0</strong></td><td class="num">26.6</td></tr>
+    <tr><td><strong>Average (72)</strong></td><td class="num"><strong>74.4 ± 29.9</strong></td><td class="num">59.8 ± 35.9</td></tr>
+  </tbody>
+</table></div>
+<p>The ±values are the spread across tasks, not across seeds. The relative improvement is \(74.4/59.8 - 1 \approx 24\%\) (the paper reports 24.2%, from unrounded values). We recomputed every domain average from the per-task Table XVIII and they match. Two details the averages hide: per task, DP3 wins 52 times, ties 16 times and loses 4 times, and all four losses are in DexDeform (Rope, Bun, Flip, Folding), the one domain with human teleoperated demonstrations and deformable dough. The gains are largest where the task is about precise 3D placement: MetaWorld Medium and Hard, Adroit, and the in-hand rotation task.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 290" role="img" aria-label="Histogram of the number of tasks in each success-rate bin for Diffusion Policy and DP3 over 72 tasks">
+    <line class="ln" x1="50" y1="230" x2="690" y2="230"/>
+    <line class="ln" x1="50" y1="40" x2="50" y2="230"/>
+    <text x="42" y="234" class="t-sm" text-anchor="end">0</text>
+    <text x="42" y="144" class="t-sm" text-anchor="end">10</text>
+    <text x="42" y="54" class="t-sm" text-anchor="end">20</text>
+    <line class="ln-muted" x1="50" y1="140" x2="690" y2="140"/>
+    <line class="ln-muted" x1="50" y1="50" x2="690" y2="50"/>
+    <rect class="f-blue" x="64" y="176" width="32" height="54"/><rect class="f-pink" x="98" y="221" width="32" height="9"/>
+    <rect class="f-blue" x="154" y="104" width="32" height="126"/><rect class="f-pink" x="188" y="149" width="32" height="81"/>
+    <rect class="f-blue" x="244" y="131" width="32" height="99"/><rect class="f-pink" x="278" y="167" width="32" height="63"/>
+    <rect class="f-blue" x="334" y="158" width="32" height="72"/><rect class="f-pink" x="368" y="149" width="32" height="81"/>
+    <rect class="f-blue" x="424" y="167" width="32" height="63"/><rect class="f-pink" x="458" y="131" width="32" height="99"/>
+    <rect class="f-blue" x="514" y="104" width="32" height="126"/><rect class="f-pink" x="548" y="95" width="32" height="135"/>
+    <rect class="f-blue" x="604" y="122" width="32" height="108"/><rect class="f-pink" x="638" y="50" width="32" height="180"/>
+    <text x="97" y="250" class="t-sm" text-anchor="middle">[0,10)</text>
+    <text x="187" y="250" class="t-sm" text-anchor="middle">[10,30)</text>
+    <text x="277" y="250" class="t-sm" text-anchor="middle">[30,50)</text>
+    <text x="367" y="250" class="t-sm" text-anchor="middle">[50,70)</text>
+    <text x="457" y="250" class="t-sm" text-anchor="middle">[70,90)</text>
+    <text x="547" y="250" class="t-sm" text-anchor="middle">[90,100)</text>
+    <text x="637" y="250" class="t-sm" text-anchor="middle">100</text>
+    <text x="370" y="276" class="t-sm t-muted" text-anchor="middle">success rate bin (%), number of tasks on the vertical axis</text>
+    <rect class="f-blue" x="80" y="20" width="16" height="12"/><text x="102" y="31" class="t-sm">Diffusion Policy</text>
+    <rect class="f-pink" x="230" y="20" width="16" height="12"/><text x="252" y="31" class="t-sm">DP3</text>
+    <text x="654" y="44" class="t-sm" text-anchor="middle">20</text>
+    <text x="80" y="170" class="t-sm" text-anchor="middle">6</text>
+    <text x="114" y="215" class="t-sm" text-anchor="middle">1</text>
+  </svg>
+  <figcaption>How the 72 task scores are distributed, redrawn from the paper's Fig. 1(a) (we checked the counts against Table XVIII). DP3 shifts mass to the right: 20 tasks at a perfect 100% versus 12, and 1 task under 10% versus 6.</figcaption>
+</figure>
+
+<div class="note"><span class="label">Two small inconsistencies in the paper</span><p>The text of Sec. IV-B says DP3 exceeds 90% "in nearly 30 tasks" versus "fewer than 15" for Diffusion Policy, never goes below 10%, and that Diffusion Policy has "more than 10" tasks below 10%. The histogram and the per-task table give 35 versus 26 tasks at 90% or above, one DP3 task at 0% (Push Back, where the expert also scores 0%), and 6 Diffusion Policy tasks below 10%. The qualitative story is unchanged; we quote the table. Separately, Table II lists Diffusion Policy at 48/50/25 on Adroit Hammer/Door/Pen while Table XVIII lists 45/37/13 for the same tasks; Table I's Adroit average (31.7) uses the latter.</p></div>
+
+<p>Table II adds two older imitation methods and, for fairness, versions of them that use the DP3 Encoder. On ten tasks the averages are DP3 74.4, Diffusion Policy 44.0, BCRNN 9.8, BCRNN+3D 14.5, IBC 5.0 and IBC+3D 10.4. The 3D encoder helps the older methods too, but only a little. The paper's conclusion is that the gain comes from the <em>combination</em> of a compact 3D representation and an expressive diffusion action model; neither alone is enough.</p>
+
+<p>Three further findings in Sec. IV-B are about efficiency rather than final accuracy:</p>
+<ul>
+  <li><strong>Faster learning.</strong> On 12 sampled tasks DP3's success curves rise within a few thousand training steps and typically converge within about 500 epochs, while Diffusion Policy climbs slowly or plateaus lower (Fig. 5).</li>
+  <li><strong>Better use of demonstrations.</strong> On 10 tasks trained with 1 to 50 demonstrations (Fig. 6), DP3 is above or equal to Diffusion Policy at nearly every count; on Adroit it reaches a given accuracy with fewer demonstrations, and on harder MetaWorld tasks like Assembly and Disassemble it reaches higher accuracy when demonstrations are sufficient.</li>
+  <li><strong>Speed.</strong> 12.7 versus 12.3 inferences per second (Table XVI), contrary to the assumption that 3D policies must be slow.</li>
+</ul>
+
+<h2 id="ablations">What the Ablations Teach</h2>
+<p>All ablations use the same six tasks with 10 demonstrations each: Adroit Hammer, Door, Pen (high-dimensional hands) and MetaWorld Assembly, Disassemble, Stick-Push (a gripper). We have already seen the encoder ablations (Tables V and VI). Two more groups remain.</p>
+
+<h3 id="abl-repr">Which 3D representation?</h3>
+<p>Table IV keeps the diffusion backbone and swaps the observation and its encoder: images and depth images use Diffusion Policy's image encoder, voxels use a VoxelCNN, and "oracle state" feeds ground-truth object states, goals and robot velocity.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Bar chart of six-task average success by observation type: point cloud 78.3, oracle state 76.8, image 40.7, RGB-D 34.7, voxel 32.3, depth 32.0">
+    <line class="ln" x1="150" y1="20" x2="150" y2="222"/>
+    <text x="140" y="44" class="t-sm" text-anchor="end">Point cloud (DP3)</text>
+    <text x="140" y="76" class="t-sm" text-anchor="end">Oracle state</text>
+    <text x="140" y="108" class="t-sm" text-anchor="end">Image</text>
+    <text x="140" y="140" class="t-sm" text-anchor="end">RGB-D</text>
+    <text x="140" y="172" class="t-sm" text-anchor="end">Voxel</text>
+    <text x="140" y="204" class="t-sm" text-anchor="end">Depth image</text>
+    <rect class="f-pink" x="150" y="30" width="391" height="20"/><text x="549" y="45" class="t-sm">78.3</text>
+    <rect class="f-purple" x="150" y="62" width="384" height="20"/><text x="542" y="77" class="t-sm">76.8</text>
+    <rect class="f-blue" x="150" y="94" width="203" height="20"/><text x="361" y="109" class="t-sm">40.7</text>
+    <rect class="f-blue" x="150" y="126" width="173" height="20"/><text x="331" y="141" class="t-sm">34.7</text>
+    <rect class="f-gray" x="150" y="158" width="161" height="20"/><text x="319" y="173" class="t-sm">32.3</text>
+    <rect class="f-blue" x="150" y="190" width="160" height="20"/><text x="318" y="205" class="t-sm">32.0</text>
+    <text x="400" y="242" class="t-sm t-muted" text-anchor="middle">six-task average success (%), Table IV</text>
+  </svg>
+  <figcaption>Same depth information, very different results. A depth <em>image</em> through a 2D CNN scores 32.0%; the same depth turned into a point cloud scores 78.3%, on par with privileged ground-truth state.</figcaption>
+</figure>
+<p>The lesson is subtle and important. Depth images and RGB-D carry the same geometric information as the point cloud, yet they score no better than color images. What matters is not <em>having</em> depth but <em>representing</em> it in a form where the geometry is explicit and the camera model is already applied. The paper puts it as "the proper usage of depth information is essential". That point clouds match oracle state (78.3 versus 76.8) suggests that, on these tasks, the 64-number feature captures nearly all the task-relevant state.</p>
+
+<h3 id="abl-design">Small design choices</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Variant (Table VII)</th><th class="num">H</th><th class="num">D</th><th class="num">P</th><th class="num">A</th><th class="num">DA</th><th class="num">SP</th><th class="num">Avg</th></tr></thead>
+  <tbody>
+    <tr><td><strong>DP3</strong></td><td class="num">100</td><td class="num">62</td><td class="num">43</td><td class="num">99</td><td class="num">69</td><td class="num">97</td><td class="num"><strong>78.3</strong></td></tr>
+    <tr><td>without cropping</td><td class="num">98</td><td class="num">69</td><td class="num">14</td><td class="num">19</td><td class="num">32</td><td class="num">40</td><td class="num">45.3</td></tr>
+    <tr><td>without LayerNorm</td><td class="num">100</td><td class="num">56</td><td class="num">44</td><td class="num">96</td><td class="num">51</td><td class="num">91</td><td class="num">73.0</td></tr>
+    <tr><td>\(\epsilon\)-prediction instead of sample</td><td class="num">68</td><td class="num">67</td><td class="num">37</td><td class="num">96</td><td class="num">58</td><td class="num">76</td><td class="num">67.0</td></tr>
+    <tr><td>without projection head</td><td class="num">100</td><td class="num">61</td><td class="num">47</td><td class="num">99</td><td class="num">60</td><td class="num">99</td><td class="num">77.7</td></tr>
+    <tr><td>with color</td><td class="num">100</td><td class="num">67</td><td class="num">46</td><td class="num">76</td><td class="num">75</td><td class="num">68</td><td class="num">72.0</td></tr>
+    <tr><td>DPM-solver++ instead of DDIM</td><td class="num">12</td><td class="num">9</td><td class="num">26</td><td class="num">93</td><td class="num">58</td><td class="num">92</td><td class="num">48.3</td></tr>
+  </tbody>
+</table></div>
+<p>Reading down the table: cropping matters most; sample prediction matters next (mainly on Hammer and Stick-Push); LayerNorm is a steady few points; the projection head is about speed, not accuracy; color hurts on average even before any appearance change; and the sampler matters a lot for the dexterous hands. Table XV (horizon) and the encoder tables complete the picture: almost every component the authors <em>removed</em> from a standard pipeline (T-Net, BatchNorm, color, long horizons, large pretrained encoders) was hurting.</p>
+
+<h2 id="results-real">Real Robots: Dumplings, Roll-Ups, a Drill and a Bowl</h2>
+<p>The real-world benchmark has 4 tasks on 2 robots, all seen by a single RealSense L515 (Sec. V-A, Table III):</p>
+<ul>
+  <li><strong>Roll-Up</strong> (Allegro hand on a Franka arm, 22-dimensional actions): wrap a sheet of plasticine several times to make a roll.</li>
+  <li><strong>Dumpling</strong> (Allegro): wrap the plasticine, then pinch it with the fingers to make pleats.</li>
+  <li><strong>Drill</strong> (Allegro): grasp a large, heavy drill and move it to touch a green cube.</li>
+  <li><strong>Pour</strong> (Franka with a parallel gripper, 7-dimensional actions): pick a bowl, pour dried meat floss onto the plasticine, place the bowl.</li>
+</ul>
+<p>Each task has only <strong>40 demonstrations</strong>, collected by keyboard teleoperation for the arm and gripper and by vision-based hand retargeting for the Allegro hand. Average demonstration lengths are 79.9 steps for Roll-Up, 113.5 for Dumpling, 71.4 for Drill and 83.6 for Pour (Appendix B). Plasticine shape and toppings vary between demonstrations; for Drill and Pour the object positions vary. Each policy is evaluated 10 times per task. The baselines are image-based Diffusion Policy and a depth-image version of it, the two strongest alternatives from simulation.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 270" role="img" aria-label="Grouped bar chart of real-robot success rates over 10 trials: Roll-Up DP 0, depth 40, DP3 90; Dumpling 30, 20, 70; Drill 70, 10, 80; Pour 40, 10, 100">
+    <line class="ln" x1="50" y1="210" x2="690" y2="210"/>
+    <line class="ln" x1="50" y1="40" x2="50" y2="210"/>
+    <text x="42" y="214" class="t-sm" text-anchor="end">0</text>
+    <text x="42" y="129" class="t-sm" text-anchor="end">50</text>
+    <text x="42" y="44" class="t-sm" text-anchor="end">100</text>
+    <line class="ln-muted" x1="50" y1="125" x2="690" y2="125"/>
+    <line class="ln-muted" x1="50" y1="40" x2="690" y2="40"/>
+    <rect class="f-blue" x="80" y="209" width="36" height="1"/><rect class="f-gray" x="118" y="142" width="36" height="68"/><rect class="f-pink" x="156" y="57" width="36" height="153"/>
+    <rect class="f-blue" x="240" y="159" width="36" height="51"/><rect class="f-gray" x="278" y="176" width="36" height="34"/><rect class="f-pink" x="316" y="91" width="36" height="119"/>
+    <rect class="f-blue" x="400" y="91" width="36" height="119"/><rect class="f-gray" x="438" y="193" width="36" height="17"/><rect class="f-pink" x="476" y="74" width="36" height="136"/>
+    <rect class="f-blue" x="560" y="142" width="36" height="68"/><rect class="f-gray" x="598" y="193" width="36" height="17"/><rect class="f-pink" x="636" y="40" width="36" height="170"/>
+    <text x="98" y="204" class="t-sm" text-anchor="middle">0</text><text x="136" y="136" class="t-sm" text-anchor="middle">40</text><text x="174" y="51" class="t-sm" text-anchor="middle">90</text>
+    <text x="258" y="153" class="t-sm" text-anchor="middle">30</text><text x="296" y="170" class="t-sm" text-anchor="middle">20</text><text x="334" y="85" class="t-sm" text-anchor="middle">70</text>
+    <text x="418" y="85" class="t-sm" text-anchor="middle">70</text><text x="456" y="187" class="t-sm" text-anchor="middle">10</text><text x="494" y="68" class="t-sm" text-anchor="middle">80</text>
+    <text x="578" y="136" class="t-sm" text-anchor="middle">40</text><text x="616" y="187" class="t-sm" text-anchor="middle">10</text><text x="654" y="34" class="t-sm" text-anchor="middle">100</text>
+    <text x="136" y="230" class="t-sm" text-anchor="middle">Roll-Up</text>
+    <text x="296" y="230" class="t-sm" text-anchor="middle">Dumpling</text>
+    <text x="456" y="230" class="t-sm" text-anchor="middle">Drill</text>
+    <text x="616" y="230" class="t-sm" text-anchor="middle">Pour</text>
+    <rect class="f-blue" x="150" y="248" width="14" height="12"/><text x="170" y="259" class="t-sm">Diffusion Policy (image)</text>
+    <rect class="f-gray" x="340" y="248" width="14" height="12"/><text x="360" y="259" class="t-sm">Diffusion Policy (depth)</text>
+    <rect class="f-pink" x="530" y="248" width="14" height="12"/><text x="550" y="259" class="t-sm">DP3</text>
+  </svg>
+  <figcaption>Real-robot success rates in percent, 10 trials per task (paper Table VIII). Averages: image Diffusion Policy 35.0, depth Diffusion Policy 20.0, DP3 85.0.</figcaption>
+</figure>
+<p>DP3 handles all four tasks; the baselines each have a task they do well (image policy on Drill, depth policy on Roll-Up) and tasks where they collapse. With 10 trials per task, one trial is 10 percentage points, so small differences are noise; the 85% versus 35% average is not.</p>
+
+<h3 id="real-general">Four kinds of generalization</h3>
+<p>Next, the authors stress-test the trained policies on conditions not in the demonstrations (Sec. V-C). Each condition is tried once per method, so read these as demonstrations of capability, not precise rates.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Test (paper table)</th><th>What changes</th><th class="num">Diffusion Policy</th><th class="num">DP (depth)</th><th class="num">DP3</th></tr></thead>
+  <tbody>
+    <tr><td>Spatial (IX), Pour</td><td>bowl at 5 unseen positions</td><td class="num">0/5</td><td class="num">0/5</td><td class="num"><strong>4/5</strong></td></tr>
+    <tr><td>Appearance (X), Drill</td><td>cube in 5 new colors (trained on green)</td><td class="num">0/5</td><td class="num">0/5</td><td class="num"><strong>5/5</strong></td></tr>
+    <tr><td>Instance (XI), Drill</td><td>cube replaced by mouse, toy, cup, mug, toy hand</td><td class="num">1/5</td><td class="num">1/5</td><td class="num"><strong>5/5</strong></td></tr>
+    <tr><td>View (XII), Roll-Up</td><td>3 new camera views</td><td class="num">0/3</td><td class="num">0/3</td><td class="num"><strong>3/3</strong></td></tr>
+  </tbody>
+</table></div>
+<p>Each row has a geometric explanation. <strong>Spatial</strong>: the world-frame point cloud moves rigidly with the bowl, and the policy maps positions to positions, as in the Reach example. <strong>Appearance</strong>: with no color input, a red cube is literally the same observation as a green one. <strong>Instance</strong>: after cropping and FPS, a mouse and a cube are both "a compact blob of about this size at about this place"; the paper attributes the success to point clouds being "less prone to confusion, particularly when these point clouds are downsampled". <strong>View</strong>: after re-transforming the points into the world frame (the authors did this manually and adjusted the crop), a new view mostly changes which surfaces are visible, not where they are; the paper cautions that large view changes "might be hard to handle".</p>
+<p>The cluttered pick-and-place experiment (Table XIII) adds one more data point: on the training cube, image Diffusion Policy gets 60%, DP3 with a PointNeXt encoder 0%, DP3 with color 80% and DP3 80% (10 trials each); on six out-of-distribution objects and colors, only colorless DP3 succeeds (6 of 6).</p>
+
+<h2 id="safety">Fewer Hands on the E-Stop</h2>
+<p>Anyone who has run learned policies on hardware knows the moment: the arm lunges, a finger twists into the table, and someone hits the emergency stop. The authors counted these moments. A <strong>safety violation</strong> is any behavior that forced a human to terminate the episode to protect the robot (Sec. V-D); examples in the paper include the hand getting "tangled in a twist" and hitting the ground.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Safety violation rate, % (Table XIV)</th><th class="num">Roll-Up</th><th class="num">Dumpling</th><th class="num">Drill</th><th class="num">Pour</th><th class="num">Average</th></tr></thead>
+  <tbody>
+    <tr><td>Diffusion Policy (image)</td><td class="num">90</td><td class="num">20</td><td class="num">20</td><td class="num">0</td><td class="num">32.5</td></tr>
+    <tr><td>Diffusion Policy (depth)</td><td class="num">20</td><td class="num">30</td><td class="num">30</td><td class="num">20</td><td class="num">25.0</td></tr>
+    <tr><td><strong>DP3</strong></td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num"><strong>0.0</strong></td></tr>
+  </tbody>
+</table></div>
+<p>Zero violations in 40 real trials is a striking number. The paper's explanation is intuitive: "since the robots operate in 3D space, directly observing 3D information helps avoid collision". We can add a mechanism from earlier in this post. A policy whose observation directly encodes "the fingertips are 1 cm above the table" can learn from 40 demonstrations that the demonstrations never go below that height; an image policy must infer the same fact through perspective, and when it is uncertain, the diffusion model may sample a mode that was never demonstrated. The authors are careful to call their assessment "primarily qualitative" and leave a theoretical understanding to future work. For your own deployments, treat this as a reason to try 3D inputs, not as a safety guarantee.</p>
+
+<h2 id="limitations">Limitations and Open Questions</h2>
+<p>The paper names two limitations: "the optimal 3D representation for control is still yet discovered", and long-horizon tasks were not studied (Sec. VI). Reading the method and experiments, a few more are worth keeping in mind:</p>
+<ul>
+  <li><strong>Color and texture blindness.</strong> Tasks defined by color, labels or texture are out of reach without bringing color back, which the ablations show costs accuracy at low data.</li>
+  <li><strong>Single view, partial geometry.</strong> Occluded surfaces are missing. Tasks that need the hidden side of an object (inserting a peg whose hole faces away from the camera) depend on the policy inferring it.</li>
+  <li><strong>Calibration dependence.</strong> The crop box and world frame require accurate extrinsics; a moved camera needs re-calibration, as the view experiment shows. The depth sensor's quality matters too: thin, dark or shiny objects often produce holes or noisy depth.</li>
+  <li><strong>Small real-world sample sizes.</strong> 10 trials per task and 1 trial per generalization condition make the real-robot numbers indicative rather than precise.</li>
+  <li><strong>Unexplained encoder failures.</strong> Why large point-cloud encoders fail, and why BatchNorm hurts, is left open by the paper.</li>
+  <li><strong>Imitation only.</strong> Like Diffusion Policy, DP3 can be no better than its demonstrations and has no mechanism to recover from states the demonstrations never visit, beyond whatever generalization the 3D representation buys.</li>
+</ul>
+
+<h2 id="connections">How It Connects</h2>
+<p>DP3 is a direct descendant of <strong>The Illustrated Diffusion Policy</strong>: same action-chunk generator, same receding-horizon execution, a new observation pathway. Comparing it with <strong>The Illustrated ACT / ALOHA</strong> is instructive too: ACT also predicts action chunks from few demonstrations, but with a CVAE and images; DP3's lesson (make the observation geometric and compact) would apply there as well. Its short chunks connect to <strong>The Illustrated Real-Time Action Chunking (RTC)</strong>, which studies how to execute chunks smoothly when inference is slow; at 12.7 inferences per second with 3-step chunks, DP3 sidesteps much of that problem. <strong>The Illustrated π0</strong> goes in the opposite direction (huge pretrained vision-language backbones), while DP3 argues that for single-task dexterity from little data, a 59k-parameter encoder trained from scratch is the better bet.</p>
+<p>On the reinforcement-learning side, <strong>The Illustrated DPPO</strong> fine-tunes diffusion policies with policy gradients, and DP3 policies are natural candidates for that kind of fine-tuning, since a compact 3D state makes the critic's job easier too. For sim-to-real, point clouds are often argued to transfer better than rendered images because geometry is easier to simulate than appearance; that links DP3 to <strong>The Illustrated RialTo</strong> (real-to-sim-to-real with reconstructed scenes), <strong>The Illustrated Dynamics Randomization</strong>, and <strong>The Illustrated Asymmetric Actor-Critic</strong>, where privileged state plays the role that DP3's oracle-state ablation hints at. Finally, the "imitate a multimodal expert with a diffusion model" idea itself traces back to <strong>The Illustrated Imitating Human Behaviour with Diffusion Models</strong>, and <strong>An Invitation to Imitation</strong> covers the broader imitation-learning background.</p>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">What to remember</span><ul>
+<li>DP3 = single depth camera → back-projected, cropped, colorless point cloud → FPS to 512 or 1,024 points → tiny max-pooled MLP → 64-number feature → Diffusion Policy's conv U-Net, sample prediction, DDIM with 10 steps, 4-step chunks with 3 executed.</li>
+<li>Back-projection is \(\mathbf{p} = z K^{-1}(u, v, 1)^\top\) then \(R\mathbf{p} + \mathbf{t}\); the camera model is solved analytically instead of learned.</li>
+<li>FPS covers space within twice the optimal covering radius; max-pooling makes the encoder order-invariant and routes gradients to at most 256 critical points.</li>
+<li>Depth in point-cloud form beats depth in image form by more than a factor of two (78.3% versus 32.0% on six tasks); cropping, LayerNorm, sample prediction and dropping color all matter; T-Net and BatchNorm hurt.</li>
+<li>Results: 74.4% versus 59.8% average over 72 simulated tasks; 85% versus 35% on four real tasks with 40 demonstrations; strong spatial, appearance, instance and view generalization; zero safety violations in the real trials.</li>
+</ul></div>
+<p>Natural next steps from here: <strong>DP3's Simple DP3 variant</strong> in the official code for faster control; follow-up work that brings language and multiple views to 3D diffusion policies (for example 3D Diffuser Actor, which the paper discusses in its related work); and, for your own cell, the cheapest experiment of all: take a Diffusion Policy you already trust, replace its image encoder with a cropped, FPS-sampled point cloud and a 59k-parameter max-pooled MLP, and see how many demonstrations you can remove.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>Y. Ze, G. Zhang, K. Zhang, C. Hu, M. Wang, H. Xu. <a href="https://arxiv.org/abs/2403.03954">3D Diffusion Policy: Generalizable Visuomotor Policy Learning via Simple 3D Representations</a>. RSS 2024. Project page: <a href="https://3d-diffusion-policy.github.io">3d-diffusion-policy.github.io</a>; code: <a href="https://github.com/YanjieZe/3D-Diffusion-Policy">github.com/YanjieZe/3D-Diffusion-Policy</a>.</li>
+  <li>C. Chi, S. Feng, Y. Du, Z. Xu, E. Cousineau, B. Burchfiel, S. Song. <a href="https://arxiv.org/abs/2303.04137">Diffusion Policy: Visuomotor Policy Learning via Action Diffusion</a>. RSS 2023.</li>
+  <li>C. R. Qi, H. Su, K. Mo, L. J. Guibas. <a href="https://arxiv.org/abs/1612.00593">PointNet: Deep Learning on Point Sets for 3D Classification and Segmentation</a>. CVPR 2017.</li>
+  <li>C. R. Qi, L. Yi, H. Su, L. J. Guibas. <a href="https://arxiv.org/abs/1706.02413">PointNet++: Deep Hierarchical Feature Learning on Point Sets in a Metric Space</a>. NeurIPS 2017.</li>
+  <li>G. Qian et al. <a href="https://arxiv.org/abs/2206.04670">PointNeXt: Revisiting PointNet++ with Improved Training and Scaling Strategies</a>. NeurIPS 2022.</li>
+  <li>H. Zhao, L. Jiang, J. Jia, P. Torr, V. Koltun. <a href="https://arxiv.org/abs/2012.09164">Point Transformer</a>. ICCV 2021.</li>
+  <li>J. Ho, A. Jain, P. Abbeel. <a href="https://arxiv.org/abs/2006.11239">Denoising Diffusion Probabilistic Models</a>. NeurIPS 2020.</li>
+  <li>J. Song, C. Meng, S. Ermon. <a href="https://arxiv.org/abs/2010.02502">Denoising Diffusion Implicit Models</a>. ICLR 2021.</li>
+  <li>C. Lu et al. <a href="https://arxiv.org/abs/2211.01095">DPM-Solver++: Fast Solver for Guided Sampling of Diffusion Probabilistic Models</a>. 2022.</li>
+  <li>T. F. Gonzalez. Clustering to minimize the maximum intercluster distance. Theoretical Computer Science 38, 1985 (the farthest-point 2-approximation).</li>
+  <li>J. L. Ba, J. R. Kiros, G. E. Hinton. <a href="https://arxiv.org/abs/1607.06450">Layer Normalization</a>. 2016.</li>
+  <li>E. Perez, F. Strub, H. de Vries, V. Dumoulin, A. Courville. <a href="https://arxiv.org/abs/1709.07871">FiLM: Visual Reasoning with a General Conditioning Layer</a>. AAAI 2018.</li>
+  <li>N. Hansen, Z. Yuan, Y. Ze, T. Mu, A. Rajeswaran, H. Su, H. Xu, X. Wang. <a href="https://arxiv.org/abs/2212.05749">On Pre-Training for Visuo-Motor Control: Revisiting a Learning-from-Scratch Baseline</a>. ICML 2023.</li>
+  <li>T.-W. Ke, N. Gkanatsios, K. Fragkiadaki. <a href="https://arxiv.org/abs/2402.10885">3D Diffuser Actor: Policy Diffusion with 3D Scene Representations</a>. 2024.</li>
+  <li>M. Shridhar, L. Manuelli, D. Fox. <a href="https://arxiv.org/abs/2209.05451">Perceiver-Actor: A Multi-Task Transformer for Robotic Manipulation</a>. CoRL 2022.</li>
+  <li>T. Yu et al. <a href="https://arxiv.org/abs/1910.10897">Meta-World: A Benchmark and Evaluation for Multi-Task and Meta Reinforcement Learning</a>. CoRL 2019.</li>
+</ol>
+
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated Invitation to Imitation</title>
+<meta name="description" content="Why a robot that copies its teacher drifts off the teacher's states (the T-squared-epsilon bound), how forward training and DAgger fix it, and how inverse optimal control (LEARCH, Maximum Margin Planning, MaxEnt IRL) learns the cost a planner should optimize, all derived step by step from Bagnell's tutorial.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated Invitation to Imitation</h1>
+<p class="post-date">Paper: J. Andrew Bagnell, <em>An Invitation to Imitation</em> (Carnegie Mellon Robotics Institute technical report, March 2015)</p>
+
+<p>Suppose we want a robot arm to pick a mug off a cluttered table. Writing the controller by hand is miserable: which way to approach, how far to open the gripper, what to do when the mug is half hidden behind a box. Showing the robot how to do it is easy. We grab a teleoperation rig, do the task twenty times, and hand the recordings to a learning algorithm. This idea, <strong>programming by demonstration</strong>, is what Bagnell calls <strong>imitation learning</strong>: "the study of algorithms that improve performance in making decisions by observing demonstrations from a teacher."</p>
+
+<p>The obvious way to do it is ordinary supervised learning: treat each recorded camera image as an input and the teacher's command as a label, and fit a network. Bagnell's tutorial is about why that obvious recipe breaks, and what to do instead. His argument has two halves. First, a robot's predictions <em>change the world it will see next</em>, so small mistakes snowball; the fix is to let the learner drive and have the teacher correct it (forward training and <strong>DAgger</strong>). Second, good robot behavior is <em>purposeful</em>: robots plan far ahead with a cost function, so often the right thing to imitate is not the action but the <em>cost</em> that makes the teacher's choices look optimal (<strong>inverse optimal control</strong>: LEARCH, Maximum Margin Planning and Maximum Entropy IRL).</p>
+
+<p>The report itself is short and informal; it states its guarantees in words and points to the original papers for proofs. In this post we will do the opposite of hand-waving. We start with a math toolkit that assumes only high-school algebra, build the intuition with pictures and two animations, and then derive every bound the report mentions: the \(T^2\epsilon\) compounding-error bound for behavior cloning, the \(T\epsilon\)-type bounds for forward training and DAgger, the subgradient of Maximum Margin Planning, and the Maximum Entropy trajectory distribution and its gradient. Where a result comes from a cited paper rather than the report, we say so.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need, from expectations to maximum entropy. Parts 1-2 build both halves of the argument from analogies up, following the report's own examples (Pomerleau's ALVINN, a kart-racing game, a drone in a forest, the Crusher off-road robot, LittleDog). Part 3 derives every bound and gradient. Part 4 collects the algorithms, the reported results, and a practical guide for choosing a method on a real robot.</p>
+  <p><strong>What this paper is.</strong> A 26-page personal tutorial summarizing about a decade of CMU work on imitation. It has no hyperparameter tables or benchmarks of its own; the numbers we quote come from the report's case studies.</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">Part 1 · A high-level look</a></li>
+    <li><a href="#not-supervised">Imitation is not supervised learning</a></li>
+    <li><a href="#snowball">Part 2 · When small mistakes snowball</a></li>
+    <li><a href="#forward">A simple fix: one policy per time step</a></li>
+    <li><a href="#dagger">DAgger: drive, get corrected, aggregate</a></li>
+    <li><a href="#purposeful">Decisions are purposeful: planners and cost maps</a></li>
+    <li><a href="#learch">Learning to search (LEARCH)</a></li>
+    <li><a href="#prediction">Purposeful prediction and structured prediction</a></li>
+    <li><a href="#notation">Part 3 · Notation for the proofs</a></li>
+    <li><a href="#bc-bound">Deriving behavior cloning's \(T^2\epsilon\)</a></li>
+    <li><a href="#forward-bound">Forward training and the performance difference lemma</a></li>
+    <li><a href="#dagger-theory">DAgger as no-regret online learning</a></li>
+    <li><a href="#mmp">Maximum Margin Planning</a></li>
+    <li><a href="#maxent">Maximum Entropy inverse optimal control</a></li>
+    <li><a href="#feature-matching">Feature matching and why rewards are not identifiable</a></li>
+    <li><a href="#algorithms">Part 4 · The algorithms side by side</a></li>
+    <li><a href="#results">What the report shows</a></li>
+    <li><a href="#playbook">Choosing a method for your robot</a></li>
+    <li><a href="#limits">Limitations and open questions</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>The report talks about errors that "compound", learners with "no regret", and cost functions with "maximum entropy". Each phrase hides a precise idea. This part builds them one at a time, from basic to advanced. Each concept gets an analogy, a definition with every symbol named, a tiny example you can check by hand, and a pointer to where it is used later.</p>
+
+<p>We will use one color code for the whole post: <span class="w-blue">blue</span> for states and state distributions (what the robot sees), <span class="w-pink">pink</span> for actions (what it does), <span class="w-green">green</span> for the learned policy and its parameters, <span class="w-orange">orange</span> for errors and regret, and <span class="w-purple">purple</span> for costs and cost-to-go.</p>
+
+<h3 id="primer-loop">1. States, actions, policies and the robot loop</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A robot arm runs a loop at, say, 10 Hz: look at the scene, decide a motion, move, look again. Each decision changes what the camera sees at the next tick. That feedback loop is the whole reason imitation is harder than labelling photos.</p></div>
+<p>We describe the loop with a few symbols. A <strong>state</strong> \(\class{m-blue}{s}\) is everything the robot uses to decide (camera image, joint angles, or features computed from them). An <strong>action</strong> \(\class{m-pink}{a}\) is what it commands (a steering angle, a gripper velocity). A <strong>policy</strong> \(\class{m-green}{\pi}\) maps states to actions, either deterministically, \(\class{m-pink}{a} = \class{m-green}{\pi}(\class{m-blue}{s})\), or as a distribution \(\class{m-green}{\pi}(\class{m-pink}{a}\mid \class{m-blue}{s})\). The world then moves to a new state drawn from the <strong>dynamics</strong> \(P(\class{m-blue}{s'} \mid \class{m-blue}{s}, \class{m-pink}{a})\). We run for a <strong>horizon</strong> of \(T\) steps, producing a <strong>trajectory</strong> \(\tau = (s_1, a_1, s_2, a_2, \dots, s_T, a_T)\). A task <strong>cost</strong> \(\class{m-purple}{C}(\class{m-blue}{s},\class{m-pink}{a})\) scores each step (the report and the DAgger papers assume \(0 \le C \le 1\)), and the total cost of a policy is \(\class{m-purple}{J}(\pi) = \mathbb{E}\big[\sum_{t=1}^T C(s_t, a_t)\big]\). The expert, or <strong>teacher</strong>, is written \(\pi^*\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 720 230" role="img" aria-label="The robot loop: policy chooses an action, the environment returns the next state and a cost; unrolling gives a trajectory">
+    <rect class="f-green" x="40" y="70" width="150" height="62" rx="10"/>
+    <text x="115" y="98" text-anchor="middle">policy π</text>
+    <text x="115" y="118" text-anchor="middle" class="t-sm t-muted">(learner or teacher)</text>
+    <rect class="f-gray" x="330" y="70" width="150" height="62" rx="10"/>
+    <text x="405" y="98" text-anchor="middle">environment</text>
+    <text x="405" y="118" text-anchor="middle" class="t-sm t-muted">P(s' | s, a)</text>
+    <path class="ln" d="M190,86 C240,40 280,40 330,86" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="232" y="28" width="56" height="26" rx="6"/>
+    <text x="260" y="46" text-anchor="middle" class="t-sm">action a</text>
+    <path class="ln" d="M330,118 C280,166 240,166 190,118" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="222" y="150" width="76" height="26" rx="6"/>
+    <text x="260" y="168" text-anchor="middle" class="t-sm">next state s'</text>
+    <line class="ln" x1="405" y1="132" x2="405" y2="180" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="355" y="184" width="100" height="26" rx="6"/>
+    <text x="405" y="202" text-anchor="middle" class="t-sm">cost C(s, a)</text>
+    <text x="600" y="40" text-anchor="middle" class="t-sm t-muted">unrolled for T steps</text>
+    <rect class="f-blue" x="530" y="54" width="40" height="26" rx="5"/><text x="550" y="72" text-anchor="middle" class="t-sm">s₁</text>
+    <rect class="f-pink" x="630" y="54" width="40" height="26" rx="5"/><text x="650" y="72" text-anchor="middle" class="t-sm">a₁</text>
+    <line class="ln" x1="570" y1="67" x2="628" y2="67" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="530" y="104" width="40" height="26" rx="5"/><text x="550" y="122" text-anchor="middle" class="t-sm">s₂</text>
+    <rect class="f-pink" x="630" y="104" width="40" height="26" rx="5"/><text x="650" y="122" text-anchor="middle" class="t-sm">a₂</text>
+    <line class="ln" x1="570" y1="117" x2="628" y2="117" marker-end="url(#ah)"/>
+    <line class="ln" x1="640" y1="80" x2="566" y2="104" marker-end="url(#ah)"/>
+    <text x="600" y="160" text-anchor="middle" class="t-lg">⋮</text>
+    <rect class="f-blue" x="530" y="176" width="40" height="26" rx="5"/><text x="550" y="194" text-anchor="middle" class="t-sm">s_T</text>
+    <rect class="f-pink" x="630" y="176" width="40" height="26" rx="5"/><text x="650" y="194" text-anchor="middle" class="t-sm">a_T</text>
+    <line class="ln" x1="570" y1="189" x2="628" y2="189" marker-end="url(#ah)"/>
+  </svg>
+  <figcaption>The loop every imitation algorithm lives in. The action the policy picks decides which state comes next, so the policy shapes its own future inputs. Unrolling the loop for <em>T</em> steps gives a trajectory τ.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> A gripper approaching a mug has three lateral states: left of the mug, aligned, right of it, \(\{-1, 0, +1\}\). Actions are "nudge left", "stay", "nudge right" (\(-1, 0, +1\)), and the next state is the sum, clipped to \([-1, 1]\). The teacher's policy is \(\pi^*(s) = -s\): always steer back to aligned. Starting at \(s_1 = +1\), the teacher produces \(\tau = (+1, -1, 0, 0, 0, 0, \dots)\): state \(+1\), action \(-1\), state \(0\), action \(0\), and it stays aligned.</p>
+<p><strong>Where it shows up here.</strong> Everywhere. The report's driving example has states = camera images, actions = steering angles; its Crusher example has states = cells in a terrain map.</p>
+
+<h3 id="primer-expectation">2. Random variables and expectations over trajectories</h3>
+<div class="analogy"><span class="label">Analogy</span><p>If you run the same pick-up 100 times, the arm does not follow exactly the same path: sensor noise and small slips differ. The "expected" cost is what you would see on average over many runs.</p></div>
+<p>A <strong>random variable</strong> \(X\) is a quantity whose value depends on chance; it takes value \(x\) with probability \(p(x)\). Its <strong>expectation</strong> is the probability-weighted average</p>
+$$ \mathbb{E}[X] = \sum_x p(x)\, x , \qquad \mathbb{E}[f(X)] = \sum_x p(x)\, f(x). $$
+<p>We write \(\mathbb{E}_{x\sim p}[\cdot]\) to say which distribution the average is over. That subscript matters enormously in this paper: most of the trouble comes from averaging over the <em>wrong</em> distribution. Expectation is <strong>linear</strong>: \(\mathbb{E}[X + Y] = \mathbb{E}[X] + \mathbb{E}[Y]\) and \(\mathbb{E}[cX] = c\,\mathbb{E}[X]\), even when \(X\) and \(Y\) are dependent. That is why the total cost of a trajectory can be computed step by step: \(\mathbb{E}\big[\sum_t C_t\big] = \sum_t \mathbb{E}[C_t]\).</p>
+<p><strong>Tiny example.</strong> An indicator \(\mathbb{1}[\text{event}]\) is 1 if the event happens and 0 otherwise, so its expectation is the event's probability. If a policy errs at each of 3 steps with probabilities \(0.1, 0.2, 0.1\), the expected number of errors is \(0.1 + 0.2 + 0.1 = 0.4\), whatever the dependence between steps.</p>
+<p><strong>Where it shows up here.</strong> Every bound is a statement about an expectation: expected mistakes, expected cost \(J(\pi)\), expected feature counts in MaxEnt.</p>
+
+<h3 id="primer-conditional">3. Conditional probability and splitting into cases</h3>
+<div class="analogy"><span class="label">Analogy</span><p>To estimate how often a pick fails, split the runs into "grasp landed cleanly" and "grasp slipped", work out the failure rate in each pile, and weight by how big each pile is.</p></div>
+<p>The <strong>conditional probability</strong> of \(A\) given \(B\) is \(P(A\mid B) = P(A \cap B)/P(B)\). If events \(B\) and "not \(B\)" split all outcomes, the <strong>law of total expectation</strong> says</p>
+$$ \mathbb{E}[X] = P(B)\,\mathbb{E}[X \mid B] + \big(1 - P(B)\big)\,\mathbb{E}[X \mid \text{not } B]. $$
+<p>Likewise a distribution can be written as a <strong>mixture</strong>: \(d = P(B)\, d_B + (1-P(B))\, d_{\neg B}\), where \(d_B\) is the distribution conditioned on \(B\).</p>
+<p><strong>Tiny example.</strong> Grasps land cleanly 90% of the time and then fail 2% of the time; when they slip (10%), they fail 50% of the time. Overall failure rate: \(0.9 \times 0.02 + 0.1 \times 0.5 = 0.018 + 0.05 = 0.068\).</p>
+<p><strong>Where it shows up here.</strong> The behavior cloning proof splits every time step into "the learner has not made a mistake yet" and "it already has", exactly like the two piles.</p>
+
+<h3 id="primer-dpi">4. The state distribution a policy induces</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Put a heat map on the floor of a warehouse that records where each forklift driver spends time. A careful driver's heat map hugs the aisles; a sloppy one's smears into corners. The heat map is a property of the driver, not of the warehouse alone.</p></div>
+<p>Run policy \(\pi\) from the start-state distribution. The state at time \(t\) is random; call its distribution \(\class{m-blue}{d^t_\pi}\) (the report's cited papers write \(d^t_\pi\) or \(d^i_\pi\)). The <strong>average state distribution</strong> over the horizon is</p>
+$$ \class{m-blue}{d_\pi} = \frac{1}{T}\sum_{t=1}^{T} \class{m-blue}{d^t_\pi}. $$
+<p>Sampling \(s \sim d_\pi\) means: pick a time \(t\) uniformly from \(1..T\), run \(\pi\) to that time, and record the state. With this, the total cost is \(J(\pi) = \sum_t \mathbb{E}_{s\sim d^t_\pi}[C_\pi(s)] = T\,\mathbb{E}_{s\sim d_\pi}[C_\pi(s)]\), where \(C_\pi(s) = \mathbb{E}_{a\sim\pi(s)}[C(s,a)]\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 240" role="img" aria-label="Histograms of lateral position for the teacher and for a cloned learner: the teacher concentrates at the lane center, the learner spreads to the edges">
+    <line class="ln" x1="40" y1="190" x2="330" y2="190"/>
+    <line class="ln" x1="370" y1="190" x2="660" y2="190"/>
+    <text x="185" y="30" text-anchor="middle" class="t-lg">teacher: d_π*</text>
+    <text x="515" y="30" text-anchor="middle" class="t-lg">cloned learner: d_π̂</text>
+    <rect class="f-blue" x="50" y="186" width="34" height="4"/>
+    <rect class="f-blue" x="90" y="180" width="34" height="10"/>
+    <rect class="f-blue" x="130" y="120" width="34" height="70"/>
+    <rect class="f-blue" x="170" y="56" width="34" height="134"/>
+    <rect class="f-blue" x="210" y="120" width="34" height="70"/>
+    <rect class="f-blue" x="250" y="180" width="34" height="10"/>
+    <rect class="f-blue" x="290" y="186" width="34" height="4"/>
+    <rect class="f-orange" x="380" y="150" width="34" height="40"/>
+    <rect class="f-orange" x="420" y="140" width="34" height="50"/>
+    <rect class="f-orange" x="460" y="122" width="34" height="68"/>
+    <rect class="f-orange" x="500" y="110" width="34" height="80"/>
+    <rect class="f-orange" x="540" y="134" width="34" height="56"/>
+    <rect class="f-orange" x="580" y="146" width="34" height="44"/>
+    <rect class="f-orange" x="620" y="160" width="34" height="30"/>
+    <text x="67" y="210" text-anchor="middle" class="t-sm t-muted">edge</text>
+    <text x="187" y="210" text-anchor="middle" class="t-sm t-muted">centre</text>
+    <text x="307" y="210" text-anchor="middle" class="t-sm t-muted">edge</text>
+    <text x="397" y="210" text-anchor="middle" class="t-sm t-muted">edge</text>
+    <text x="517" y="210" text-anchor="middle" class="t-sm t-muted">centre</text>
+    <text x="637" y="210" text-anchor="middle" class="t-sm t-muted">edge</text>
+    <text x="185" y="232" text-anchor="middle" class="t-sm">lateral position on the road</text>
+    <text x="515" y="232" text-anchor="middle" class="t-sm">lateral position on the road</text>
+  </svg>
+  <figcaption>Two policies on the same road induce different state distributions. The teacher rarely visits the road edges, so a dataset recorded from the teacher contains almost no edge images. A learner that drifts spends much of its time exactly there. (Illustrative histograms.)</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> In the 3-state gripper example with \(T = 4\) and start \(s_1 = +1\), the teacher visits \(+1, 0, 0, 0\), so \(d_{\pi^*}\) puts \(1/4\) on \(+1\) and \(3/4\) on \(0\). A lazy policy that always "stays" visits \(+1\) four times: \(d_{\pi}\) puts all its mass on \(+1\). Same world, different distributions.</p>
+<p><strong>Where it shows up here.</strong> The central object of Part 3. Behavior cloning is trained on \(d_{\pi^*}\) but tested on \(d_{\hat\pi}\); DAgger trains on the learner's own \(d_{\pi_i}\).</p>
+
+<h3 id="primer-loss">5. Loss functions and risk</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A driving instructor's clipboard: every time you do something different from what the instructor would do, a tick mark. The fraction of ticks is your "error rate", but only for the roads you were tested on.</p></div>
+<p>A <strong>loss</strong> \(\ell(s, \pi)\) measures how badly \(\pi\) does at state \(s\). For imitation, the simplest is the <strong>0-1 loss</strong> against the teacher, \(e_\pi(s) = \mathbb{E}_{a\sim\pi(s)}\,\mathbb{1}[a \ne \pi^*(s)]\): the probability of disagreeing with the teacher. The <strong>risk</strong> (expected loss) on a distribution \(d\) is \(\mathbb{E}_{s\sim d}[\ell(s,\pi)]\). Because the 0-1 loss is hard to optimize, learners minimize a <strong>surrogate</strong>: squared error for steering angles, hinge or log loss for discrete actions. The DAgger theorems need the surrogate to be an <em>upper bound</em> on the 0-1 loss when we want to talk about task cost.</p>
+<p><strong>Tiny example.</strong> A learner disagrees with the teacher on 3 of 200 states drawn from the teacher's distribution. Its estimated risk under \(d_{\pi^*}\) is \(\epsilon = 3/200 = 0.015\). This number says nothing yet about states the teacher never visited.</p>
+<p><strong>Where it shows up here.</strong> The report's \(\epsilon\) is exactly this risk: "a classifier making \(\epsilon\) errors in predicting a driver's decisions in expectation over the distribution of examples induced by the teacher."</p>
+
+<h3 id="primer-supervised">6. Supervised learning, i.i.d. data and generalization</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A student studies past exam papers and sits a new exam written by the same examiner. Doing well on the past papers predicts doing well on the exam because both come from the same source.</p></div>
+<p><strong>Supervised learning</strong> picks a predictor from a <strong>hypothesis class</strong> \(\Pi\) (all linear maps, all networks of a given size) to minimize average loss on a training set \(\{(s_j, a^*_j)\}_{j=1}^m\). The classical guarantee assumes training and test examples are <strong>i.i.d.</strong>: independent and identically distributed draws from one fixed distribution \(d\). Then the <strong>training error</strong> approaches the <strong>test error</strong> as \(m\) grows (the gap is the <strong>generalization error</strong>), and <strong>held-out</strong> data (not used for training) estimates the test error. Bagnell stresses a subtler point: we never assume <strong>realizability</strong> (that the teacher's exact policy is in \(\Pi\)); we only hope some \(\pi \in \Pi\) does well <em>on average over the distribution we actually encounter</em>.</p>
+<p><strong>Tiny example.</strong> With i.i.d. data and 0-1 loss, the held-out error on \(m\) fresh examples is an average of \(m\) independent coin flips, so its standard deviation is \(\sqrt{\epsilon(1-\epsilon)/m}\). With \(\epsilon = 0.015\) and \(m = 1000\) that is about \(0.004\): a tight estimate.</p>
+<p><strong>Where it shows up here.</strong> The report's diagnosis of the driving failure: hold-out error is close to training error (no overfitting), a linear predictor is good enough (no lack of capacity), and yet the car crashes. The broken assumption is "identically distributed".</p>
+
+<h3 id="primer-union">7. The union bound and induction on time steps</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A 10-step assembly fails if any step fails. Even without knowing how the failures interact, the chance that something goes wrong is at most the sum of the step-wise chances.</p></div>
+<p>The <strong>union bound</strong> says, for any events \(A_1, \dots, A_n\),</p>
+$$ P(A_1 \cup A_2 \cup \dots \cup A_n) \le \sum_{i=1}^n P(A_i). $$
+<p><strong>Induction on time</strong> proves a statement for every step \(t\) by showing it for \(t = 1\) and then showing "true at \(t-1\)" implies "true at \(t\)". In our proofs the statement is a running bound such as "the probability of having made no mistake by step \(t\) is at least \(1 - \sum_{i\le t}\epsilon_i\)".</p>
+<p><strong>Tiny example.</strong> A gripper fails with probability \(0.01\) on each of 20 steps. The union bound says the probability of at least one failure is at most \(0.20\). The exact value for independent steps is \(1 - 0.99^{20} \approx 0.182\), just under the bound.</p>
+<p><strong>Where it shows up here.</strong> The behavior cloning proof uses exactly this pattern: "fallen off the teacher's distribution by step \(t\)" has probability at most \(\sum_{i\le t}\epsilon_i\).</p>
+
+<h3 id="primer-tv">8. Total variation distance</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Two forklift heat maps. Pour sand on each square according to the first map, then ask: how much sand must I move to reshape it into the second map? Total variation is that amount (as a fraction of all the sand).</p></div>
+<p>For two distributions \(p\) and \(q\) over the same states, the \(L_1\) distance and the <strong>total variation (TV) distance</strong> are</p>
+$$ \lVert p - q \rVert_1 = \sum_x \lvert p(x) - q(x)\rvert, \qquad \operatorname{TV}(p,q) = \tfrac{1}{2}\lVert p - q\rVert_1 \in [0, 1]. $$
+<p>Its main use: it bounds how much any bounded quantity can change when we swap distributions. If \(0 \le f(x) \le 1\), then \(\lvert \mathbb{E}_p[f] - \mathbb{E}_q[f]\rvert \le \operatorname{TV}(p,q)\). More generally \(\lvert \mathbb{E}_p[f] - \mathbb{E}_q[f]\rvert \le \lVert p-q\rVert_1 \max_x \lvert f(x)\rvert\). A handy special case: two mixtures that share a component, \(d = (1-\rho)\,d_A + \rho\, d_B\) and \(d' = (1-\rho)\,d_A + \rho\, d_C\), satisfy \(\lVert d - d'\rVert_1 = \rho\,\lVert d_B - d_C\rVert_1 \le 2\rho\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 640 220" role="img" aria-label="Two distributions drawn as overlapping curves; the non-overlapping area is the total variation distance">
+    <line class="ln" x1="40" y1="180" x2="600" y2="180"/>
+    <path class="f-blue" style="opacity:0.75" d="M60,180 C140,180 170,50 230,50 C290,50 320,180 400,180 Z"/>
+    <path class="f-orange" style="opacity:0.6" d="M200,180 C280,180 320,80 380,80 C440,80 470,180 560,180 Z"/>
+    <text x="200" y="40" text-anchor="middle" class="t-sm">p = teacher's states</text>
+    <text x="420" y="70" text-anchor="middle" class="t-sm">q = learner's states</text>
+    <text x="130" y="205" text-anchor="middle" class="t-sm t-muted">mass only p has</text>
+    <text x="500" y="205" text-anchor="middle" class="t-sm t-muted">mass only q has</text>
+    <text x="300" y="168" text-anchor="middle" class="t-sm">overlap</text>
+    <text x="600" y="40" text-anchor="end" class="t-sm">TV(p, q) = mass that must move</text>
+    <text x="600" y="58" text-anchor="end" class="t-sm">= ½ Σ |p(x) − q(x)|</text>
+  </svg>
+  <figcaption>Total variation is the part of one distribution that is not covered by the other. A policy whose expected cost is bounded in [0, 1] per step can change its expected cost by at most this much when the state distribution moves from <em>p</em> to <em>q</em>.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> \(p = (0.5, 0.3, 0.2)\), \(q = (0.2, 0.3, 0.5)\). Then \(\lVert p-q\rVert_1 = 0.3 + 0 + 0.3 = 0.6\) and \(\operatorname{TV} = 0.3\). For \(f = (1, 0, 0)\), \(\mathbb{E}_p f = 0.5\) and \(\mathbb{E}_q f = 0.2\); the gap \(0.3\) hits the bound exactly.</p>
+<p><strong>Where it shows up here.</strong> The DAgger analysis bounds how far the state distribution of "learner mixed with teacher" sits from the pure learner's, and our behavior cloning proof can be read as a TV bound between \(d^t_{\hat\pi}\) and \(d^t_{\pi^*}\).</p>
+
+<h3 id="primer-costtogo">9. Cost-to-go: value and Q functions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A GPS's "time remaining" is a cost-to-go: from where you are now, following its route, how much is left. If you take a wrong turn, the GPS re-plans and the time remaining jumps a little. How much it jumps measures how forgiving the road network is.</p></div>
+<p>For a policy \(\pi\) and a horizon \(T\), the <strong>value</strong> (cost-to-go) \(\class{m-purple}{V^\pi_t(s)}\) is the expected cost of steps \(t, t+1, \dots, T\) when we start at \(s\) at time \(t\) and follow \(\pi\). The <strong>Q function</strong> \(\class{m-purple}{Q^\pi_t(s,a)}\) is the same but with the first action forced to \(a\):</p>
+$$ \begin{aligned} Q^\pi_t(s,a) &= C(s,a) + \mathbb{E}_{s'\sim P(\cdot\mid s,a)}\big[V^\pi_{t+1}(s')\big], \\ V^\pi_t(s) &= \mathbb{E}_{a\sim\pi(s)}\big[Q^\pi_t(s,a)\big], \qquad V^\pi_{T+1} \equiv 0. \end{aligned} $$
+<p>The difference \(Q^{\pi^*}_t(s,a) - V^{\pi^*}_t(s)\) is the extra cost of taking one action \(a\) and then handing control back to the teacher. Ross and Bagnell bound this by a constant \(u\): how badly can a single slip hurt, if the teacher takes over afterwards?</p>
+<p><strong>Tiny example.</strong> In the gripper world, let the cost be 1 at every step where the gripper is not aligned (\(s \ne 0\)), and \(T = 3\). From \(s = +1\) at \(t = 1\), the teacher pays \(1\) now and then is aligned: \(V^{\pi^*}_1(+1) = 1\). If instead we "stay" once, we pay 1 now, are still at \(+1\) at \(t = 2\) (pay 1 more), and the teacher then aligns: \(Q^{\pi^*}_1(+1, \text{stay}) = 2\). One slip costs \(u = 1\) extra, because this teacher recovers in a single step.</p>
+<p><strong>Where it shows up here.</strong> The forward training and DAgger cost bounds are \(J(\hat\pi) \le J(\pi^*) + u\,T\,\epsilon\); the constant \(u\) is exactly this one-slip penalty. The report's footnote 7 ("how long any one mistake can propagate") is the same idea in words.</p>
+
+<h3 id="primer-online">10. Online learning, regret, follow-the-leader</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Each morning you pick a route to work; each evening you learn how long every route would have taken. You cannot know the future, but you can promise that over a year you were not much worse than the single best route chosen with hindsight.</p></div>
+<p><strong>Online learning</strong> is a repeated game. In round \(n = 1, \dots, N\) the learner picks \(\class{m-green}{\pi_n}\) from \(\Pi\), then a loss function \(\ell_n\) is revealed (possibly chosen by an adversary), and the learner pays \(\ell_n(\pi_n)\). Its <strong>regret</strong> compares against the best single choice in hindsight:</p>
+$$ \class{m-orange}{R_N} = \sum_{n=1}^{N} \ell_n(\pi_n) - \min_{\pi\in\Pi} \sum_{n=1}^{N} \ell_n(\pi), \qquad \class{m-orange}{\gamma_N} = \frac{R_N}{N}. $$
+<p>An algorithm is <strong>no-regret</strong> if the average regret \(\gamma_N \to 0\) as \(N \to \infty\), for every sequence of losses. Two classic algorithms:</p>
+<ul>
+  <li><strong>Follow-the-leader (FTL)</strong>: \(\pi_{n+1} = \arg\min_{\pi} \sum_{i=1}^{n} \ell_i(\pi)\). Pick whatever was best on everything so far. It is no-regret when the losses are <em>strongly convex</em> (next concept), with \(\gamma_N = O(\log N / N)\).</li>
+  <li><strong>Follow-the-regularized-leader (FTRL)</strong>: \(\pi_{n+1} = \arg\min_{\pi} \sum_{i=1}^{n} \ell_i(\pi) + \tfrac{1}{\eta} \mathcal{R}(\pi)\), with a regularizer such as \(\mathcal{R}(\pi) = \tfrac12\lVert\theta\rVert^2\) on the parameters. The regularizer stops the choice from jumping around; for convex Lipschitz losses it gives \(\gamma_N = O(1/\sqrt{N})\).</li>
+</ul>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Online learning: in each round the learner commits, then the loss is revealed; cumulative loss of the learner versus the best fixed choice, with the gap labelled regret">
+    <text x="160" y="24" text-anchor="middle" class="t-lg">one round n</text>
+    <rect class="f-green" x="30" y="44" width="260" height="40" rx="8"/>
+    <text x="160" y="69" text-anchor="middle">1. learner commits to πₙ</text>
+    <rect class="f-orange" x="30" y="104" width="260" height="40" rx="8"/>
+    <text x="160" y="129" text-anchor="middle">2. loss ℓₙ is revealed</text>
+    <rect class="f-purple" x="30" y="164" width="260" height="40" rx="8"/>
+    <text x="160" y="189" text-anchor="middle">3. learner pays ℓₙ(πₙ)</text>
+    <line class="ln" x1="160" y1="84" x2="160" y2="102" marker-end="url(#ah)"/>
+    <line class="ln" x1="160" y1="144" x2="160" y2="162" marker-end="url(#ah)"/>
+    <path class="ln-muted" d="M290,184 C320,184 320,64 292,64" marker-end="url(#ah-muted)"/>
+    <text x="330" y="128" class="t-sm t-muted">next round</text>
+    <line class="ln" x1="400" y1="210" x2="670" y2="210" marker-end="url(#ah)"/>
+    <line class="ln" x1="400" y1="210" x2="400" y2="30" marker-end="url(#ah)"/>
+    <text x="660" y="232" text-anchor="end" class="t-sm t-muted">rounds n</text>
+    <text x="408" y="34" class="t-sm t-muted">cumulative loss</text>
+    <path class="s-orange" d="M400,210 L450,175 L500,146 L550,120 L600,96 L650,74"/>
+    <path class="s-green" d="M400,210 L450,182 L500,158 L550,136 L600,115 L650,96"/>
+    <line class="ln" x1="660" y1="76" x2="660" y2="94"/>
+    <text x="574" y="64" class="t-sm">learner: Σ ℓₙ(πₙ)</text>
+    <text x="560" y="140" class="t-sm">best fixed π in hindsight</text>
+    <text x="664" y="90" class="t-sm">R</text>
+  </svg>
+  <figcaption>Left: the online learning protocol. Right: the learner's cumulative loss (orange) against the best single choice in hindsight (green). The gap is the regret <em>R</em><sub>N</sub>; "no-regret" means the gap grows slower than <em>N</em>, so the per-round gap γ<sub>N</sub> shrinks to zero. (Illustrative curves.)</figcaption>
+</figure>
+
+<p><strong>Tiny example (FTL working).</strong> Predict a number \(x\) each round with squared loss \(\ell_n(x) = (x - y_n)^2\) and outcomes \(y = 1, 0, 1, 0\). FTL predicts the running mean: start at \(x_1 = 0\) (loss 1), then \(x_2 = 1\) (loss 1), \(x_3 = 0.5\) (loss 0.25), \(x_4 = 2/3\) (loss 0.444). Total 2.69. The best fixed prediction in hindsight, \(x = 0.5\), totals 1.0, so \(R_4 = 1.69\) and \(\gamma_4 = 0.42\); with more rounds \(\gamma_N\) keeps shrinking like \(\log N / N\).</p>
+<p><strong>Tiny example (FTL failing).</strong> Choose \(x \in [-1, 1]\) with linear losses \(0.5x, -x, +x, -x, \dots\). FTL always jumps to the endpoint that was best so far, which is exactly the one the next loss punishes: it pays 1 almost every round, while \(x = 0\) pays 0. Regret grows linearly. A regularizer (FTRL) or strong convexity fixes this.</p>
+<p><strong>Where it shows up here.</strong> DAgger <em>is</em> follow-the-leader: training on the aggregate of all datasets collected so far is "pick the policy best on everything so far". Its guarantee is a no-regret guarantee.</p>
+
+<h3 id="primer-convex">11. Convexity, strong convexity and subgradients</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A convex loss is a bowl: roll a marble anywhere and it ends at the bottom. A strongly convex loss is a bowl with a guaranteed minimum steepness, so the bottom is a single sharp point, not a flat puddle. A kink in the bowl (like the bottom of a V) is fine: we just need some "downhill direction" there.</p></div>
+<p>A function \(f\) is <strong>convex</strong> if the chord lies above the graph: \(f(\lambda x + (1-\lambda) y) \le \lambda f(x) + (1-\lambda) f(y)\) for \(\lambda\in[0,1]\). A vector \(g\) is a <strong>subgradient</strong> of \(f\) at \(x\) if the line through \(x\) with slope \(g\) stays below \(f\) everywhere: \(f(y) \ge f(x) + g^\top (y-x)\) for all \(y\). Where \(f\) is differentiable the only subgradient is the gradient; at a kink there are many. \(f\) is \(\lambda\)-<strong>strongly convex</strong> if \(f(y) \ge f(x) + g^\top(y-x) + \tfrac{\lambda}{2}\lVert y-x\rVert^2\). Two facts we need: a maximum of convex functions is convex, and a subgradient of \(\max_k h_k(x)\) is the gradient of whichever \(h_k\) achieves the max.</p>
+<p><strong>Tiny example.</strong> \(f(x) = \lvert x\rvert\) at \(x = 0\): every \(g \in [-1, 1]\) is a subgradient, since \(\lvert y\rvert \ge g\,y\) for all \(y\). The function \(f(x) = x^2\) is 2-strongly convex.</p>
+<p><strong>Where it shows up here.</strong> The DAgger theorem assumes a strongly convex surrogate loss so FTL is no-regret. Maximum Margin Planning minimizes a convex but kinked loss, with a subgradient computed by one call to a planner.</p>
+
+<h3 id="primer-features">12. Linear cost functions, features and feature counts</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A hiking app scores a trail by adding up "minutes of steep climb", "minutes of mud" and "minutes on paved path", each multiplied by how much you personally hate it. Two trails with the same totals of each get the same score, whatever their shape.</p></div>
+<p>Describe each state (a terrain cell, a road segment) by a <strong>feature vector</strong> \(f(s) \in \mathbb{R}^d\): color, texture, slope, "is a rock". A <strong>linear cost</strong> is \(c(s) = \class{m-green}{w}^\top f(s)\), with weights \(w\) to be learned. The cost of a path \(\xi\) is then</p>
+$$ c(\xi) = \sum_{s\in\xi} w^\top f(s) = w^\top \underbrace{\sum_{s\in\xi} f(s)}_{F(\xi)\ =\ \text{feature counts}} . $$
+<p>The vector \(F(\xi)\) is the path's <strong>feature counts</strong>: how much of each feature it accumulates. Path cost depends on the path only through its feature counts. In matrix form, if \(\mu\) is a vector of visit counts over state-action pairs and \(F\) a matrix whose columns are the features of each pair, the feature counts are \(F\mu\) and the cost is \(w^\top F \mu\).</p>
+<p><strong>Tiny example.</strong> Features \([\text{grass}, \text{rock}]\), weights \(w = [1, 5]\). Path A crosses 4 grass cells and 1 rock: \(F(A) = (4, 1)\), cost \(4 + 5 = 9\). Path B crosses 7 grass cells: \(F(B) = (7, 0)\), cost \(7\). A planner picks B.</p>
+<p><strong>Where it shows up here.</strong> All of the inverse optimal control half: LEARCH, Maximum Margin Planning, MaxEnt and Abbeel and Ng's feature matching all work with feature counts.</p>
+
+<h3 id="primer-hinge">13. Margins and the hinge loss</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A good exam question does not just have the right answer slightly ahead of the wrong ones; the right answer wins by a clear margin, and an answer that is "very wrong" should lose by more than one that is "slightly wrong".</p></div>
+<p>In binary classification with label \(y\in\{-1,+1\}\) and score \(w^\top x\), the <strong>margin</strong> is \(z = y\, w^\top x\). We want \(z \ge 1\), and the <strong>hinge loss</strong> \(\max(0, 1 - z)\) charges linearly for falling short. It is convex and upper-bounds the 0-1 loss \(\mathbb{1}[z \le 0]\). The <strong>structured</strong> version used for planning says: the demonstrated path should be cheaper than every other path \(\mu\), by a margin that grows with a loss \(L(\mu)\) measuring how different \(\mu\) is from the demonstration:</p>
+$$ \begin{aligned} &\text{margin constraint:} && w^\top F\mu_{\text{demo}} \;\le\; w^\top F\mu - L(\mu) \quad\text{for all } \mu, \\ &\text{hinge loss:} && \max\Big(0,\; w^\top F\mu_{\text{demo}} - \min_{\mu}\big[w^\top F\mu - L(\mu)\big]\Big). \end{aligned} $$
+
+<figure class="diagram">
+  <svg viewBox="0 0 640 262" role="img" aria-label="Hinge loss versus the margin, with the 0-1 loss below it and several subgradient lines at the kink">
+    <line class="ln" x1="60" y1="200" x2="600" y2="200" marker-end="url(#ah)"/>
+    <line class="ln" x1="320" y1="225" x2="320" y2="20" marker-end="url(#ah)"/>
+    <text x="300" y="252" text-anchor="end" class="t-sm t-muted">margin z = y·wᵀx →</text>
+    <text x="328" y="30" class="t-sm t-muted">loss</text>
+    <path class="s-orange" style="stroke-width:3" d="M100,40 L420,200 L590,200"/>
+    <path class="s-blue" style="stroke-dasharray:6 4" d="M80,150 L320,150 L320,200 L590,200"/>
+    <line class="s-purple" x1="340" y1="180" x2="520" y2="225" style="stroke-width:1.5; stroke-dasharray:3 3"/>
+    <line class="s-purple" x1="330" y1="188.75" x2="530" y2="213.75" style="stroke-width:1.5; stroke-dasharray:3 3"/>
+    <circle class="d-orange" cx="420" cy="200" r="5"/>
+    <text x="420" y="218" text-anchor="middle" class="t-sm">z = 1</text>
+    <text x="160" y="48" class="t-sm">hinge max(0, 1 − z)</text>
+    <text x="90" y="140" class="t-sm">0-1 loss: 1 if z ≤ 0</text>
+    <text x="440" y="160" class="t-sm">subgradients at the kink:</text>
+    <text x="440" y="176" class="t-sm">any slope in [−1, 0]</text>
+  </svg>
+  <figcaption>The hinge loss (orange) is a convex upper bound on the 0-1 loss (dashed blue). At its kink <em>z</em> = 1 every slope between −1 and 0 gives a line that stays under the curve (purple): those are its subgradients.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> With the weights from concept 12, suppose the teacher drove path B (cost 7) and path A (cost 9) differs from B in 3 cells, so \(L(A) = 3\). The margin constraint asks \(7 \le 9 - 3 = 6\). It is violated by 1, so the hinge loss is 1: the learner must make A more expensive or B cheaper.</p>
+<p><strong>Where it shows up here.</strong> Maximum Margin Planning's objective is exactly this structured hinge loss, and the "\(-L(\mu)\)" term is the loss augmentation in the LEARCH pseudo-code.</p>
+
+<h3 id="primer-softmax">14. Softmax and the Boltzmann distribution</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Commuters mostly take the fastest route, sometimes a slightly slower one, almost never a route that is 20 minutes worse. The probability of a route falls off exponentially with how much worse it is.</p></div>
+<p>Given costs \(c_1, \dots, c_K\), the <strong>Boltzmann</strong> (softmax) distribution is</p>
+$$ P(k) = \frac{\exp(-c_k/\beta)}{\sum_{j=1}^{K} \exp(-c_j/\beta)}, $$
+<p>with a <strong>temperature</strong> \(\beta \gt 0\). Low temperature puts almost all mass on the cheapest option (near-optimal behavior); high temperature spreads it out (noisy behavior). The denominator \(Z = \sum_j \exp(-c_j/\beta)\) is the <strong>partition function</strong>. One identity we will use: the derivative of \(\log Z\) is a softmax average. With scores \(\theta^\top f_j\) in place of \(-c_j\), \(\nabla_\theta \log \sum_j \exp(\theta^\top f_j) = \sum_j P(j)\, f_j\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 640 230" role="img" aria-label="Boltzmann probabilities of four paths with costs 7, 8, 9 and 12, at temperature 1 and temperature 3">
+    <line class="ln" x1="40" y1="180" x2="300" y2="180"/>
+    <line class="ln" x1="340" y1="180" x2="600" y2="180"/>
+    <text x="170" y="24" text-anchor="middle" class="t-lg">temperature β = 1</text>
+    <text x="470" y="24" text-anchor="middle" class="t-lg">temperature β = 3</text>
+    <rect class="f-pink" x="55" y="81" width="44" height="99"/><text x="77" y="74" text-anchor="middle" class="t-sm">0.66</text>
+    <rect class="f-pink" x="115" y="143" width="44" height="37"/><text x="137" y="136" text-anchor="middle" class="t-sm">0.24</text>
+    <rect class="f-pink" x="175" y="167" width="44" height="13"/><text x="197" y="160" text-anchor="middle" class="t-sm">0.09</text>
+    <rect class="f-pink" x="235" y="178" width="44" height="2"/><text x="257" y="170" text-anchor="middle" class="t-sm">0.004</text>
+    <rect class="f-pink" x="355" y="118" width="44" height="62"/><text x="377" y="111" text-anchor="middle" class="t-sm">0.41</text>
+    <rect class="f-pink" x="415" y="136" width="44" height="44"/><text x="437" y="129" text-anchor="middle" class="t-sm">0.30</text>
+    <rect class="f-pink" x="475" y="148" width="44" height="32"/><text x="497" y="141" text-anchor="middle" class="t-sm">0.21</text>
+    <rect class="f-pink" x="535" y="168" width="44" height="12"/><text x="557" y="161" text-anchor="middle" class="t-sm">0.08</text>
+    <text x="77" y="198" text-anchor="middle" class="t-sm t-muted">c=7</text><text x="137" y="198" text-anchor="middle" class="t-sm t-muted">8</text>
+    <text x="197" y="198" text-anchor="middle" class="t-sm t-muted">9</text><text x="257" y="198" text-anchor="middle" class="t-sm t-muted">12</text>
+    <text x="377" y="198" text-anchor="middle" class="t-sm t-muted">c=7</text><text x="437" y="198" text-anchor="middle" class="t-sm t-muted">8</text>
+    <text x="497" y="198" text-anchor="middle" class="t-sm t-muted">9</text><text x="557" y="198" text-anchor="middle" class="t-sm t-muted">12</text>
+    <text x="320" y="222" text-anchor="middle" class="t-sm t-muted">four candidate paths, by cost</text>
+  </svg>
+  <figcaption>The same four paths under a Boltzmann distribution. At low temperature the cheapest path dominates; at higher temperature worse paths keep real probability. MaxEnt IRL models a teacher's demonstrations this way.</figcaption>
+</figure>
+
+<p><strong>Tiny example.</strong> Two paths with costs 7 and 9 at \(\beta = 1\): \(P(\text{cheap}) = e^{-7}/(e^{-7} + e^{-9}) = 1/(1 + e^{-2}) \approx 0.881\). At \(\beta = 2\): \(1/(1 + e^{-1}) \approx 0.731\).</p>
+<p><strong>Where it shows up here.</strong> The report's route-prediction model \(p(\psi) \propto \exp(-V(\psi))\) is a Boltzmann distribution over whole trajectories with \(\beta = 1\).</p>
+
+<h3 id="primer-maxent">15. Entropy and the maximum entropy principle</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A detective who knows only that a suspect averages 8 km per day should not invent a favorite route. Among all explanations consistent with the facts, pick the one that commits to nothing else.</p></div>
+<p>The <strong>entropy</strong> of a distribution \(p\) measures its spread or uncertainty: \(H(p) = -\sum_x p(x) \log p(x)\) (natural log). It is largest for the uniform distribution and zero for a certain outcome. The <strong>maximum entropy principle</strong> says: among all distributions that match what we observed (for example, \(\mathbb{E}_p[f] = \tilde f\) for some measured feature averages \(\tilde f\)), choose the one with the largest entropy. In Part 3 we will show that the answer always has the Boltzmann form \(p(x) \propto \exp(\theta^\top f(x))\).</p>
+<p><strong>Tiny example.</strong> A fair coin has \(H = \log 2 \approx 0.693\). A coin with \(p = 0.9\) has \(H = -(0.9\log 0.9 + 0.1 \log 0.1) \approx 0.325\): less uncertain. A fair 3-sided die has \(H = \log 3 \approx 1.099\), the most any 3-outcome distribution can have.</p>
+<p><strong>Where it shows up here.</strong> Ziebart's MaxEnt inverse optimal control, which the report credits with "a strong guarantee on the predictions": no other forecaster using the same features can guarantee smaller worst-case predictive (log) loss.</p>
+
+<div class="recap"><span class="label">Toolkit recap</span><ul>
+  <li>A policy shapes the states it sees: \(d_\pi\) depends on \(\pi\). Risk is always "loss averaged over some distribution".</li>
+  <li>Union bounds and induction turn per-step error rates into horizon-long guarantees; TV distance bounds how much a distribution shift can change a bounded cost.</li>
+  <li>Cost-to-go \(Q - V\) measures how much one slip hurts; regret measures how much worse an online learner is than the best fixed choice in hindsight.</li>
+  <li>Linear costs make path cost depend only on feature counts; the hinge loss, softmax and maximum entropy give us convex ways to fit those weights.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<div class="analogy"><span class="label">Analogy</span><p>You cannot learn to drive by sitting in the passenger seat. You can learn the names of things, and when to signal, but the first time <em>you</em> drift toward the curb you discover you never saw anyone recover from that position, because good drivers never get there. Real learning happens when you drive and an instructor corrects you. And for a long road trip, nobody memorizes steering angles at all: you learn what the driver cares about (fast roads, no tolls, avoid that one awful junction) and plan your own route.</p></div>
+
+<p>Those two observations are the whole report. Bagnell opens by naming "two critical departures from classical supervised learning" that imitation learning must handle:</p>
+<ol>
+  <li><strong>Predictions change the world.</strong> Classical supervised learning "exists in a vacuum": predictions are assumed to have no effect on future inputs. A robot's actions decide what it sees next, so errors cascade. The fix is a family of <strong>reduction-based</strong>, interactive algorithms: forward training, DAgger, and (for a cost-aware variant) learning from the teacher's cost-to-go.</li>
+  <li><strong>Decisions are purposeful.</strong> Real robots are built on planners that "reason far into the future" using a cost function, and those cost functions are painful to hand-tune. Instead of imitating actions, we can imitate the <em>purpose</em>: find a cost function under which the teacher's behavior looks optimal. This is <strong>inverse optimal control</strong> (IOC), which most of the field calls inverse reinforcement learning.</li>
+</ol>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 330" role="img" aria-label="Map of the report: imitation learning splits into two problems, cascading errors and purposeful decisions, each with its algorithms">
+    <rect class="f-gray" x="250" y="14" width="220" height="44" rx="10"/>
+    <text x="360" y="42" text-anchor="middle" class="t-lg">imitation learning</text>
+    <line class="ln" x1="320" y1="58" x2="185" y2="92" marker-end="url(#ah)"/>
+    <line class="ln" x1="400" y1="58" x2="535" y2="92" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="40" y="94" width="290" height="50" rx="10"/>
+    <text x="185" y="116" text-anchor="middle">1. actions change future inputs</text>
+    <text x="185" y="135" text-anchor="middle" class="t-sm t-muted">errors cascade (T²ε)</text>
+    <rect class="f-purple" x="390" y="94" width="290" height="50" rx="10"/>
+    <text x="535" y="116" text-anchor="middle">2. decisions are purposeful</text>
+    <text x="535" y="135" text-anchor="middle" class="t-sm t-muted">robots plan with a cost function</text>
+    <rect class="f-green" x="40" y="166" width="135" height="40" rx="8"/><text x="107" y="191" text-anchor="middle" class="t-sm">forward training</text>
+    <rect class="f-green" x="195" y="166" width="135" height="40" rx="8"/><text x="262" y="191" text-anchor="middle" class="t-sm">DAgger</text>
+    <rect class="f-green" x="40" y="220" width="290" height="40" rx="8"/><text x="185" y="245" text-anchor="middle" class="t-sm">learn from teacher's cost-to-go</text>
+    <rect class="f-yellow" x="390" y="166" width="135" height="40" rx="8"/><text x="457" y="191" text-anchor="middle" class="t-sm">LEARCH / MMP</text>
+    <rect class="f-yellow" x="545" y="166" width="135" height="40" rx="8"/><text x="612" y="191" text-anchor="middle" class="t-sm">MaxEnt IOC</text>
+    <rect class="f-yellow" x="390" y="220" width="290" height="40" rx="8"/><text x="535" y="245" text-anchor="middle" class="t-sm">feature matching (Abbeel and Ng)</text>
+    <line class="ln-muted" x1="185" y1="144" x2="185" y2="164"/>
+    <line class="ln-muted" x1="535" y1="144" x2="535" y2="164"/>
+    <rect class="f-gray" x="130" y="282" width="460" height="40" rx="8"/>
+    <text x="360" y="307" text-anchor="middle" class="t-sm">"largely orthogonal": future methods should handle both at once</text>
+    <line class="ln-muted" x1="185" y1="260" x2="250" y2="280"/>
+    <line class="ln-muted" x1="535" y1="260" x2="470" y2="280"/>
+  </svg>
+  </div>
+  <figcaption>The map of the report. The left branch fixes the statistics of imitation (training on the wrong distribution). The right branch fixes the representation (imitate a cost for a planner, not a reactive mapping). Bagnell closes by noting that existing methods rarely address both.</figcaption>
+</figure>
+
+<p>Let's look at what goes into and comes out of each branch as a black box. On the left, the input is a teacher we can <em>query</em>: show it a state, get back the action it would take. The output is a <strong>reactive policy</strong> \(\hat\pi: \class{m-blue}{s} \mapsto \class{m-pink}{a}\), for example a linear regressor from image features to a steering angle. On the right, the input is a set of demonstrated <em>paths</em> plus a planner and a feature extractor; the output is a <strong>cost function</strong> \(c: f(s) \mapsto \mathbb{R}\) that the planner then optimizes, so the behavior comes from planning, not from a lookup.</p>
+
+<p>Before that, the report sets aside a third line of work. Much early imitation research learned <strong>fixed trajectories</strong> or controllers that track them, including Atkeson and Schaal's robot learning from demonstration and the helicopter acrobatics of Coates, Abbeel and Ng. These are impressive but limited in how they generalize to new situations. The report focuses on methods that "generalize to unfamiliar settings and base decisions on perceptual feedback", while noting the boundary is blurry: libraries of trajectories with clever blending can generalize very broadly.</p>
+
+<div class="note"><span class="label">Note: IOC versus IRL</span><p>Bagnell deliberately says inverse optimal control. In reinforcement learning the plant (the dynamics) is unknown; in IOC the dynamics are assumed known and only the cost is unknown. So we are solving the inverse of <em>optimal control</em>, not of <em>reinforcement learning</em>, and the older name connects to Kalman's 1964 question "when is a linear control system optimal?". We follow his naming but mention IRL where the cited papers use it.</p></div>
+
+<h2 id="not-supervised">Imitation Is Not Supervised Learning</h2>
+<p>The report's starting point is Dean Pomerleau's ALVINN (1989), "the seminal work in the field of imitation learning". Pomerleau drove the CMU NavLab vehicle while recording pairs of coarse camera images and steering angles, and trained a small neural network in real time to map new images to a discretized set of steering angles. The setup is exactly behavior cloning: <strong>record \((\class{m-blue}{s}, \class{m-pink}{a^*})\) pairs from the teacher, fit a regressor</strong>.</p>
+
+<p>To study the failure cleanly, Bagnell uses a smaller version: learn to drive a car in a video game (Super Tux Kart, in St&eacute;phane Ross's experiments) by mapping screenshots to steering angles with linear regression. A person drives laps, the dataset of images and angles goes to a standard supervised learner, and the resulting policy drives. In the report's words: "Hilarity ensues." The learned controller "quickly drives off the road".</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 720 250" role="img" aria-label="Behavior cloning pipeline: the teacher drives and states come from the teacher's distribution; at test time the learner drives and states come from the learner's distribution, which differs">
+    <text x="20" y="30" class="t-lg">training</text>
+    <rect class="f-purple" x="20" y="44" width="140" height="48" rx="8"/><text x="90" y="73" text-anchor="middle">teacher drives</text>
+    <line class="ln" x1="160" y1="68" x2="208" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="210" y="44" width="170" height="48" rx="8"/><text x="295" y="65" text-anchor="middle" class="t-sm">states s ~ d_π*</text><text x="295" y="83" text-anchor="middle" class="t-sm">labels a* = π*(s)</text>
+    <line class="ln" x1="380" y1="68" x2="428" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-green" x="430" y="44" width="150" height="48" rx="8"/><text x="505" y="65" text-anchor="middle" class="t-sm">supervised learner</text><text x="505" y="83" text-anchor="middle" class="t-sm">(linear regression)</text>
+    <line class="ln" x1="580" y1="68" x2="628" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-green" x="630" y="44" width="70" height="48" rx="8"/><text x="665" y="73" text-anchor="middle">π̂</text>
+    <text x="20" y="150" class="t-lg">testing</text>
+    <rect class="f-green" x="20" y="164" width="140" height="48" rx="8"/><text x="90" y="193" text-anchor="middle">π̂ drives</text>
+    <line class="ln" x1="160" y1="188" x2="208" y2="188" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="210" y="164" width="170" height="48" rx="8"/><text x="295" y="185" text-anchor="middle" class="t-sm">states s ~ d_π̂</text><text x="295" y="203" text-anchor="middle" class="t-sm">(near the road edge)</text>
+    <line class="ln" x1="380" y1="188" x2="428" y2="188" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="430" y="164" width="270" height="48" rx="8"/><text x="565" y="185" text-anchor="middle" class="t-sm">unfamiliar images, larger errors,</text><text x="565" y="203" text-anchor="middle" class="t-sm">drifts further, crashes</text>
+    <path class="ln-muted" d="M665,92 C665,130 90,120 90,162" marker-end="url(#ah-muted)"/>
+    <text x="360" y="236" text-anchor="middle" class="t-sm t-muted">train on d_π*, test on d_π̂: the i.i.d. assumption is broken by the learner itself</text>
+  </svg>
+  <figcaption>Behavior cloning in one picture. The learner is trained on states the teacher visits and tested on states it visits itself. Nothing in the training data shows what to do once the car is near the edge.</figcaption>
+</figure>
+
+<p>Bagnell walks through the usual suspects, and rules each one out for this example:</p>
+<ul>
+  <li><strong>The problem is too hard, or the model too weak?</strong> No: "a linear predictor is perfectly adequate for the task."</li>
+  <li><strong>Overfitting?</strong> No: "hold-out errors are quite close to training errors", and the policy "fails to perform well even with a very large set of training data."</li>
+</ul>
+<p>What is left is the distribution. Consider the discrete version: the policy only predicts "steer left" or "steer right", and it disagrees with the human with some small probability \(\class{m-orange}{\epsilon}\). After one disagreement the car is no longer centred, so the next images "look qualitatively different" from the bulk of the training set. A learner only promises low error <em>on average over familiar examples</em>, so on unfamiliar images the error probability is often higher. The car moves closer to the edge, "a very rare occurrence in training", makes a worse decision, and leaves the road.</p>
+
+<p>Stated statistically: "our training and test data sets are not drawn from the same distribution and thus the supervised learning assumption of independent and identically distributed (i.i.d.) data is badly violated." Over \(T\) decisions we would hope for about \(T\epsilon\) mistakes, as in ordinary supervised learning. Instead "the best we can hope for is \(O(T^2\epsilon)\) mistakes". We derive that bound in Part 3.</p>
+
+<p>Why not just record data everywhere: every road position, every image? Two reasons. The set of possible images is enormous, and, worse, no predictor in our class may be able to handle all of them. Requiring the true teacher policy to lie in our class (realizability) is "far too strict". Learning theory only promises good average performance on the distribution we actually encounter. The report's footnote 8 frames this as a deep tension: control theory often wants a model or controller that is uniformly good for every input, while statistics accepts that this is impossible in high dimensions and aims for good average performance. Interactive, no-regret methods are proposed as the bridge.</p>
+
+<div class="deeper"><span class="label">Going deeper: what Pomerleau already did</span><p>The report's footnote 6 points out that Pomerleau anticipated the problem. ALVINN used <strong>synthetic data generation</strong> (shifting and rotating camera images to fake off-centre views with corrected steering labels), <strong>online learning</strong>, and an <strong>emphasis on hard examples</strong>. These manage the covariate shift caused by a learner that influences its own test distribution. Modern robot teams do the same thing when they add noise to teleoperation (DART-style) or record deliberate recovery demonstrations.</p></div>
+
+<p>For a robot arm, the same story plays out at a smaller scale. A cloned grasping policy trained on smooth teleoperated approaches has never seen the gripper 2 cm too far left with the mug half occluded. The first small slip takes it there, and the policy's output in that state is essentially unconstrained by the data.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: why does a low held-out error not save behavior cloning?</dt>
+  <dd>Held-out data is drawn from the same distribution as the training data: the teacher's state distribution \(d_{\pi^*}\). At test time the learner drives, so states come from \(d_{\hat\pi}\), which can put a lot of mass where the teacher never goes.</dd>
+  <dt>What are the two "departures from supervised learning" the report names?</dt>
+  <dd>Predictions influence future inputs (cascading errors), and good decisions are deliberative and planned with a cost function (purposeful behavior, handled by inverse optimal control).</dd>
+  <dt>Why does the report prefer "inverse optimal control" to "inverse reinforcement learning"?</dt>
+  <dd>The dynamics (the plant) are assumed known; only the cost is unknown. That is the inverse of optimal control. In reinforcement learning the plant itself is unknown.</dd>
+  <dt>Why not collect data in every possible state?</dt>
+  <dd>The space of images is far too large, and no predictor in a realistic hypothesis class may fit the teacher everywhere. Learning only promises good average performance over the distribution actually encountered, so we must make sure that distribution is the right one.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="snowball">When Small Mistakes Snowball</h2>
+<p>Let's make the cascade concrete. The report considers "an imitation learning problem of \(T\) sequential decisions". Suppose our classifier makes mistakes with probability \(\class{m-orange}{\epsilon}\) "in expectation over the distribution of examples induced by the teacher". In ordinary supervised learning, \(T\) independent test examples would produce about \(T\epsilon\) mistakes. Here, "an early error may compound into a long sequence of mistakes", and the guarantee degrades to \(O(T^2\epsilon)\).</p>
+
+<p>Where does the extra factor of \(T\) come from? Think of the run as a two-phase process. While the learner agrees with the teacher, it is on familiar ground: its states are exactly the teacher's states, and it errs with probability about \(\epsilon\) per step. The first disagreement may push it off the teacher's distribution, after which we know nothing: in the worst case it errs at every remaining step. A mistake at step \(t\) can therefore cost up to \(T - t + 1\) bad steps. The chance of a first mistake somewhere in the first \(t\) steps grows like \(t\epsilon\), and summing "probability of having fallen off by step \(t\)" over \(T\) steps gives about \(\epsilon(1 + 2 + \dots + T) \approx T^2\epsilon/2\).</p>
+
+<figure class="anim">
+  <video src="media/compounding_error.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Top-down view of the lane. Behavior cloning is trained only on the blue band of states the expert visits; after one small mistake the car is outside that band, its mistakes grow, and it leaves the road. DAgger lets the same learner drive, records the teacher's correction at every visited state, retrains on all of the data, and the next rollout recovers. Right: expected mistakes grow like <em>T</em>²ε versus <em>T</em>ε (illustrative curves).</figcaption>
+</figure>
+
+<p>Plug in robot-sized numbers. A manipulation policy running at 10 Hz for a 20-second task makes \(T = 200\) decisions. Even a very good cloned policy with \(\epsilon = 0.005\) per-step disagreement gives \(T\epsilon = 1\) expected slip per episode, but the worst-case cascade bound is \(T^2\epsilon = 200\), which says nothing at all. The report's footnote 7 softens this: \(T\) should be read as the <strong>effective horizon</strong> ("mixing time, discount factor, or a notion of how long any one mistake can propagate"), not the literal number of decisions. If the dynamics forget a slip within 5 steps, the effective \(T\) is much smaller. Several later robot-learning tricks can be read as attacks on this factor, for example predicting chunks of actions so the policy makes fewer independent decisions per episode (our observation, not a claim of the report).</p>
+
+<div class="note"><span class="label">Note: the bound is tight</span><p>This is not just a loose proof. Ross and Bagnell (2010) construct a problem where a cloned policy with error \(\epsilon\) on the teacher's distribution really incurs cost \((1 - T\epsilon)J(\pi^*) + T^2\epsilon\). We build the same kind of example in Part 3.</p></div>
+
+<h2 id="forward">A Simple Fix: One Policy per Time Step</h2>
+<p>If the trouble is that the learner is tested on different states than it was trained on, the obvious repair is to <em>train it on the states it will be tested on</em>. The report's "simple fix" (Ross and Bagnell's <strong>forward training</strong>) does exactly that for a short, fixed horizon by training a separate policy for each time step, in order:</p>
+<ol>
+  <li>Train \(\pi_1\) by ordinary supervised learning on the teacher's first decision: camera image at \(t = 1\) and the person's steering angle.</li>
+  <li>To train \(\pi_2\): run the learned \(\pi_1\) for the first step, then "turn over the wheel to the teacher". Record the images the teacher sees at time 2 and its steering decisions. Fit \(\pi_2\).</li>
+  <li>In general, to train \(\pi_k\), run \(\pi_1, \dots, \pi_{k-1}\), then ask the teacher what to do at step \(k\).</li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Forward training: at iteration k the learned policies drive steps 1 to k minus 1, the teacher labels step k, and the teacher drives the rest">
+    <text x="20" y="30" class="t-sm t-muted">iteration</text>
+    <text x="205" y="30" text-anchor="middle" class="t-sm t-muted">t = 1</text>
+    <text x="305" y="30" text-anchor="middle" class="t-sm t-muted">t = 2</text>
+    <text x="405" y="30" text-anchor="middle" class="t-sm t-muted">t = 3</text>
+    <text x="505" y="30" text-anchor="middle" class="t-sm t-muted">t = 4</text>
+    <text x="605" y="30" text-anchor="middle" class="t-sm t-muted">t = 5</text>
+    <text x="20" y="64" class="t-sm">k = 1</text>
+    <rect class="f-pink" x="160" y="42" width="90" height="34" rx="6"/><text x="205" y="64" text-anchor="middle" class="t-sm">label → π₁</text>
+    <rect class="f-gray" x="260" y="42" width="90" height="34" rx="6"/><text x="305" y="64" text-anchor="middle" class="t-sm">teacher</text>
+    <rect class="f-gray" x="360" y="42" width="90" height="34" rx="6"/><text x="405" y="64" text-anchor="middle" class="t-sm">teacher</text>
+    <rect class="f-gray" x="460" y="42" width="90" height="34" rx="6"/><text x="505" y="64" text-anchor="middle" class="t-sm">teacher</text>
+    <rect class="f-gray" x="560" y="42" width="90" height="34" rx="6"/><text x="605" y="64" text-anchor="middle" class="t-sm">teacher</text>
+    <text x="20" y="109" class="t-sm">k = 2</text>
+    <rect class="f-green" x="160" y="87" width="90" height="34" rx="6"/><text x="205" y="109" text-anchor="middle" class="t-sm">π₁ drives</text>
+    <rect class="f-pink" x="260" y="87" width="90" height="34" rx="6"/><text x="305" y="109" text-anchor="middle" class="t-sm">label → π₂</text>
+    <rect class="f-gray" x="360" y="87" width="90" height="34" rx="6"/><text x="405" y="109" text-anchor="middle" class="t-sm">teacher</text>
+    <rect class="f-gray" x="460" y="87" width="90" height="34" rx="6"/><text x="505" y="109" text-anchor="middle" class="t-sm">teacher</text>
+    <rect class="f-gray" x="560" y="87" width="90" height="34" rx="6"/><text x="605" y="109" text-anchor="middle" class="t-sm">teacher</text>
+    <text x="20" y="154" class="t-sm">k = 3</text>
+    <rect class="f-green" x="160" y="132" width="90" height="34" rx="6"/><text x="205" y="154" text-anchor="middle" class="t-sm">π₁ drives</text>
+    <rect class="f-green" x="260" y="132" width="90" height="34" rx="6"/><text x="305" y="154" text-anchor="middle" class="t-sm">π₂ drives</text>
+    <rect class="f-pink" x="360" y="132" width="90" height="34" rx="6"/><text x="405" y="154" text-anchor="middle" class="t-sm">label → π₃</text>
+    <rect class="f-gray" x="460" y="132" width="90" height="34" rx="6"/><text x="505" y="154" text-anchor="middle" class="t-sm">teacher</text>
+    <rect class="f-gray" x="560" y="132" width="90" height="34" rx="6"/><text x="605" y="154" text-anchor="middle" class="t-sm">teacher</text>
+    <text x="400" y="190" text-anchor="middle" class="t-lg">⋮</text>
+    <text x="20" y="226" class="t-sm">k = T</text>
+    <rect class="f-green" x="160" y="204" width="90" height="34" rx="6"/><text x="205" y="226" text-anchor="middle" class="t-sm">π₁</text>
+    <rect class="f-green" x="260" y="204" width="90" height="34" rx="6"/><text x="305" y="226" text-anchor="middle" class="t-sm">π₂</text>
+    <rect class="f-green" x="360" y="204" width="90" height="34" rx="6"/><text x="405" y="226" text-anchor="middle" class="t-sm">π₃</text>
+    <rect class="f-green" x="460" y="204" width="90" height="34" rx="6"/><text x="505" y="226" text-anchor="middle" class="t-sm">π₄</text>
+    <rect class="f-pink" x="560" y="204" width="90" height="34" rx="6"/><text x="605" y="226" text-anchor="middle" class="t-sm">label → π₅</text>
+  </svg>
+  <figcaption>Forward training with <em>T</em> = 5. At iteration <em>k</em> the already-learned policies drive the first <em>k</em> − 1 steps, so the states recorded at step <em>k</em> come from exactly the distribution π<sub>k</sub> will face at test time. The teacher labels step <em>k</em> (pink) and can drive the rest (gray).</figcaption>
+</figure>
+
+<p>"It follows that each policy learned is being tested in exactly the way it was trained." The policy at step \(k\) meets "the same distribution of input examples, albeit not the same actual examples". And there is a lovely bonus: if \(\pi_1, \dots, \pi_{k-1}\) made mistakes, the data for step \(k\) contains the teacher's <em>recovery</em> from those mistakes, so later policies learn to recover. This "halts error compounding and achieves the error rate \(T\epsilon\) that one would expect in standard supervised learning." (Part 3 makes this precise: the mistake count is \(T\epsilon\), and the task cost is within \(uT\epsilon\) of the teacher's, where \(u\) measures how quickly the teacher can recover.)</p>
+
+<p>The catch is practical. We need \(T\) separate policies, trained one after another, and we cannot stop early. For driving, with thousands of decisions per lap, "we simply can't afford to train a policy for every step". It is also wasteful when the effective horizon is short. Ross and Bagnell's paper also proposes <strong>SMILe</strong> (Stochastic Mixing Iterative Learning), which keeps a single <em>stationary</em> policy that is a stochastic mixture: each iteration trains a new policy on the current mixture's states and shifts a little probability mass from the teacher to it. SMILe is not discussed in the report itself; we summarize its guarantee in Part 3. The report goes straight to the practical answer.</p>
+
+<h2 id="dagger">DAgger: Drive, Get Corrected, Aggregate</h2>
+<p>The practical answer "relies on interaction: interleaving execution and learning". The algorithm is <strong>DAgger</strong> (Dataset Aggregation, Ross, Gordon and Bagnell 2011). Each iteration has three moves:</p>
+<ol>
+  <li><strong>Execute</strong> the current learned policy.</li>
+  <li><strong>Correct</strong>: throughout execution the teacher provides its preferred action (a steering angle) for every visited state. The correction is "recorded in a new data set but not executed".</li>
+  <li><strong>Aggregate and train</strong>: add the new data to everything collected so far, and fit a new policy to the whole aggregate with any supervised learner.</li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 270" role="img" aria-label="The DAgger loop: execute the learner, the teacher labels visited states, aggregate datasets, train a new policy; the dataset stack grows each iteration">
+    <rect class="f-green" x="30" y="30" width="220" height="50" rx="10"/>
+    <text x="140" y="52" text-anchor="middle">execute π̂ᵢ</text>
+    <text x="140" y="70" text-anchor="middle" class="t-sm t-muted">record visited states s</text>
+    <rect class="f-pink" x="30" y="110" width="220" height="50" rx="10"/>
+    <text x="140" y="132" text-anchor="middle">teacher labels π*(s)</text>
+    <text x="140" y="150" text-anchor="middle" class="t-sm t-muted">recorded, not executed</text>
+    <rect class="f-yellow" x="30" y="190" width="220" height="50" rx="10"/>
+    <text x="140" y="212" text-anchor="middle">D ← D ∪ Dᵢ</text>
+    <text x="140" y="230" text-anchor="middle" class="t-sm t-muted">keep every old example</text>
+    <line class="ln" x1="140" y1="80" x2="140" y2="108" marker-end="url(#ah)"/>
+    <line class="ln" x1="140" y1="160" x2="140" y2="188" marker-end="url(#ah)"/>
+    <path class="ln" d="M250,215 C330,215 330,55 252,55" marker-end="url(#ah)"/>
+    <rect class="f-green" x="282" y="118" width="96" height="34" rx="8"/>
+    <text x="330" y="140" text-anchor="middle" class="t-sm">train π̂ᵢ₊₁</text>
+    <text x="545" y="30" text-anchor="middle" class="t-sm t-muted">aggregate dataset D over iterations</text>
+    <rect class="f-blue" x="420" y="200" width="250" height="34" rx="4"/><text x="545" y="222" text-anchor="middle" class="t-sm">D₁: teacher's own driving</text>
+    <rect class="f-pink" x="420" y="160" width="250" height="34" rx="4"/><text x="545" y="182" text-anchor="middle" class="t-sm">D₂: states π̂₂ visited, teacher labels</text>
+    <rect class="f-pink" x="420" y="120" width="250" height="34" rx="4"/><text x="545" y="142" text-anchor="middle" class="t-sm">D₃: states π̂₃ visited, teacher labels</text>
+    <rect class="f-pink" x="420" y="80" width="250" height="34" rx="4"/><text x="545" y="102" text-anchor="middle" class="t-sm">D₄ ...</text>
+    <line class="ln-muted" x1="400" y1="234" x2="400" y2="60" marker-end="url(#ah-muted)"/>
+    <text x="396" y="50" text-anchor="end" class="t-sm t-muted">grows</text>
+  </svg>
+  <figcaption>DAgger in one picture. The learner drives; the teacher only labels. Every iteration's states are added to one growing dataset, and the next policy is trained on all of it. With the usual choice, the first dataset is simply the teacher's own demonstrations.</figcaption>
+</figure>
+
+<p>Here is the report's pseudo-code, lightly cleaned up (the comments are the report's):</p>
+<pre class="algo"><code># Take an initial policy pi0, Teacher: state -> action,
+# Learner: [(state, action)] -> policy,
+# GenSystemTrajectory: pi -> [state]
+def DAGGER(pi0, Teacher, GenSystemTrajectory, Learn):
+    D = []; pi = pi0
+    for i in range(N):                      # run for N iterations
+        Di = [(state, Teacher(state))
+              for state in GenSystemTrajectory(pi)]
+        D.append(Di)
+        # optionally run any no-regret learner on the Di
+        pi = Learn(D)
+    return pi
+    # Preferred: instead return the stochastic policy that mixes
+    # uniformly between all the policies learned, or choose the
+    # best single policy on validation over the iterations</code></pre>
+
+<p>The intuition: "this approach creates policies that are capable of correcting their own mistakes. If the learner steers too close to the edge of the road, the policy will generate new training data that includes the teacher's preferred actions for handling such situations." And the aggregation "prevents it from forgetting previously-learned situations". Over iterations, the dataset fills in exactly the states the learner's own mistakes lead it into.</p>
+
+<figure class="anim">
+  <video src="media/dagger_loop.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Four DAgger iterations. Each iteration runs the current policy (orange region = the states it visits), the teacher labels those states (pink), they join the aggregate dataset, and the next policy is trained on everything. The loss of each policy on its own states falls (illustrative values), and the no-regret argument of Part 3 bounds the best of them by ε<sub>N</sub> + γ<sub>N</sub>.</figcaption>
+</figure>
+
+<p>What can we say formally? The report states the guarantee in words, and it is worth quoting because it is precise about what is claimed: if the supervised learner has the <strong>no-regret</strong> property, then "one of two things must happen: either the supervised learning problem will become too hard to solve (expected error greater than \(\epsilon\)) or a policy that matches the teacher with only approximately \(T\epsilon\) error over the full horizon will be learned throughout the iterations." Its footnote 9 adds that this need not be the <em>final</em> policy: "one of the policies, or a uniform stochastic mixture of the entire set learned, must perform well. In practice, choosing the final learned policy is often simplest and sufficient." Part 3 turns this sentence into the theorem from the DAgger paper and proves it.</p>
+
+<div class="deeper"><span class="label">Going deeper: mixing in the teacher</span><p>The full DAgger algorithm in Ross, Gordon and Bagnell (2011) executes \(\pi_i = \beta_i \pi^* + (1-\beta_i)\hat\pi_i\): with probability \(\beta_i\) the teacher's action is actually executed. They typically use \(\beta_1 = 1\) (so the first dataset is pure teacher driving and no initial policy is needed), and note that the "simple, parameter-free version" \(\beta_i = \mathbb{1}[i = 1]\) "often performs best in practice". The theory only needs the average \(\frac1N\sum_i \beta_i \to 0\). On a real robot, \(\beta\) is also a safety knob: early learned policies are bad, and letting the teacher drive part of the time keeps the hardware out of trouble while still collecting relevant states.</p></div>
+
+<h3 id="dagger-anger">Case study: DAgger "in anger"</h3>
+<p>The report's case studies, with the numbers it gives:</p>
+<ul>
+  <li><strong>Kart racing (Super Tux Kart).</strong> "While simple supervised learning averages about 3-4 failures per lap, the interactive DAgger learning approach with the same number of examples from the teacher very quickly reaches nearly 0 falls per lap. No amount of training data enables the supervised learning approach to achieve that same performance; it always falls multiple times per lap." The result is "somewhat boring to watch", which is the point.</li>
+  <li><strong>Flying through a forest.</strong> A drone flies under a forest canopy, between tree trunks (the "Forest of Endor" problem). Following Pomerleau's recipe, it computes image features (optical flow, color histograms, simple texture features), pools them over image patches, and regresses the human pilot's commanded lateral velocity. The result "navigates through dense forest at nearly the same effectiveness as a human pilot" (Ross et al. 2013). Failures come from being a reactive controller with a small field of view: it dodges a tree, the tree leaves the view, and then it hits that same tree sideways while avoiding a new one. Adding memory is "the best hope" for improvement.</li>
+  <li>Others have applied DAgger to a broad class of Atari 2600 games (Guo et al. 2014, imitating a Monte Carlo tree search teacher) and to robot navigation (Kim et al. 2013).</li>
+</ul>
+
+<p><strong>Imitating with a goal besides imitation.</strong> So far the loss is pure agreement, \(\ell(y, \pi(x))\) between teacher action \(y\) and learner action. Often the real goal differs: minimize the probability of crashing, maximize grasp success. The same interactive approach works "by replacing the data about best action with an estimate of cost-to-go from the teacher" (Ross and Bagnell 2014, the AggreVaTe algorithm). "Crudely speaking, this cost-to-go is an estimate of how hard it will be for the teacher to recover if the learner were to make a mistake." It costs more samples and computation, but it trains the learner to care about mistakes in proportion to their consequences.</p>
+
+<div class="recap"><span class="label">The report's summary of this half</span><ul>
+  <li>"One cannot learn to drive a car simply by watching someone else do it. Instead, feedback is essential: we must try to drive and receive instruction that corrects our mistakes."</li>
+  <li>The approach is an <strong>interactive reduction</strong> to supervised learning, agnostic to the learner. Formal results exist where no-regret learners are known (kernel machines, Gaussian processes, linear predictors), and empirically it works well beyond that because many learners are "both stable and good predictors".</li>
+  <li>Imitate in <strong>belief space</strong> when needed: treat a state estimator (filter) as part of the environment and its output as a generalized observation. The report says this is "almost certainly necessary to achieve high performance".</li>
+</ul></div>
+
+<h2 id="purposeful">Decisions Are Purposeful: Planners and Cost Maps</h2>
+<p>Now the second half. The report's example is <strong>Crusher</strong>, a large autonomous off-road vehicle from DARPA's UPI program. Crusher "traversed thousands of kilometers of diverse, rough, terrain with minimal human intervention over years of field testing", typically travelling "from 0.5 to 10 kilometers between human provided waypoints", with every decision in between made from its own perception and, optionally, overhead imagery.</p>
+
+<p>A reactive controller "is unlikely to make any meaningful progress towards a goal in this domain". Getting around a ravine that is 300 m wide needs a long, coherent sequence of decisions: a <em>plan</em>, re-made as new perception arrives. So instead of fighting the robot's architecture, imitation should fit into it. Since the early off-road navigation projects, that architecture has looked like this:</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 260" role="img" aria-label="Robot navigation architecture: sensors feed perception features on a grid, a cost function maps features to traversability cost, a planner finds the minimum-cost path, the robot executes its first part and replans; imitation learning fits the cost function">
+    <rect class="f-gray" x="10" y="40" width="100" height="56" rx="8"/>
+    <text x="60" y="64" text-anchor="middle" class="t-sm">sensors</text>
+    <text x="60" y="82" text-anchor="middle" class="t-sm t-muted">LADAR, cameras</text>
+    <line class="ln" x1="110" y1="68" x2="138" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="140" y="30" width="140" height="76" rx="8"/>
+    <text x="210" y="52" text-anchor="middle" class="t-sm">perception features</text>
+    <text x="210" y="70" text-anchor="middle" class="t-sm t-muted">color, texture, depth,</text>
+    <text x="210" y="86" text-anchor="middle" class="t-sm t-muted">shape, slope, "rock"</text>
+    <line class="ln" x1="280" y1="68" x2="308" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="310" y="30" width="130" height="76" rx="8"/>
+    <text x="375" y="56" text-anchor="middle" class="t-sm">cost function</text>
+    <text x="375" y="74" text-anchor="middle" class="t-sm">c(f(s))</text>
+    <text x="375" y="92" text-anchor="middle" class="t-sm t-muted">"traversability"</text>
+    <line class="ln" x1="440" y1="68" x2="468" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="470" y="40" width="100" height="56" rx="8"/>
+    <text x="520" y="64" text-anchor="middle" class="t-sm">cost map</text>
+    <text x="520" y="82" text-anchor="middle" class="t-sm t-muted">2D grid</text>
+    <line class="ln" x1="570" y1="68" x2="598" y2="68" marker-end="url(#ah)"/>
+    <rect class="f-green" x="600" y="40" width="110" height="56" rx="8"/>
+    <text x="655" y="64" text-anchor="middle" class="t-sm">planner</text>
+    <text x="655" y="82" text-anchor="middle" class="t-sm t-muted">min-cost path</text>
+    <line class="ln" x1="655" y1="96" x2="655" y2="138" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="560" y="140" width="150" height="50" rx="8"/>
+    <text x="635" y="162" text-anchor="middle" class="t-sm">execute first part</text>
+    <text x="635" y="180" text-anchor="middle" class="t-sm t-muted">of the plan, replan</text>
+    <path class="ln-muted" d="M560,170 C300,175 80,170 60,98" marker-end="url(#ah-muted)"/>
+    <text x="300" y="164" text-anchor="middle" class="t-sm t-muted">robot moves, perception updates, cost map updates</text>
+    <rect class="f-orange" x="250" y="206" width="250" height="44" rx="8"/>
+    <text x="375" y="226" text-anchor="middle" class="t-sm">imitation (IOC): fit c so the teacher's</text>
+    <text x="375" y="243" text-anchor="middle" class="t-sm">driven path is the planner's optimum</text>
+    <line class="ln" x1="375" y1="206" x2="375" y2="108" marker-end="url(#ah)"/>
+  </svg>
+  </div>
+  <figcaption>The navigation architecture of the report's Figure 7, redrawn. Perception produces features per map cell; a cost function turns them into a scalar traversability cost; a planner finds the cheapest path; the robot executes its prefix and replans. In this architecture there is exactly one place for learning: the cost function.</figcaption>
+</figure>
+
+<p>"From the point of view of this architecture, only one role exists for imitation learning." The output action is always "the prefix of the currently believed-to-be-optimal plan", so learning must transform each state's perceptual feature vector into a scalar cost. And this step turns out to be the hard one. Citing David Silver's thesis, the report says costing "required the largest number of changes and demanded the most engineering effort". New sensor? Retune the costs. New perception feature? Retune. The planner starts expanding obstacles in configuration space? Retune.</p>
+
+<p>So let the teacher do the tuning implicitly. A human expert drives the robot between waypoints through representative terrain, and we pose an <strong>inverse optimal control</strong> problem: find a cost function from perception features to scalar cost "so that the teacher's driving pattern appears to be optimal". Bagnell and Nathan Ratliff cast this as structured prediction and found that very simple subgradient methods solve it well (Part 3 derives them).</p>
+
+<p>IOC is old: Kalman asked in 1964 whether a given linear controller is optimal for some cost on a single-input single-output plant, and Boyd et al. gave a convex (linear matrix inequality) formulation for the multi-input, multi-output linear-quadratic case. The report lists five advances of the machine learning era (Ng and Russell, Abbeel and Ng, Ratliff et al., Ziebart et al.):</p>
+<ol>
+  <li>Cost functions can be derived, in principle, for essentially any problem that can be written as a Markov decision problem, using convex optimization.</li>
+  <li>Only weak access to the "optimal" controller is needed: example demonstrations, no closed form.</li>
+  <li>Statistical guarantees on sample complexity, and even stronger online (no-regret) results without probabilistic assumptions.</li>
+  <li>Robustness to imperfect, near-optimal behavior, and probabilistic predictions of such agents.</li>
+  <li>Some algorithms need only an oracle that solves the forward optimal control problem "a modest number of times".</li>
+</ol>
+<p>And the premise behind the whole approach: "cost functions generalize more broadly than policies or value functions" (an observation from Ng and Russell). A cost that says "rocks are expensive, grass is cheap" transfers to a new map; a policy that says "steer left at this image" does not. "One should seek to learn and then plan with cost functions when possible, and revert to directly learning values or policies only when it is too computationally difficult."</p>
+
+<h2 id="learch">Learning to Search (LEARCH)</h2>
+<p>The report walks through LEARCH (Ratliff, Silver and Bagnell 2009) on a cartoon, and argues that the algorithm "might be guessed without even appreciating" that it solves a well-defined optimization problem. Each iteration has four steps: (a) compute the current optimal plan; (b) find where the plan and the teacher disagree and make a dataset of features plus the direction in which to move their costs; (c) fit a supervised learner to that dataset; (d) add the learned predictor to the cost function.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 270" role="img" aria-label="Three panels of LEARCH: first the planner goes straight through bushes while the teacher goes around; then plan-only cells get target plus one and teacher-only cells get minus one; after the update, bushes everywhere cost more and the new plan follows the teacher">
+    <text x="115" y="22" text-anchor="middle" class="t-sm">(a) constant cost: plan vs teacher</text>
+    <text x="360" y="22" text-anchor="middle" class="t-sm">(b) disagreements become labels</text>
+    <text x="605" y="22" text-anchor="middle" class="t-sm">(c) cost after one update</text>
+    <g>
+      <rect class="f-gray" x="16" y="36" width="198" height="165"/>
+      <path class="ln-muted" d="M49,36 V201 M82,36 V201 M115,36 V201 M148,36 V201 M181,36 V201 M16,69 H214 M16,102 H214 M16,135 H214 M16,168 H214"/>
+      <circle class="d-green" cx="98" cy="118" r="6"/><circle class="d-green" cx="131" cy="118" r="6"/><circle class="d-green" cx="131" cy="52" r="6"/>
+      <polyline class="s-green" style="stroke-width:3; stroke-dasharray:6 4" points="32,118 197,118"/>
+      <polyline class="s-pink" style="stroke-width:3" points="32,118 65,118 65,151 164,151 164,118 197,118"/>
+      <text x="32" y="122" text-anchor="middle" class="t-sm">S</text><text x="197" y="122" text-anchor="middle" class="t-sm">G</text>
+    </g>
+    <g>
+      <rect class="f-gray" x="261" y="36" width="198" height="165"/>
+      <rect class="f-orange" x="327" y="102" width="66" height="33"/>
+      <rect class="f-blue" x="294" y="135" width="132" height="33"/>
+      <path class="ln-muted" d="M294,36 V201 M327,36 V201 M360,36 V201 M393,36 V201 M426,36 V201 M261,69 H459 M261,102 H459 M261,135 H459 M261,168 H459"/>
+      <text x="343" y="124" text-anchor="middle" class="t-sm">+1</text><text x="376" y="124" text-anchor="middle" class="t-sm">+1</text>
+      <text x="310" y="157" text-anchor="middle" class="t-sm">−1</text><text x="343" y="157" text-anchor="middle" class="t-sm">−1</text>
+      <text x="376" y="157" text-anchor="middle" class="t-sm">−1</text><text x="409" y="157" text-anchor="middle" class="t-sm">−1</text>
+      <circle class="d-green" cx="376" cy="52" r="6"/>
+    </g>
+    <g>
+      <rect class="f-gray" x="506" y="36" width="198" height="165"/>
+      <rect class="f-orange" x="572" y="102" width="66" height="33"/>
+      <rect class="f-orange" x="605" y="36" width="33" height="33"/>
+      <rect class="f-blue" x="539" y="135" width="132" height="33"/>
+      <rect class="f-blue" x="506" y="168" width="198" height="33" style="opacity:0.55"/>
+      <path class="ln-muted" d="M539,36 V201 M572,36 V201 M605,36 V201 M638,36 V201 M671,36 V201 M506,69 H704 M506,102 H704 M506,135 H704 M506,168 H704"/>
+      <circle class="d-green" cx="588" cy="118" r="6"/><circle class="d-green" cx="621" cy="118" r="6"/><circle class="d-green" cx="621" cy="52" r="6"/>
+      <polyline class="s-green" style="stroke-width:3; stroke-dasharray:6 4" points="522,118 555,118 555,151 654,151 654,118 687,118"/>
+      <text x="522" y="122" text-anchor="middle" class="t-sm">S</text><text x="687" y="122" text-anchor="middle" class="t-sm">G</text>
+    </g>
+    <line class="s-pink" style="stroke-width:3" x1="30" y1="226" x2="62" y2="226"/><text x="70" y="231" class="t-sm">teacher's path</text>
+    <line class="s-green" style="stroke-width:3; stroke-dasharray:6 4" x1="190" y1="226" x2="222" y2="226"/><text x="230" y="231" class="t-sm">planner's path</text>
+    <circle class="d-green" cx="356" cy="226" r="6"/><text x="368" y="231" class="t-sm">bush</text>
+    <rect class="f-orange" x="420" y="217" width="18" height="18"/><text x="446" y="231" class="t-sm">raise cost</text>
+    <rect class="f-blue" x="540" y="217" width="18" height="18"/><text x="566" y="231" class="t-sm">lower cost</text>
+    <text x="360" y="260" text-anchor="middle" class="t-sm t-muted">the bush at the top was never on either path, but it shares the bush features, so its cost rises too</text>
+  </svg>
+  </div>
+  <figcaption>A LEARCH iteration on a toy grid. (a) With constant cost the planner goes straight from S to G through two bush cells; the teacher went around on grass. (b) Cells only the plan visits get target +1 (raise cost), cells only the teacher visits get −1 (lower cost); shared cells get nothing. (c) A regressor on features generalizes: every bush-like cell gets more expensive, every grass-like cell cheaper, and the new plan matches the teacher. (Our illustration of the report's Figure 8 walk-through.)</figcaption>
+</figure>
+
+<p>Let's narrate it the way the report does. Start by guessing a constant cost everywhere. A minimum-cost planner like A* then returns the straight line from start to goal, which "of course" is wrong. Compare it with the teacher's path, cell by cell:</p>
+<ul>
+  <li>Cells that <strong>both</strong> visit are clearly traversable: leave them alone.</li>
+  <li>Cells the <strong>plan visits but the teacher avoids</strong> are probably hard to traverse: make a data point with that cell's features (in the report's figure, a bush) and target \(+1\), to raise its cost.</li>
+  <li>Cells the <strong>teacher visits but the plan does not</strong> are probably easy: a data point (grass) with target \(-1\), to lower its cost.</li>
+</ul>
+<p>Do the same across many demonstrations, hand the dataset to any regressor (linear regression, support vector machines, a neural network), and add the resulting predictor to the old cost function. It will not converge in one iteration (in the report's Figure 8, the updated plan "runs over a rock!"), but iterated, the procedure "can be shown to be a gradient boosting approach to descending a convex loss function that upper bounds imitation loss". That loss is the Maximum Margin Planning objective of Part 3.</p>
+
+<p>Here is the report's LEARCH pseudo-code, rewritten with clearer names. One detail: the report uses \(T\) for the number of iterations here, not the horizon; we write \(K\).</p>
+<pre class="algo"><code>LEARCH({(M_i, xi_i)} for i = 1..N, features f, optional losses l_i = 0)
+# M_i: planning problem; xi_i: the teacher's demonstration
+1:  s_0 = 0                                   # log-cost function, R^d -> R
+2:  for k = 0 .. K-1:
+3:      D = []
+4:      for i = 1 .. N:
+5:          c_i = exp(s_k(F_i)) - l_i         # cost map, optionally loss-augmented
+6:          mu_star = Plan(M_i, c_i)          # visit counts of the optimal plan
+7:          mu_i = counts of (s, a) in xi_i   # visit counts of the demonstration
+8:          for each (s, a) with mu_star[s,a] != mu_i[s,a]:
+9:              D.append( f_i(s, a),                       # input features
+10:                       sign(mu_star[s,a] - mu_i[s,a]),   # +1 raise, -1 lower
+11:                       |mu_star[s,a] - mu_i[s,a]| )      # example weight
+12:     h_k = Learn(D)                        # weighted regressor R^d -> R
+13:     s_{k+1} = s_k + alpha_k * h_k         # functional gradient step in log-cost
+14: return exp(s_K)</code></pre>
+<p>Two design choices hide in there. The cost is the <strong>exponential</strong> of a learned function, so it stays positive (planners need positive costs) and updates are multiplicative. And the planner runs on a <strong>loss-augmented</strong> cost map: subtracting a loss \(l_i\) that is large away from the demonstration makes wrong paths look cheaper during training, so the learner is forced to beat them by a margin.</p>
+
+<p><strong>Results the report shows.</strong> Its Figure 9 runs LEARCH on satellite imagery for outdoor navigation: the learned traversability cost map is refined over iterations, and the optimal plan "progressively captures more of the demonstration". The same idea trained the costs (and a hierarchy of heuristics) of the LittleDog quadruped's rough-terrain footstep planner (Zucker et al. 2011): quasi-static walking becomes a discrete planning problem of arranging footfalls, and the learned cost combines terrain features under each foot with whole-body features correlated with good placements, such as the size of the support polygon. Other groups adopted similar techniques for legged locomotion (Kalakrishnan et al. 2011, Kolter et al. 2007).</p>
+
+<h3 id="ioc-theory-words">Two notions of "getting the cost right"</h3>
+<p>Recovering the teacher's true cost is ill-posed for two reasons the report names: the teacher is not truly optimal for any simple MDP model of the world, and "given a single behavior, there are generally infinitely many reward functions that lead to the same behavior" (a cost of zero everywhere makes <em>every</em> path optimal, for a start). So the field uses two weaker notions of success:</p>
+<ul>
+  <li><strong>Match the teacher's performance</strong> (Abbeel and Ng 2004): with costs linear in features, make sure the learned behavior achieves the same cost as the teacher under the <em>true</em> unknown weights, even if those weights are never identified.</li>
+  <li><strong>Agnostic imitation</strong> (Maximum Margin Planning): do not assume the teacher optimizes anything; define a measure of agreement with its trajectories and optimize that.</li>
+</ul>
+<p>"These notions are surprisingly closely tied": margin methods also give guarantees with respect to a teacher's reward if one exists (Syed and Schapire 2007), and Maximum (Causal) Entropy methods, designed to match the teacher's reward, can be read in a dual form as maximum likelihood of the teacher's plans under a robust model of behavior. They even have a third interpretation as optimal control perturbed by "shocks" the learner cannot see (Rust 1994).</p>
+
+<h2 id="prediction">Purposeful Prediction and Structured Prediction</h2>
+<p>People are not optimal, and the world is not the MDP in our model ("the map is not the terrain", in the report's footnote). Yet if we can imitate someone's imperfect but deliberate behavior, we can also <em>predict</em> it. The report's example is route prediction (Ziebart et al. 2008). Model a road network as a graph whose nodes are road segments, each with dozens to hundreds of features \(x\): travel time at the speed limit, grade, toll cost, number of lanes, whether a church is along the road, whether a left turn is guarded. Learn a cost \(c(x)\) that linearly combines the features "to best fit a distribution over trajectories \(\psi\) taken by the driver according to the maximum entropy model"</p>
+$$ p(\psi) \propto \exp\big(-V(\psi)\big), \qquad V(\psi) = \sum_{x\in\psi} c(x). $$
+<p>This is a Boltzmann distribution over whole routes (primer concept 14). Combined with a prior over destinations, it learns a driver's implicit preferences ("going out of the way to avoid both unguarded left turns and expensive tolls") and predicts both the destination and the likely remaining route after a trip begins. The maximum entropy formulation comes with a guarantee: no other forecaster using the same feature information can ensure smaller predictive loss in the worst case (Ziebart et al. 2013). Part 3 derives the model and its gradient.</p>
+
+<p>The same machinery powers <strong>activity forecasting</strong> (Kitani et al. 2012): recognize cars and sidewalks in an image and predict that a pedestrian will climb over a car only if strictly necessary, but will prefer a sidewalk where one exists. Such models have been used for robot navigation around pedestrians. The report also points to cognitive science (people reason about others as planners, Baker et al. 2009) and to econometrics, where Rust's structural estimation derives the same policy form from an economist's partial view of an agent's decision.</p>
+
+<p><strong>Structured prediction is imitation in disguise.</strong> The report closes the technical part with a reversal. Structured prediction (label every pixel of an image, parse a sentence) can be seen as making a <em>sequence</em> of decisions, where the "teacher" is the ground-truth labelling (Daum&eacute; III et al. 2009). Seen this way, structured prediction is a degenerate imitation problem with a teacher computable from the training data and very simple dynamics, and it suffers the same compounding errors: labels predicted early feed into later predictions. Inference machines (Munoz et al. 2010, Ross et al. 2011) label pixels iteratively from local features plus neighbors' current labels ("it's easier to distinguish a tree trunk from a telephone pole if we know that the material located above it is vegetation") and are trained with DAgger-style procedures. "The imitation learning approach makes the inference procedure itself the model." Applications include semantic scene labelling, human pose estimation (pose machines), document summarization and NLP.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: why does forward training avoid compounding errors?</dt>
+  <dd>Each \(\pi_k\) is trained on states produced by running the already-learned \(\pi_1, \dots, \pi_{k-1}\), which is exactly the distribution it will see at test time. Mistakes of earlier policies appear in its training data together with the teacher's recovery.</dd>
+  <dt>In DAgger, who executes the actions and who provides the labels?</dt>
+  <dd>The learner executes (possibly mixed with the teacher with probability \(\beta_i\)); the teacher labels every visited state with what it would have done. Labels are recorded, not executed.</dd>
+  <dt>In LEARCH, what target does a cell get if the planner visits it but the teacher does not?</dt>
+  <dd>\(+1\): raise its cost, since the teacher apparently avoided it. Teacher-only cells get \(-1\); cells both visit get no data point.</dd>
+  <dt>Why might a cost function generalize better than a policy?</dt>
+  <dd>The cost is a local statement about what the teacher cares about (rocks bad, grass fine) that holds on any new map; the planner then works out the long-range consequences. A reactive policy has to memorize the consequences directly, map by map.</dd>
+  <dt>What does the report mean by "structured prediction problems are degenerate imitation learning problems"?</dt>
+  <dd>Labelling a structure one piece at a time is a sequence of decisions whose earlier outputs feed later inputs; the teacher is the ground truth and the "dynamics" are trivial. The same compounding errors appear and the same DAgger-style fixes apply.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="notation">Notation for the Proofs</h2>
+<p>The report states its guarantees in words and cites Ross and Bagnell (2010) and Ross, Gordon and Bagnell (2011) for the proofs. We use the notation of those papers, which matches the report's informal \(T\) and \(\epsilon\). Where we reconstruct a proof that the papers relegate to a supplement, we say so.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(T\)</td><td>horizon (number of decisions per episode, or the effective horizon)</td></tr>
+    <tr><td>\(\pi^*\)</td><td>the teacher's policy, assumed deterministic: \(\pi^*(s)\) is one action</td></tr>
+    <tr><td>\(\class{m-green}{\hat\pi}\), \(\class{m-green}{\pi_i}\)</td><td>a learned policy; the policy at DAgger iteration \(i\)</td></tr>
+    <tr><td>\(\class{m-blue}{d^t_\pi}\), \(\class{m-blue}{d_\pi}\)</td><td>state distribution at step \(t\) when running \(\pi\); its average over \(t = 1..T\)</td></tr>
+    <tr><td>\(\class{m-purple}{C(s,a)} \in [0,1]\)</td><td>task cost of one step; \(C_\pi(s) = \mathbb{E}_{a\sim\pi(s)}C(s,a)\)</td></tr>
+    <tr><td>\(\class{m-purple}{J(\pi)}\)</td><td>expected total cost \(\sum_{t=1}^T \mathbb{E}_{s\sim d^t_\pi}[C_\pi(s)] = T\,\mathbb{E}_{s\sim d_\pi}[C_\pi(s)]\)</td></tr>
+    <tr><td>\(e_\pi(s)\)</td><td>0-1 disagreement: probability that \(\pi\) picks an action other than \(\pi^*(s)\)</td></tr>
+    <tr><td>\(\ell(s,\pi)\)</td><td>surrogate loss (squared, hinge, log), assumed \(\ge e_\pi(s)\) when we bound task cost</td></tr>
+    <tr><td>\(\class{m-orange}{\epsilon}\)</td><td>error rate of the learned policy (on whichever distribution the theorem names)</td></tr>
+    <tr><td>\(\class{m-purple}{Q^*_t(s,a)}\), \(\class{m-purple}{V^*_t(s)}\)</td><td>teacher's cost-to-go from step \(t\) (take \(a\), then follow \(\pi^*\)); \(V^*_t(s) = Q^*_t(s, \pi^*(s))\)</td></tr>
+    <tr><td>\(u\)</td><td>bound on the one-slip penalty: \(Q^*_t(s,a) - V^*_t(s) \le u\)</td></tr>
+    <tr><td>\(\ell_i(\pi)\), \(\class{m-orange}{\epsilon_N}\), \(\class{m-orange}{\gamma_N}\)</td><td>DAgger's online losses, best-in-hindsight loss, average regret (defined below)</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="bc-bound">Deriving Behavior Cloning's \(T^2\epsilon\)</h2>
+<p>Here is the precise statement behind the report's "the best we can hope for is \(O(T^2\epsilon)\)".</p>
+<div class="keyeq">
+  <span class="label">Theorem (Ross and Bagnell 2010, Thm. 2.1): behavior cloning</span>
+  $$ \begin{aligned} &\mathbb{E}_{s\sim \class{m-blue}{d_{\pi^*}}}\big[e_{\hat\pi}(s)\big] \le \class{m-orange}{\epsilon} \\ \Longrightarrow\quad &\class{m-purple}{J(\hat\pi)} \le \class{m-purple}{J(\pi^*)} + T^2\class{m-orange}{\epsilon} \end{aligned} \tag{1}$$
+</div>
+<p>Read it carefully: the error \(\epsilon\) is measured on the <em>teacher's</em> distribution (exactly what supervised training and held-out validation estimate), and the conclusion is about the cost the learner pays on <em>its own</em> trajectories. The paper puts the proof in a supplement; here is a full version.</p>
+
+<p><strong>The idea in one sentence.</strong> As long as the learner has agreed with the teacher at every step so far, it is on exactly the teacher's trajectory, so its error rate there is controlled by \(\epsilon\); once it has disagreed even once, we assume the worst (cost 1 per step), and the probability of having disagreed by step \(t\) grows at most like \(\sum_{i\le t}\epsilon_i\).</p>
+
+<ol class="deriv">
+  <li>$$ \epsilon_t := \mathbb{E}_{s\sim d^t_{\pi^*}}\big[e_{\hat\pi}(s)\big], \qquad \frac1T\sum_{t=1}^T \epsilon_t = \mathbb{E}_{s\sim d_{\pi^*}}\big[e_{\hat\pi}(s)\big] \le \epsilon $$
+  <p class="why">Split the error by time step. Since \(d_{\pi^*}\) is the average of the \(d^t_{\pi^*}\), the average of the \(\epsilon_t\) is the overall error. So \(\sum_t \epsilon_t \le T\epsilon\).</p></li>
+  <li>$$ p_t := P\big(\hat\pi \text{ agrees with } \pi^* \text{ at steps } 1,\dots,t\big), \qquad p_0 = 1 $$
+  <p class="why">Run the learner. \(p_t\) is the probability it has made no mistake yet. Now imagine also running the teacher while silently asking the learner what it would do at each visited state (without executing it). On the event "the learner would have agreed at every step so far", both runs took identical actions in identical states, so this event has the same probability \(p_{t}\) in both runs and the same conditional state distribution.</p></li>
+  <li>$$ d^t_{\hat\pi} = p_{t-1}\,\class{m-blue}{d_t} + (1-p_{t-1})\, d'_t, \qquad d^t_{\pi^*} = p_{t-1}\,\class{m-blue}{d_t} + (1-p_{t-1})\, d''_t $$
+  <p class="why">Law of total probability (primer concept 3). \(d_t\) is the state distribution at time \(t\) given no mistake in steps \(1..t-1\): it is <em>shared</em> by both runs, by step 2. \(d'_t\) is the learner's distribution after it has erred; \(d''_t\) is the teacher's distribution in the runs where the learner would have erred. We know nothing about \(d'_t\); it is where the learner "falls off".</p></li>
+  <li>$$ \epsilon_t = p_{t-1}\,\mathbb{E}_{d_t}[e_{\hat\pi}] + (1-p_{t-1})\,\mathbb{E}_{d''_t}[e_{\hat\pi}] \;\ge\; p_{t-1}\, e_t, \qquad e_t := \mathbb{E}_{d_t}[e_{\hat\pi}] $$
+  <p class="why">Take the expectation of \(e_{\hat\pi}\) under the teacher's mixture from step 3, and drop the second term because errors are non-negative.</p></li>
+  <li>$$ p_t = p_{t-1}(1 - e_t) = p_{t-1} - p_{t-1}e_t \;\ge\; p_{t-1} - \epsilon_t \quad\Longrightarrow\quad 1 - p_t \le \sum_{i=1}^{t} \epsilon_i $$
+  <p class="why">To survive step \(t\) without a mistake, the learner must have survived steps \(1..t-1\) (probability \(p_{t-1}\)) and then agree at a state drawn from \(d_t\) (probability \(1 - e_t\)). Step 4 bounds the subtracted term by \(\epsilon_t\). Induction on \(t\), starting from \(p_0 = 1\), gives the right-hand form: a union bound over the steps at which the first mistake could happen.</p></li>
+  <li>$$ C_{\hat\pi}(s) \le C_{\pi^*}(s) + e_{\hat\pi}(s) \quad\text{for every } s $$
+  <p class="why">With probability \(1 - e_{\hat\pi}(s)\) the learner takes the teacher's action and pays \(C(s, \pi^*(s))\); otherwise it pays at most 1. So \(C_{\hat\pi}(s) \le (1-e)\,C_{\pi^*}(s) + e \le C_{\pi^*}(s) + e\), using \(0 \le C \le 1\).</p></li>
+  <li>$$ \begin{aligned} \mathbb{E}_{d^t_{\hat\pi}}[C_{\hat\pi}] &\le p_{t-1}\,\mathbb{E}_{d_t}[C_{\hat\pi}] + (1-p_{t-1})\cdot 1 \\ &\le p_{t-1}\,\mathbb{E}_{d_t}[C_{\pi^*}] + p_{t-1}e_t + (1-p_{t-1}) \end{aligned} $$
+  <p class="why">Expand the learner's step-\(t\) cost with the mixture of step 3. After a mistake we assume the worst cost, 1 per step. On the shared part, apply step 6 and average over \(d_t\).</p></li>
+  <li>$$ p_{t-1}\,\mathbb{E}_{d_t}[C_{\pi^*}] \le \mathbb{E}_{d^t_{\pi^*}}[C_{\pi^*}], \qquad p_{t-1}e_t \le \epsilon_t $$
+  <p class="why">The first is the teacher's mixture from step 3 with the non-negative \(d''_t\) term dropped; the second is step 4.</p></li>
+  <li>$$ \mathbb{E}_{d^t_{\hat\pi}}[C_{\hat\pi}] \le \mathbb{E}_{d^t_{\pi^*}}[C_{\pi^*}] + \epsilon_t + \sum_{i=1}^{t-1}\epsilon_i = \mathbb{E}_{d^t_{\pi^*}}[C_{\pi^*}] + \sum_{i=1}^{t}\epsilon_i $$
+  <p class="why">Combine steps 7 and 8, and bound \(1-p_{t-1}\) with step 5. The extra cost at step \(t\) is at most the probability of having made a mistake at or before step \(t\).</p></li>
+  <li>$$ \begin{aligned} J(\hat\pi) &\le J(\pi^*) + \sum_{t=1}^{T}\sum_{i=1}^{t}\epsilon_i = J(\pi^*) + \sum_{i=1}^{T}(T-i+1)\,\epsilon_i \\ &\le J(\pi^*) + T\sum_{i=1}^{T}\epsilon_i \;\le\; J(\pi^*) + T^2\epsilon \end{aligned} $$
+  <p class="why">Sum step 9 over \(t = 1..T\). Swapping the order of summation shows that a mistake rate at step \(i\) is charged once for every later step, \(T - i + 1\) times: an early error "compounds". Finally \(T - i + 1 \le T\) and step 1 give Eq. (1).</p></li>
+</ol>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="Stacked bars per time step: the probability of still being on the teacher's distribution shrinks while the probability of having fallen off grows linearly; the fallen-off area is a triangle of size about T squared epsilon over two">
+    <line class="ln" x1="60" y1="200" x2="660" y2="200" marker-end="url(#ah)"/>
+    <line class="ln" x1="60" y1="200" x2="60" y2="30" marker-end="url(#ah)"/>
+    <text x="650" y="222" text-anchor="end" class="t-sm t-muted">time step t</text>
+    <text x="68" y="34" class="t-sm t-muted">probability</text>
+    <g>
+      <rect class="f-blue" x="72" y="50" width="40" height="150"/>
+      <rect class="f-blue" x="122" y="62" width="40" height="138"/><rect class="f-orange" x="122" y="50" width="40" height="12"/>
+      <rect class="f-blue" x="172" y="74" width="40" height="126"/><rect class="f-orange" x="172" y="50" width="40" height="24"/>
+      <rect class="f-blue" x="222" y="86" width="40" height="114"/><rect class="f-orange" x="222" y="50" width="40" height="36"/>
+      <rect class="f-blue" x="272" y="98" width="40" height="102"/><rect class="f-orange" x="272" y="50" width="40" height="48"/>
+      <rect class="f-blue" x="322" y="110" width="40" height="90"/><rect class="f-orange" x="322" y="50" width="40" height="60"/>
+      <rect class="f-blue" x="372" y="122" width="40" height="78"/><rect class="f-orange" x="372" y="50" width="40" height="72"/>
+      <rect class="f-blue" x="422" y="134" width="40" height="66"/><rect class="f-orange" x="422" y="50" width="40" height="84"/>
+      <rect class="f-blue" x="472" y="146" width="40" height="54"/><rect class="f-orange" x="472" y="50" width="40" height="96"/>
+      <rect class="f-blue" x="522" y="158" width="40" height="42"/><rect class="f-orange" x="522" y="50" width="40" height="108"/>
+    </g>
+    <text x="92" y="218" text-anchor="middle" class="t-sm">1</text><text x="142" y="218" text-anchor="middle" class="t-sm">2</text>
+    <text x="192" y="218" text-anchor="middle" class="t-sm">3</text><text x="542" y="218" text-anchor="middle" class="t-sm">T</text>
+    <text x="575" y="75" class="t-sm">fallen off:</text>
+    <text x="575" y="92" class="t-sm">1 − p ≤ Σ εᵢ</text>
+    <text x="575" y="112" class="t-sm">(pays up to 1)</text>
+    <text x="575" y="170" class="t-sm">still on the</text>
+    <text x="575" y="187" class="t-sm">teacher's states</text>
+  </svg>
+  <figcaption>The proof as a picture (illustrative, with equal ε<sub>t</sub>). At each step the blue part is the probability <em>p</em><sub>t−1</sub> of still being on the teacher's trajectory, where the error rate is controlled. The orange part, the probability of having already fallen off, grows by up to ε<sub>t</sub> per step and pays up to cost 1 at every later step. The orange area is a triangle: Σ<sub>t</sub> Σ<sub>i≤t</sub> ε<sub>i</sub> ≈ <em>T</em>²ε/2.</figcaption>
+</figure>
+
+<p><strong>Counting mistakes instead of cost.</strong> Take the task cost to be disagreement itself, \(C(s,a) = \mathbb{1}[a \ne \pi^*(s)]\). Then \(J(\pi^*) = 0\) and \(J(\hat\pi)\) is the expected number of mistakes, so Eq. (1) says a cloned policy makes at most \(T^2\epsilon\) mistakes, compared with the \(T\epsilon\) we would get if test states came from the training distribution. That is exactly the report's sentence.</p>
+
+<h3 id="bc-tight">The bound is tight: an example</h3>
+<p>Ross and Bagnell give a system where cloning really pays \((1-T\epsilon)J(\pi^*) + T^2\epsilon\). Here is a construction with that behavior (our version; the paper's is in its supplement). Take \(T\epsilon \le 1\).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 680 210" role="img" aria-label="Tight example: from the start state the teacher's action leads to a good chain; a wrong action leads to an absorbing bad state that costs 1 per step and never appears in the teacher's data">
+    <circle class="f-blue" cx="80" cy="100" r="34"/><text x="80" y="105" text-anchor="middle">s₁</text>
+    <rect class="f-blue" x="230" y="34" width="120" height="44" rx="22"/><text x="290" y="61" text-anchor="middle" class="t-sm">teacher's states</text>
+    <rect class="f-blue" x="400" y="34" width="120" height="44" rx="22"/><text x="460" y="61" text-anchor="middle" class="t-sm">… to step T</text>
+    <line class="ln" x1="350" y1="56" x2="398" y2="56" marker-end="url(#ah)"/>
+    <rect class="f-orange" x="230" y="128" width="160" height="52" rx="26"/><text x="310" y="152" text-anchor="middle" class="t-sm">bad state</text><text x="310" y="170" text-anchor="middle" class="t-sm">cost 1 per step</text>
+    <path class="ln" d="M112,88 C150,60 190,56 228,56" marker-end="url(#ah)"/>
+    <path class="ln" d="M112,112 C150,140 190,154 228,154" marker-end="url(#ah)"/>
+    <path class="ln" d="M390,140 C450,110 450,200 392,170" marker-end="url(#ah)"/>
+    <text x="160" y="50" text-anchor="middle" class="t-sm">π*(s₁)</text>
+    <text x="150" y="175" text-anchor="middle" class="t-sm">wrong action,</text>
+    <text x="150" y="192" text-anchor="middle" class="t-sm">probability Tε</text>
+    <text x="560" y="140" class="t-sm">never visited by the</text>
+    <text x="560" y="157" class="t-sm">teacher, so no data:</text>
+    <text x="560" y="174" class="t-sm">stuck for T steps</text>
+  </svg>
+  <figcaption>A system where behavior cloning's <em>T</em>²ε is achieved. The learner spends its whole error budget at the start state, which the teacher visits only once per episode, and a single slip there is unrecoverable.</figcaption>
+</figure>
+
+<ul>
+  <li>The start state \(s_1\) is visited only at \(t = 1\). The teacher's action leads into states where the learner copies the teacher perfectly; a wrong action leads to an absorbing <em>bad</em> state that costs 1 per step (including step 1, say) and that the teacher never visits.</li>
+  <li>The learner errs at \(s_1\) with probability \(T\epsilon\) and nowhere else. Its error on the teacher's distribution is \(\frac1T(T\epsilon + 0 + \dots + 0) = \epsilon\), so it satisfies the hypothesis of Eq. (1).</li>
+  <li>With probability \(1 - T\epsilon\) it follows the teacher and pays \(J(\pi^*)\); with probability \(T\epsilon\) it pays \(T\). So \(J(\hat\pi) = (1 - T\epsilon)J(\pi^*) + T\epsilon\cdot T = (1-T\epsilon)J(\pi^*) + T^2\epsilon\).</li>
+</ul>
+<p>Two lessons for robots. The error must be measured where it matters (here, all of it sits at one rarely seen state), and the damage depends on <strong>recoverability</strong>: the bad state is absorbing. The next bound makes recoverability an explicit parameter.</p>
+
+<h2 id="forward-bound">Forward Training and the Performance Difference Lemma</h2>
+<p>The tool for every linear-in-\(T\) bound is a telescoping identity that compares a policy with the teacher one time step at a time. Let \(\pi_{1:t}\) denote the hybrid policy that runs \(\hat\pi\) for steps \(1..t\) and then hands over to the teacher. So \(\pi_{1:T} = \hat\pi\) and \(\pi_{1:0} = \pi^*\).</p>
+
+<ol class="deriv">
+  <li>$$ J(\hat\pi) - J(\pi^*) = \sum_{t=1}^{T}\big[J(\pi_{1:t}) - J(\pi_{1:t-1})\big] $$
+  <p class="why">A telescoping sum: all the middle terms cancel, leaving \(J(\pi_{1:T}) - J(\pi_{1:0})\).</p></li>
+  <li>$$ J(\pi_{1:t}) - J(\pi_{1:t-1}) = \mathbb{E}_{s\sim d^t_{\hat\pi}}\Big[\mathbb{E}_{a\sim\hat\pi(s)}Q^*_t(s,a) - V^*_t(s)\Big] $$
+  <p class="why">The two hybrids are identical for steps \(1..t-1\) (both run \(\hat\pi\)), so they pay the same cost there and reach the same distribution \(d^t_{\hat\pi}\) at step \(t\). At step \(t\) one takes \(\hat\pi\)'s action and the other the teacher's, and from \(t+1\) both follow the teacher. Their remaining costs are \(Q^*_t(s, a)\) and \(V^*_t(s)\) by definition (primer concept 9).</p></li>
+  <li>$$ J(\hat\pi) = J(\pi^*) + \sum_{t=1}^{T}\mathbb{E}_{s\sim d^t_{\hat\pi}}\Big[\mathbb{E}_{a\sim\hat\pi(s)}Q^*_t(s,a) - V^*_t(s)\Big] \tag{2}$$
+  <p class="why">Steps 1 and 2 together. This is the finite-horizon <strong>performance difference lemma</strong>: the cost gap is the sum, over the learner's own states, of how much worse each of its actions is than the teacher's, measured by the teacher's cost-to-go. Note the expectation is over \(d^t_{\hat\pi}\), the learner's distribution.</p></li>
+  <li>$$ \mathbb{E}_{a\sim\hat\pi(s)}Q^*_t(s,a) - V^*_t(s) \le u\, e_{\hat\pi}(s) \le u\,\ell(s,\hat\pi) $$
+  <p class="why">If the learner picks \(\pi^*(s)\) the difference is 0; otherwise (probability \(e_{\hat\pi}(s)\)) it is at most \(u\) by the definition of \(u\). The surrogate loss upper-bounds the 0-1 loss.</p></li>
+  <li>$$ J(\hat\pi) \le J(\pi^*) + u\sum_{t=1}^{T}\mathbb{E}_{s\sim d^t_{\hat\pi}}\big[\ell(s,\hat\pi)\big] = J(\pi^*) + uT\,\mathbb{E}_{s\sim \class{m-blue}{d_{\hat\pi}}}\big[\ell(s,\hat\pi)\big] $$
+  <p class="why">Insert step 4 into Eq. (2), and use \(\sum_t d^t = T\, d\).</p></li>
+</ol>
+
+<div class="keyeq">
+  <span class="label">Theorem (Ross, Gordon and Bagnell 2011, Thm. 2.2): error on your own distribution</span>
+  $$ \begin{aligned} &\mathbb{E}_{s\sim \class{m-blue}{d_{\hat\pi}}}\big[\ell(s,\hat\pi)\big] = \class{m-orange}{\epsilon} \quad\text{and}\quad Q^*_t(s,a) - V^*_t(s) \le u \\ \Longrightarrow\quad &\class{m-purple}{J(\hat\pi)} \le \class{m-purple}{J(\pi^*)} + u\,T\,\class{m-orange}{\epsilon} \end{aligned} \tag{3}$$
+</div>
+<p>Compare Eq. (1) and Eq. (3). The only change is <em>where the error is measured</em>: on the teacher's states, we pay \(T^2\epsilon\); on the learner's own states, we pay \(uT\epsilon\). Every interactive algorithm in the report is a way of getting a small error on the learner's own distribution.</p>
+
+<p><strong>Forward training gets there directly.</strong> At iteration \(t\), \(\pi_t\) is trained on states drawn from \(d^t_{\hat\pi}\) (produced by running the already-trained \(\pi_1..\pi_{t-1}\)). If it achieves error \(\epsilon_t\) there, then step 5 with the non-stationary policy gives \(J(\hat\pi) \le J(\pi^*) + u\sum_t \epsilon_t = J(\pi^*) + uT\bar\epsilon\), where \(\bar\epsilon\) is the average training error. Ross and Bagnell (2010) state the slightly finer form \(J(\pi^T) \le J(\pi^*) + T\bar u\) with \(\bar u = \frac1T\sum_t \epsilon_t u_t\) and a per-step \(u_t\).</p>
+
+<p><strong>How big is \(u\)?</strong></p>
+<ul>
+  <li>Worst case \(u_t = T - t + 1\) (a slip is unrecoverable, as in the tight example), and we are back to quadratic.</li>
+  <li>If the cost <em>is</em> disagreement with the teacher, \(u \le 1\): the teacher achieves cost-to-go 0 from any state. Then Eq. (3) reads "expected mistakes \(\le T\epsilon\)", the report's "error rate \(T\epsilon\) that one would expect in standard supervised learning".</li>
+  <li>If the teacher can get back to its usual states within about \(k\) steps after any slip (navigation where the goal is reachable in \(k\) steps, a gripper that can re-center), then \(u \le k\). For rapidly mixing dynamics the DAgger paper notes \(u = O(1/(1 - e^{-\delta}))\) for a mixing rate \(\delta\). This is the precise meaning of the report's footnote 7: \(T\) times \(u\) is "how long any one mistake can propagate".</li>
+</ul>
+
+<div class="deeper"><span class="label">Going deeper: SMILe (from the cited paper, not the report)</span><p>Ross and Bagnell (2010) also give <strong>SMILe</strong>, a stationary alternative to forward training. Start with \(\pi^0 = \pi^*\). At iteration \(n\), train \(\hat\pi^{*n}\) to mimic the teacher on states visited by \(\pi^{n-1}\), and set \(\pi^n = (1-\alpha)^n\pi^* + \alpha\sum_{j=1}^{n}(1-\alpha)^{j-1}\hat\pi^{*j}\): a stochastic mixture that still executes the teacher with probability \((1-\alpha)^n\). At the end, remove the teacher and renormalize: \(\tilde\pi^N = \big(\pi^N - (1-\alpha)^N\pi^*\big)/\big(1 - (1-\alpha)^N\big)\). Their Theorem 4.1: with \(\alpha = \sqrt{3}/(T^2\sqrt{\log T})\) and \(N = 2T^2(\ln T)^{3/2}\) iterations, \(J(\tilde\pi^N) \le J(\pi^*) + O(T(\tilde A_1 + \tilde\epsilon) + 1)\), where \(\tilde\epsilon\) is a weighted average training error and \(\tilde A_1\) a weighted average one-step "policy disadvantage" (the analogue of \(u\epsilon\)). It needs \(O(T^2(\log T)^{3/2})\) iterations, which is one reason DAgger, with \(\tilde O(T)\), took over.</p></div>
+
+<h2 id="dagger-theory">DAgger as No-Regret Online Learning</h2>
+<p>Eq. (3) tells us what to aim for: a policy with small loss on its <em>own</em> state distribution. That objective, \(\min_\pi \mathbb{E}_{s\sim d_\pi}[\ell(s,\pi)]\), is awkward because the distribution moves when the policy moves (it is non-convex even when \(\ell\) is convex in \(\pi\)). DAgger sidesteps this by turning the problem into an online learning game (primer concept 10).</p>
+
+<ol class="deriv">
+  <li>$$ \ell_i(\pi) := \mathbb{E}_{s\sim d_{\pi_i}}\big[\ell(s,\pi)\big] $$
+  <p class="why">Round \(i\) of the game: the learner has committed to \(\pi_i\); running it reveals a loss function \(\ell_i\), which scores <em>any</em> policy by its loss (against the teacher's labels) on the states \(\pi_i\) visited. This is exactly the dataset \(D_i\) DAgger collects.</p></li>
+  <li>$$ \hat\pi_{i+1} = \arg\min_{\pi\in\Pi}\sum_{j=1}^{i}\ell_j(\pi) $$
+  <p class="why">Training on the aggregate dataset \(D_1\cup\dots\cup D_i\) minimizes the summed loss over all rounds so far (exactly, if every round contributes the same number of samples): this is <strong>follow-the-leader</strong>. Any other no-regret learner also works, as the report's pseudo-code comment says ("optionally run any no-regret learner on the \(D_i\)").</p></li>
+  <li>$$ \class{m-orange}{\epsilon_N} := \min_{\pi\in\Pi}\frac1N\sum_{i=1}^{N}\ell_i(\pi), \qquad \frac1N\sum_{i=1}^{N}\ell_i(\pi_i) - \class{m-orange}{\epsilon_N} \le \class{m-orange}{\gamma_N} $$
+  <p class="why">\(\epsilon_N\) is the loss of the best single policy in hindsight on all the states the learners visited: the "training error on the aggregate dataset". \(\gamma_N\) is the average regret, which a no-regret algorithm drives to 0.</p></li>
+  <li>$$ \min_{i}\ \mathbb{E}_{s\sim d_{\pi_i}}\big[\ell(s,\pi_i)\big] \;\le\; \frac1N\sum_{i=1}^{N}\ell_i(\pi_i) \;\le\; \class{m-orange}{\epsilon_N} + \class{m-orange}{\gamma_N} $$
+  <p class="why">The minimum of numbers is at most their average; then apply the regret bound of step 3. The key observation: \(\ell_i(\pi_i)\) is the loss of policy \(\pi_i\) on <em>its own</em> state distribution. With \(\beta_i = 0\) (no teacher mixing) \(\pi_i = \hat\pi_i\).</p></li>
+  <li>$$ J(\hat\pi) \le J(\pi^*) + u\,T\,(\class{m-orange}{\epsilon_N} + \class{m-orange}{\gamma_N}) $$
+  <p class="why">Apply Eq. (3) to the best \(\hat\pi\) in the sequence. The same holds for the <strong>uniform mixture</strong> that picks one \(\hat\pi_i\) at random at the start of each episode, because its expected own-distribution loss is exactly the average in step 4. This is the report's footnote 9.</p></li>
+</ol>
+
+<div class="keyeq">
+  <span class="label">Theorem (Ross, Gordon and Bagnell 2011, Thms. 3.1, 3.2): DAgger</span>
+  <p>Assume \(\ell\) is strongly convex and bounded, so follow-the-leader has \(\gamma_N = \tilde O(1/N)\), and \(\beta_i \le (1-\alpha)^{i-1}\) for a constant \(\alpha\). In the infinite-sample case:</p>
+  $$ N = \tilde O(T) \;\Rightarrow\; \exists\,\hat\pi\in\hat\pi_{1:N}:\ \ \mathbb{E}_{s\sim d_{\hat\pi}}\big[\ell(s,\hat\pi)\big] \le \class{m-orange}{\epsilon_N} + O(1/T) \tag{4}$$
+  $$ N = \tilde O(uT) \;\Rightarrow\; \exists\,\hat\pi\in\hat\pi_{1:N}:\ \ \class{m-purple}{J(\hat\pi)} \le \class{m-purple}{J(\pi^*)} + u\,T\,\class{m-orange}{\epsilon_N} + O(1) \tag{5}$$
+</div>
+
+<p>Where do the \(O(1/T)\) and \(O(1)\) come from? With FTL on strongly convex losses \(\gamma_N = O(\log N/N)\), so after \(N = \tilde O(T)\) iterations (\(\tilde O\) hides log factors) the regret term \(\gamma_N\) is \(O(1/T)\), and multiplied by \(uT\) it becomes a constant. Now the report's informal sentence has an exact meaning. "Either the supervised learning problem will become too hard to solve" means \(\epsilon_N\) is large: no policy in the class fits the teacher well even on the states the learners visit. "Or a policy that matches the teacher with only approximately \(T\epsilon\) error over the full horizon will be learned" is Eq. (5) with \(\epsilon = \epsilon_N\). Unlike Eq. (1), \(\epsilon_N\) is measured on the states learned policies actually visit, so there is no hidden distribution shift.</p>
+
+<h3 id="dagger-beta">The extra term when the teacher is mixed in</h3>
+<p>With \(\beta_i \gt 0\), the data comes from \(\pi_i = \beta_i\pi^* + (1-\beta_i)\hat\pi_i\), while the policy we deploy is \(\hat\pi_i\). The paper bounds the mismatch with total variation (primer concept 8):</p>
+<ol class="deriv">
+  <li>$$ d_{\pi_i} = (1-\beta_i)^T d_{\hat\pi_i} + \big(1 - (1-\beta_i)^T\big)\,d $$
+  <p class="why">With probability \((1-\beta_i)^T\) the mixture never hands control to the teacher during the \(T\) steps, and then its trajectory is distributed exactly like \(\hat\pi_i\)'s (the coin flips are independent of the states). \(d\) is the distribution in the remaining runs.</p></li>
+  <li>$$ \lVert d_{\pi_i} - d_{\hat\pi_i}\rVert_1 = \big(1-(1-\beta_i)^T\big)\,\lVert d - d_{\hat\pi_i}\rVert_1 \le 2\big(1 - (1-\beta_i)^T\big) \le 2T\beta_i $$
+  <p class="why">Mixtures sharing a component (primer concept 8), the fact that \(L_1\) distance between distributions is at most 2, and Bernoulli's inequality \((1-\beta)^T \ge 1 - \beta T\). This is the paper's Lemma 4.1.</p></li>
+  <li>$$ \mathbb{E}_{d_{\hat\pi_i}}\big[\ell(s,\hat\pi_i)\big] \le \mathbb{E}_{d_{\pi_i}}\big[\ell(s,\hat\pi_i)\big] + 2\ell_{\max}\min(1, T\beta_i) $$
+  <p class="why">Swapping distributions changes the expectation of a function bounded by \(\ell_{\max}\) by at most \(\ell_{\max}\) times the \(L_1\) distance.</p></li>
+</ol>
+<p>Averaging over iterations gives the paper's Theorem 4.1: some \(\hat\pi\) in the sequence has \(\mathbb{E}_{d_{\hat\pi}}[\ell(s,\hat\pi)] \le \epsilon_N + \gamma_N + \frac{2\ell_{\max}}{N}\big[n_\beta + T\sum_{i=n_\beta+1}^{N}\beta_i\big]\), where \(n_\beta\) is the last iteration with \(\beta_i \gt 1/T\). With \(\beta_i = \mathbb{1}[i=1]\) the extra term is just \(2\ell_{\max}/N\). In the finite-sample case (\(m\) trajectories per iteration, training loss \(\hat\epsilon_N\) on the collected data), an Azuma-Hoeffding argument adds \(\ell_{\max}\sqrt{2\log(1/\delta)/(mN)}\) with probability \(1-\delta\) (their Theorem 4.2).</p>
+
+<div class="note"><span class="label">Note: what "no-regret" buys, and what it does not</span><p>The theorem does not promise that DAgger finds a policy as good as the teacher. It promises that the learner is as good as the <em>best policy in the class</em> at imitating the teacher on the states that matter, \(\epsilon_N\). If your network cannot represent the teacher's behavior in some situation (the forest drone cannot see a tree that left its field of view), \(\epsilon_N\) stays large, and the bound honestly says so. The report's empirical remark is that the approach is "remarkably effective even when this condition doesn't formally hold" (deep networks and random forests are examples we would add), because many learners are "both stable and good predictors".</p></div>
+
+<h2 id="mmp">Maximum Margin Planning</h2>
+<p>Now the second half, made precise. Maximum Margin Planning (Ratliff, Bagnell and Zinkevich 2006) is the convex objective that LEARCH descends. The setup, for each demonstration \(i = 1..N\):</p>
+<ul>
+  <li>a planning problem (MDP) whose state-action pairs have features, collected as columns of a matrix \(F_i \in \mathbb{R}^{d\times|S||A|}\);</li>
+  <li>a <strong>plan</strong> written as a vector \(\mu\) of state-action visit counts; the feasible ones form a set \(\mathcal{G}_i\) (for a deterministic graph, indicator vectors of paths from start to goal);</li>
+  <li>the teacher's demonstration \(\mu_i \in \mathcal{G}_i\), and a loss vector \(l_i \ge 0\) with \(l_i^\top\mu\) measuring how much plan \(\mu\) deviates from the demonstration (for example, 1 for every visited cell the teacher did not use), so \(l_i^\top\mu_i = 0\);</li>
+  <li>a linear cost: plan \(\mu\) costs \(\class{m-green}{w}^\top F_i\mu\) (primer concept 12).</li>
+</ul>
+
+<ol class="deriv">
+  <li>$$ w^\top F_i\mu_i \;\le\; w^\top F_i\mu - l_i^\top\mu + \xi_i \qquad \forall\,\mu\in\mathcal{G}_i $$
+  <p class="why">The structured margin constraint (primer concept 13): the demonstration must be cheaper than every other plan by a margin equal to that plan's loss, up to a slack \(\xi_i \ge 0\) that we pay for.</p></li>
+  <li>$$ \min_{w,\ \xi \ge 0}\ \ \frac{\lambda}{2}\lVert w\rVert^2 + \frac1N\sum_{i=1}^N \xi_i \quad\text{subject to step 1} $$
+  <p class="why">Like a support vector machine: a small-norm \(w\) (regularizer \(\lambda\)) with little total slack. There is one constraint per possible plan, exponentially many, so we never write them down.</p></li>
+  <li>$$ \xi_i = \max_{\mu\in\mathcal{G}_i}\big[w^\top F_i\mu_i - w^\top F_i\mu + l_i^\top\mu\big] = w^\top F_i\mu_i - \min_{\mu\in\mathcal{G}_i}\big(w^\top F_i - l_i^\top\big)\mu $$
+  <p class="why">At the optimum each slack is as small as the constraints allow: the largest violation over all plans. This is automatically \(\ge 0\) because \(\mu = \mu_i\) gives \(0\) (using \(l_i^\top\mu_i = 0\)).</p></li>
+  <li>$$ c(w) = \frac{\lambda}{2}\lVert w\rVert^2 + \frac1N\sum_{i=1}^{N}\Big[\,w^\top F_i\mu_i - \min_{\mu\in\mathcal{G}_i}\big(w^\top F_i - l_i^\top\big)\mu\Big] \tag{6}$$
+  <p class="why">Substituting step 3 gives an unconstrained objective. It is convex: the first term is convex, \(w^\top F_i\mu_i\) is linear, and \(-\min\) of linear functions of \(w\) is a \(\max\) of linear functions, hence convex (primer concept 11). It is not differentiable where the minimizing plan switches, hence subgradients.</p></li>
+  <li>$$ \mu_i^* = \arg\min_{\mu\in\mathcal{G}_i}\big(w^\top F_i - l_i^\top\big)\mu $$
+  <p class="why">The <strong>loss-augmented plan</strong>: run the ordinary planner (A*, value iteration) on the cost map \(w^\top F_i\) with the loss subtracted. Wrong plans are made artificially cheap, so \(\mu_i^*\) is the "most offending" plan. One planner call per example.</p></li>
+  <li>$$ g = \lambda w + \frac1N\sum_{i=1}^{N} F_i\big(\mu_i - \mu_i^*\big) \in \partial c(w) $$
+  <p class="why">The subgradient of a max of linear functions is the gradient of the active one (primer concept 11): the active plan in step 4 is \(\mu_i^*\), whose term is \(-(w^\top F_i - l_i^\top)\mu_i^*\), with gradient \(-F_i\mu_i^*\). The demonstration term contributes \(F_i\mu_i\).</p></li>
+  <li>$$ w \leftarrow w - \alpha g = (1-\alpha\lambda)\,w + \frac{\alpha}{N}\sum_{i=1}^{N}\big(\underbrace{F_i\mu_i^*}_{\text{plan's features}} - \underbrace{F_i\mu_i}_{\text{teacher's features}}\big) $$
+  <p class="why">A subgradient step with step size \(\alpha\). Features the plan accumulates more than the teacher become more expensive; features the teacher uses more become cheaper. (The paper also projects \(w\) so that all costs stay positive, which planners need.)</p></li>
+</ol>
+
+<p><strong>Why it upper-bounds imitation loss.</strong> Let \(\hat\mu_i\) be the plan the robot would actually execute, the un-augmented optimum \(\arg\min_\mu w^\top F_i\mu\). Plugging \(\mu = \hat\mu_i\) into the max of step 3: \(\xi_i \ge \big(w^\top F_i\mu_i - w^\top F_i\hat\mu_i\big) + l_i^\top\hat\mu_i \ge l_i^\top\hat\mu_i\), because \(\hat\mu_i\) is optimal so the bracket is \(\ge 0\). The hinge term is at least the loss of the robot's own plan. Minimizing Eq. (6) therefore minimizes a convex upper bound on "how different is my plan from the teacher's", the report's "convex loss function that upper bounds imitation loss".</p>
+
+<p><strong>Tiny example.</strong> Continue the primer's paths with features \([\text{grass}, \text{rock}]\): teacher path B has \(F\mu_B = (7, 0)\), alternative A has \((4, 1)\) and loss \(l^\top\mu_A = 3\). With \(w = (1, 5)\) and \(\lambda = 0\), the loss-augmented costs are \(7\) for B and \(9 - 3 = 6\) for A, so \(\mu^* = A\) and the hinge is \(7 - 6 = 1\). The subgradient is \(F\mu_B - F\mu_A = (3, -1)\). A step with \(\alpha = 0.1\) gives \(w = (0.7, 5.1)\): B now costs 4.9, A costs \(2.8 + 5.1 = 7.9\), augmented \(4.9\). The hinge is 0: the margin constraint holds.</p>
+
+<p><strong>From MMP to LEARCH.</strong> Step 6 says the gradient with respect to the cost of each state-action pair is \(\mu_i - \mu_i^*\): per cell, "teacher's visits minus plan's visits". LEARCH takes a step in <em>function space</em>: it fits a regressor \(h\) to the targets \(\operatorname{sign}(\mu^*_{sa} - \mu_{sa})\) with weights \(\lvert\mu^*_{sa} - \mu_{sa}\rvert\), which is the negative gradient projected onto the class of regressors, and adds it to the (log-)cost. That is gradient boosting (Mason et al. 1999). The linear MMP update is the special case where \(h\) is linear in the features. Making the cost \(\exp(s)\) of a learned function gives the exponentiated variant, so costs stay positive without projection. Grubb and Bagnell later gave a provably convergent version that handles the non-differentiability correctly (report, footnote 14).</p>
+
+<h2 id="maxent">Maximum Entropy Inverse Optimal Control</h2>
+<p>The report's route predictor uses \(p(\psi) \propto \exp(-V(\psi))\). Where does that form come from? From the maximum entropy principle (primer concept 15), applied to whole trajectories. We follow Ziebart et al. (2008) and work with reward weights \(\class{m-green}{\theta}\); the report's cost form is the same thing with \(\theta = -w\).</p>
+<p><strong>Setup.</strong> Each trajectory \(\tau\) has feature counts \(f(\tau) = \sum_{s\in\tau}\phi(s)\). We observe demonstrations \(\tau_1..\tau_m\) with average feature counts \(\tilde f = \frac1m\sum_j f(\tau_j)\). Assume deterministic dynamics, so choosing a trajectory is the whole decision (the stochastic case is discussed below).</p>
+
+<ol class="deriv">
+  <li>$$ \max_{P}\ \ H(P) = -\sum_\tau P(\tau)\log P(\tau) \quad\text{s.t.}\quad \sum_\tau P(\tau)\,f(\tau) = \tilde f, \quad \sum_\tau P(\tau) = 1 $$
+  <p class="why">Among all distributions over trajectories whose expected feature counts match the teacher's, pick the least committal one. Matching \(\tilde f\) is enough to match the teacher's cost under <em>any</em> linear cost (see the feature matching section).</p></li>
+  <li>$$ \begin{aligned} \mathcal{L}(P,\theta,\lambda_0) = &-\sum_\tau P(\tau)\log P(\tau) \\ &+ \theta^\top\Big(\sum_\tau P(\tau)f(\tau) - \tilde f\Big) + \lambda_0\Big(\sum_\tau P(\tau) - 1\Big) \end{aligned} $$
+  <p class="why">A Lagrangian: one multiplier vector \(\theta\in\mathbb{R}^d\) for the feature constraints, one scalar \(\lambda_0\) for normalization.</p></li>
+  <li>$$ \frac{\partial\mathcal{L}}{\partial P(\tau)} = -\log P(\tau) - 1 + \theta^\top f(\tau) + \lambda_0 = 0 \;\Longrightarrow\; P(\tau) = e^{\lambda_0 - 1}\,\exp\big(\theta^\top f(\tau)\big) $$
+  <p class="why">Set the derivative with respect to each probability to zero (the derivative of \(-p\log p\) is \(-\log p - 1\)). The entropy is strictly concave and the constraints are linear, so this stationary point is the maximum, and it is automatically positive.</p></li>
+  <li>$$ P(\tau\mid\theta) = \frac{\exp\big(\class{m-green}{\theta}^\top f(\tau)\big)}{Z(\theta)}, \qquad Z(\theta) = \sum_{\tau}\exp\big(\theta^\top f(\tau)\big) \tag{7}$$
+  <p class="why">Choose \(\lambda_0\) so the probabilities sum to 1. The maximum entropy distribution is a Boltzmann distribution over trajectories with reward \(\theta^\top f(\tau)\) (primer concept 14). With \(\theta = -w\) this is the report's \(p(\psi)\propto\exp(-V(\psi))\), \(V(\psi) = w^\top f(\psi)\).</p></li>
+  <li>$$ \mathcal{L}(P_\theta, \theta) = \log Z(\theta) - \theta^\top\tilde f = -\frac1m\sum_{j=1}^{m}\log P(\tau_j\mid\theta) $$
+  <p class="why">Plug Eq. (7) back into the Lagrangian: \(-\sum P\log P = -\theta^\top\mathbb{E}_P[f] + \log Z\), and the constraint term adds \(\theta^\top(\mathbb{E}_P[f] - \tilde f)\). On the right, \(\log P(\tau_j\mid\theta) = \theta^\top f(\tau_j) - \log Z\), averaged over demonstrations. So the dual problem (minimize over \(\theta\)) is <strong>maximum likelihood</strong> of the demonstrations under Eq. (7): the duality the report mentions.</p></li>
+  <li>$$ \nabla_\theta\log Z(\theta) = \frac{1}{Z}\sum_\tau \exp\big(\theta^\top f(\tau)\big)\,f(\tau) = \sum_\tau P(\tau\mid\theta)\,f(\tau) = \mathbb{E}_{P_\theta}[f] $$
+  <p class="why">Chain rule: the derivative of \(\log Z\) is \(\nabla Z / Z\), and the derivative of each \(\exp(\theta^\top f)\) is \(\exp(\theta^\top f)\,f\).</p></li>
+  <li>$$ \nabla_\theta\,\frac1m\sum_j\log P(\tau_j\mid\theta) = \underbrace{\tilde f}_{\text{teacher's feature counts}} - \underbrace{\mathbb{E}_{P_\theta}[f]}_{\text{model's expected counts}} \tag{8}$$
+  <p class="why">Differentiate \(\theta^\top\tilde f - \log Z(\theta)\) with step 6. Gradient ascent raises the reward of features the teacher collects more than the model predicts, and lowers the rest. At a stationary point the model's expected feature counts equal the teacher's.</p></li>
+  <li>$$ \nabla^2_\theta\log Z(\theta) = \mathbb{E}_{P_\theta}[ff^\top] - \mathbb{E}_{P_\theta}[f]\,\mathbb{E}_{P_\theta}[f]^\top = \operatorname{Cov}_{P_\theta}(f) \succeq 0 $$
+  <p class="why">Differentiate step 6 once more. A covariance matrix is positive semi-definite, so \(\log Z\) is convex and the log-likelihood is concave: gradient ascent cannot get stuck in a bad local optimum.</p></li>
+</ol>
+
+<div class="keyeq">
+  <span class="label">MaxEnt IOC in one line</span>
+  $$ \begin{aligned} P(\tau) &\propto \exp\big(\class{m-green}{\theta}^\top f(\tau)\big), \\ \nabla_\theta\,\text{log-likelihood} &= \tilde f - \mathbb{E}_{P_\theta}[f] \qquad \big(\text{cost form: } \nabla_w = \mathbb{E}_{P}[f] - \tilde f\big) \end{aligned} $$
+</div>
+
+<p><strong>Tiny example, and a glimpse of non-identifiability.</strong> Two routes with features \([\text{grass}, \text{rock}]\): A has \(f_A = (4, 1)\), B has \(f_B = (7, 0)\). The teacher took B three times out of four: \(\tilde f = 0.75(7,0) + 0.25(4,1) = (6.25, 0.25)\). Start at \(\theta = 0\): \(P = (0.5, 0.5)\), \(\mathbb{E}[f] = (5.5, 0.5)\), gradient \((0.75, -0.25)\). One ascent step of size 0.4 gives \(\theta = (0.3, -0.1)\): rewards \(1.1\) for A and \(2.1\) for B, so \(P(B) = 1/(1+e^{-1}) \approx 0.731\), close to the target 0.75. Notice that the gradient is always \((0.75 - P(B))\,(f_B - f_A)\), a multiple of \((3, -1)\): the data only pins down \(\theta^\top(f_B - f_A) = \log 3\). Both \(\theta = (0.366, 0)\) and \(\theta = (0, -1.099)\) fit perfectly. That is the report's "infinitely many reward functions that lead to the same behavior", in two dimensions.</p>
+
+<figure class="anim">
+  <video src="media/max_ent_matching.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Gradient ascent on the MaxEnt log-likelihood with four candidate paths and three features (distance, rough terrain, near obstacle; illustrative numbers). Left: the model's path probabilities (green) against how often the teacher took each path (dashed blue). Right: the model's expected feature counts move to the teacher's average counts, which is exactly where the gradient of Eq. (8) vanishes. Because these four feature vectors are affinely independent, matching the counts here also recovers the teacher's path frequencies.</figcaption>
+</figure>
+
+<p><strong>Computing \(\mathbb{E}_{P_\theta}[f]\).</strong> We cannot enumerate all trajectories. Ziebart et al. compute it with a backward pass (a soft version of value iteration, which computes the partition function from each state) and a forward pass (which propagates expected state visitation frequencies \(D_s\)), then \(\mathbb{E}[f] = \sum_s D_s\,\phi(s)\). The backward pass replaces the "min" of ordinary dynamic programming with a soft "log-sum-exp", which gives a stochastic policy \(\pi(a\mid s) = \exp(Q(s,a) - V(s))\). We write it out in Part 4. For stochastic dynamics, the 2008 paper uses an approximation; Ziebart, Bagnell and Dey's <strong>maximum causal entropy</strong> (2010) fixes the model properly, and that is the version the report connects to Rust's "shocks" in econometrics.</p>
+
+<h2 id="feature-matching">Feature Matching and Why Rewards Are Not Identifiable</h2>
+<p>The first notion of IOC success (Abbeel and Ng 2004) needs only one inequality. Let the true, unknown reward be linear, \(R(s) = w^{*\top}\phi(s)\) with \(\lVert w^*\rVert_2 \le 1\), and define a policy's (discounted) <strong>feature expectations</strong> \(\mu(\pi) = \mathbb{E}\big[\sum_t \gamma^t\phi(s_t)\mid\pi\big]\). Then the policy's value is \(w^{*\top}\mu(\pi)\), linear in \(\mu\).</p>
+<ol class="deriv">
+  <li>$$ \big\lvert w^{*\top}\mu(\tilde\pi) - w^{*\top}\mu_E\big\rvert = \big\lvert w^{*\top}\big(\mu(\tilde\pi) - \mu_E\big)\big\rvert $$
+  <p class="why">The value gap between our policy \(\tilde\pi\) and the expert (feature expectations \(\mu_E\), estimated from demonstrations) is linear in the difference of feature expectations.</p></li>
+  <li>$$ \le \lVert w^*\rVert_2\,\lVert\mu(\tilde\pi) - \mu_E\rVert_2 \le \lVert\mu(\tilde\pi) - \mu_E\rVert_2 $$
+  <p class="why">Cauchy-Schwarz, then the bound on the weights.</p></li>
+</ol>
+<p>So if \(\lVert\mu(\tilde\pi) - \mu_E\rVert_2 \le \varepsilon\), our policy is within \(\varepsilon\) of the expert's value for <em>every</em> reward in the class, including the true one we never identified. This is why matching feature counts is the right target, why the MaxEnt solution (which matches them exactly, step 7 above) inherits the guarantee, and why it does not matter that the reward itself is unidentifiable. Abbeel and Ng's own algorithm alternates between finding weights that best separate the expert's feature expectations from those of the policies found so far, and solving the forward RL problem for those weights; it returns a mixture of policies. Syed and Schapire (2007) recast it as a game and showed margin-style methods carry the same guarantee, and can even beat the expert when the sign of each feature's effect is known.</p>
+
+<dl class="qa">
+  <dt>Check your understanding: in Eq. (1) and Eq. (3), what is different about \(\epsilon\)?</dt>
+  <dd>In Eq. (1) it is measured on the teacher's state distribution \(d_{\pi^*}\); in Eq. (3) on the learner's own \(d_{\hat\pi}\). That single change turns \(T^2\epsilon\) into \(uT\epsilon\).</dd>
+  <dt>Why does the behavior cloning bound charge an error at step \(i\) up to \(T - i + 1\) times?</dt>
+  <dd>After the first mistake the learner may be off the teacher's distribution for the rest of the episode, paying up to cost 1 at each of the remaining steps.</dd>
+  <dt>What is \(\epsilon_N\) in the DAgger theorem, in plain words?</dt>
+  <dd>The training error of the best single policy in the class on the aggregate dataset: all the states visited by all the learned policies, labelled by the teacher.</dd>
+  <dt>In Maximum Margin Planning, what does one subgradient evaluation cost?</dt>
+  <dd>One call to the planner per demonstration, on the loss-augmented cost map, to find \(\mu_i^*\). The subgradient is then \(\lambda w + \frac1N\sum_i F_i(\mu_i - \mu_i^*)\).</dd>
+  <dt>Why is the MaxEnt log-likelihood concave, and what holds at its optimum?</dt>
+  <dd>Its Hessian is minus the covariance of the feature counts, which is negative semi-definite. At the optimum the model's expected feature counts equal the teacher's average feature counts.</dd>
+</dl>
+
+<p class="part">Part 4 · Algorithms, results, practice</p>
+<h2 id="algorithms">The Algorithms Side by Side</h2>
+<p>The report is a tutorial, so instead of a training recipe for one model we collect the algorithms it covers, written so they can be implemented directly. The first three imitate <em>actions</em>; the last two imitate a <em>cost</em> that a planner then optimizes.</p>
+
+<pre class="algo"><code>Algorithm A  Behavior cloning (the baseline)               guarantee: Eq. (1), T^2 eps
+1: D = teacher demonstrations {(s, pi*(s))}, s ~ d_pi*
+2: pi_hat = argmin_{pi in Pi} sum_{(s,a) in D} loss(pi(s), a)
+3: return pi_hat
+
+Algorithm B  Forward training (Ross and Bagnell 2010)      guarantee: Eq. (3) per step, T u eps
+1: for t = 1 .. T:
+2:     roll out pi_1 .. pi_{t-1} for t-1 steps (teacher drives afterwards)
+3:     D_t = {(s_t, pi*(s_t))}                   # states at step t, teacher's labels
+4:     pi_t = argmin_{pi in Pi} loss on D_t
+5: return the non-stationary policy (pi_1, .., pi_T)
+
+Algorithm C  DAgger (Ross, Gordon and Bagnell 2011)        guarantee: Eq. (4)-(5)
+1: D = {}; pi_hat_1 = any policy (or use beta_1 = 1)
+2: for i = 1 .. N:
+3:     pi_i = beta_i * pi* + (1 - beta_i) * pi_hat_i   # execute teacher w.p. beta_i
+4:     roll out pi_i, record visited states s
+5:     D_i = {(s, pi*(s))}                       # teacher labels, not executed
+6:     D = D + D_i                               # aggregate (follow-the-leader)
+7:     pi_hat_{i+1} = argmin_{pi in Pi} loss on D
+8: return best pi_hat_i on validation (or the uniform mixture, or the last one)</code></pre>
+
+<pre class="algo"><code>Algorithm D  Maximum Margin Planning, subgradient form (Ratliff et al. 2006)   objective: Eq. (6)
+1: w = initial weights (e.g. all costs equal)
+2: repeat:
+3:     g = lambda * w
+4:     for each demonstration i:
+5:         cost_map = w^T F_i - l_i                  # loss-augmented costs
+6:         mu_star  = Planner(M_i, cost_map)         # visit counts of the cheapest plan
+7:         g += (F_i mu_i - F_i mu_star) / N          # teacher's features minus plan's
+8:     w = w - alpha * g ; project w so all costs stay positive
+9: return w                    # LEARCH: replace the linear step by fitting a regressor
+                               # to sign(mu_star - mu_i) and adding it to log-cost
+
+Algorithm E  MaxEnt IOC, deterministic MDP, horizon T (Ziebart et al. 2008)   gradient: Eq. (8)
+1: theta = 0;  f_demo = average over demos of sum_t phi(s_t)
+2: repeat:
+3:     r(s) = theta . phi(s)
+4:     V_{T+1}(s) = 0                                   # backward pass (soft value iteration)
+5:     for t = T .. 1:
+6:         Q_t(s, a) = r(s) + V_{t+1}(next(s, a))
+7:         V_t(s)    = log sum_a exp(Q_t(s, a))         # "soft min" instead of min
+8:         pi_t(a|s) = exp(Q_t(s, a) - V_t(s))
+9:     D_1 = start-state distribution of the demos      # forward pass (visitation)
+10:    for t = 1 .. T-1:  D_{t+1}(s') = sum_{s,a: next(s,a)=s'} D_t(s) pi_t(a|s)
+11:    f_model = sum_t sum_s D_t(s) phi(s)
+12:    theta = theta + eta * (f_demo - f_model)        # ascend the log-likelihood
+13: return theta</code></pre>
+<p>Algorithm E is a direct implementation of Eq. (7) and Eq. (8): multiplying the policy probabilities along a path telescopes to \(\exp(\theta^\top f(\tau) - V_1(s_1))\), so \(V_1(s_1) = \log Z\) and the forward pass computes exactly \(\mathbb{E}_{P_\theta}[f]\). The backward pass is the same dynamic program a planner runs, with the hard minimum replaced by a log-sum-exp: MaxEnt IOC calls a "soft planner" where MMP calls an ordinary one.</p>
+
+<h3 id="knobs">The knobs, and where their values come from</h3>
+<p>The report gives no hyperparameter tables. These are the settings the cited papers specify; the rest are left to the practitioner.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Knob</th><th>Algorithm</th><th>Value given in the source</th></tr></thead>
+  <tbody>
+    <tr><td>Horizon \(T\)</td><td>all bounds</td><td>read as the effective horizon: mixing time, discount, or how long a mistake propagates (report, footnote 7)</td></tr>
+    <tr><td>Iterations \(N\)</td><td>DAgger</td><td>\(\tilde O(T)\) for Eq. (4), \(\tilde O(uT)\) for Eq. (5) (Ross et al. 2011, Thms. 3.1, 3.2)</td></tr>
+    <tr><td>Teacher mixing \(\beta_i\)</td><td>DAgger</td><td>\(\beta_1 = 1\); \(\beta_i = \mathbb{1}[i=1]\) "often performs best in practice"; or \(\beta_i = p^{i-1}\) (Ross et al. 2011, Sec. 3)</td></tr>
+    <tr><td>Trajectories per iteration \(m\)</td><td>DAgger (finite sample)</td><td>\(m = O(1)\) with \(N = O(T^2\log(1/\delta))\) (Thm. 3.3)</td></tr>
+    <tr><td>Mixing rate \(\alpha\), iterations \(N\)</td><td>SMILe</td><td>\(\alpha = \sqrt3/(T^2\sqrt{\log T})\), \(N = 2T^2(\ln T)^{3/2}\) (Ross and Bagnell 2010, Thm. 4.1)</td></tr>
+    <tr><td>Which policy to return</td><td>DAgger</td><td>best on validation, or uniform mixture; "choosing the final learned policy is often simplest and sufficient" (report, footnote 9)</td></tr>
+    <tr><td>Step sizes, regularizer \(\lambda\), iterations</td><td>LEARCH, MMP, MaxEnt</td><td>not specified in the report</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="results">What the Report Shows</h2>
+<p>The report summarizes results from a decade of systems work rather than running new benchmarks. Here is every quantitative or concrete outcome it reports, with where it comes from.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>Method</th><th>Reported outcome</th></tr></thead>
+  <tbody>
+    <tr><td>Kart racing game (Super Tux Kart), images to steering</td><td>Supervised learning (behavior cloning)</td><td>"about 3-4 failures per lap"; "no amount of training data" closes the gap</td></tr>
+    <tr><td></td><td>DAgger, same number of teacher examples</td><td>"very quickly reaches nearly 0 falls per lap"</td></tr>
+    <tr><td>Video-game driving with linear regression</td><td>Supervised learning</td><td>drives off the road, although a linear predictor is adequate and hold-out error is close to training error</td></tr>
+    <tr><td>Drone flight under a forest canopy (image features to lateral velocity)</td><td>DAgger</td><td>"nearly the same effectiveness as a human pilot"; failures from reactivity and a small field of view</td></tr>
+    <tr><td>Crusher off-road vehicle (DARPA UPI)</td><td>Planner with costs learned by IOC (LEARCH)</td><td>"thousands of kilometers" of rough terrain over years; typically 0.5 to 10 km between waypoints</td></tr>
+    <tr><td>Overhead (satellite) imagery to traversability cost</td><td>LEARCH</td><td>the optimal plan progressively captures more of the demonstration over iterations (Figure 9)</td></tr>
+    <tr><td>LittleDog quadruped on rough terrain</td><td>Learned footstep costs and heuristics</td><td>a working rough-terrain footstep planner (Figure 10); adopted by other groups</td></tr>
+    <tr><td>Route and pedestrian prediction</td><td>MaxEnt IOC</td><td>learns preferences (avoid unguarded left turns, tolls) and predicts destinations and routes</td></tr>
+    <tr><td>Structured prediction (scene labelling, pose, summarization, NLP)</td><td>DAgger-trained inference machines</td><td>"state-of-the-art predictive performance and speed of inference" on a range of tasks</td></tr>
+  </tbody>
+</table></div>
+<p>The engineering result that motivates the whole second half is not a number on a benchmark but a statement about effort: hand-tuning the cost function was the part of the Crusher software that "required the largest number of changes and demanded the most engineering effort" (Silver 2010). Learning it from a few demonstration drives replaced that tuning loop.</p>
+
+<h2 id="playbook">Choosing a Method for Your Robot</h2>
+<p>The report ends with lessons rather than leaderboards, so let's turn them into a decision procedure for a real cell: an arm, a gripper, a teleoperation rig and a limited budget of expert time.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 330" role="img" aria-label="Decision guide: if a teacher can label the robot's own states use DAgger; else if the task is long-horizon with a planner and good features use inverse optimal control; otherwise use behavior cloning with mitigations">
+    <rect class="f-gray" x="200" y="12" width="320" height="56" rx="12"/>
+    <text x="360" y="36" text-anchor="middle" class="t-sm">Can a teacher label the states</text>
+    <text x="360" y="54" text-anchor="middle" class="t-sm">your robot reaches on its own?</text>
+    <line class="ln" x1="300" y1="68" x2="150" y2="106" marker-end="url(#ah)"/>
+    <text x="205" y="86" class="t-sm">yes</text>
+    <line class="ln" x1="420" y1="68" x2="540" y2="106" marker-end="url(#ah)"/>
+    <text x="490" y="86" class="t-sm">no</text>
+    <rect class="f-green" x="20" y="108" width="270" height="92" rx="10"/>
+    <text x="155" y="132" text-anchor="middle">DAgger family</text>
+    <text x="155" y="152" text-anchor="middle" class="t-sm">β₁ = 1, then let the learner drive</text>
+    <text x="155" y="170" text-anchor="middle" class="t-sm">guarantee: J ≤ J* + uTε_N + O(1)</text>
+    <text x="155" y="188" text-anchor="middle" class="t-sm t-muted">cost-to-go labels? AggreVaTe</text>
+    <rect class="f-gray" x="400" y="108" width="300" height="56" rx="12"/>
+    <text x="550" y="132" text-anchor="middle" class="t-sm">Long horizon, a planner, and good</text>
+    <text x="550" y="150" text-anchor="middle" class="t-sm">per-state features (terrain, obstacles)?</text>
+    <line class="ln" x1="500" y1="164" x2="420" y2="214" marker-end="url(#ah)"/>
+    <text x="440" y="186" class="t-sm">yes</text>
+    <line class="ln" x1="610" y1="164" x2="640" y2="214" marker-end="url(#ah)"/>
+    <text x="640" y="186" class="t-sm">no</text>
+    <rect class="f-yellow" x="300" y="216" width="230" height="100" rx="10"/>
+    <text x="415" y="240" text-anchor="middle">inverse optimal control</text>
+    <text x="415" y="260" text-anchor="middle" class="t-sm">MMP / LEARCH: match the plan</text>
+    <text x="415" y="278" text-anchor="middle" class="t-sm">MaxEnt: noisy teachers, prediction</text>
+    <text x="415" y="296" text-anchor="middle" class="t-sm t-muted">needs dynamics + a planner</text>
+    <rect class="f-orange" x="545" y="216" width="165" height="100" rx="10"/>
+    <text x="627" y="240" text-anchor="middle">cloning + care</text>
+    <text x="627" y="260" text-anchor="middle" class="t-sm">recovery demos,</text>
+    <text x="627" y="278" text-anchor="middle" class="t-sm">noise injection, shorter</text>
+    <text x="627" y="296" text-anchor="middle" class="t-sm">effective horizon</text>
+  </svg>
+  </div>
+  <figcaption>A decision guide distilled from the report (our synthesis). Interactive correction is the most reliable fix for compounding errors; cost learning is the right representation when behavior is long-horizon and a planner already exists; plain cloning needs care to keep its effective horizon and distribution shift small.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Behavior cloning</strong> is the right first try: no extra infrastructure, and with a recoverable task, short effective horizon and lots of diverse data, it can work well. Know its failure signature: low validation loss, poor closed-loop success, failures that start with a small drift into states no demonstration covers. Mitigations follow Pomerleau: synthetic off-centre data, deliberate recovery demonstrations, noise injection during teleoperation.</li>
+  <li><strong>DAgger</strong> is the fix when the teacher can label the robot's own states. For a human teleoperator, labelling "what would you do here" while the robot is driving is hard (the human does not feel the consequences of the labels), so practical variants let the human take over only when needed, or label recorded rollouts afterwards. With a <em>scripted or privileged</em> teacher (a motion planner with full state, a simulation policy with ground-truth object poses, a model-predictive controller), DAgger is almost free and should be the default. Keep \(\beta\) as a safety knob on hardware.</li>
+  <li><strong>Inverse optimal control</strong> pays off when the behavior is deliberative and the stack already has a planner: navigation, footstep planning, trajectory optimization with a cost. Learn the cost, keep the planner. It needs a dynamics model and features that make a linear (or boosted) cost expressive enough.</li>
+  <li><strong>Learning from the teacher's cost-to-go</strong> (AggreVaTe) is the step from imitation toward reinforcement learning: when you can estimate how expensive a mistake is (in simulation, or with a value function), train the learner to avoid costly mistakes rather than all disagreements equally.</li>
+  <li>Measure what the theory says matters: the learner's error <strong>on its own rollouts</strong>, not on held-out teacher data.</li>
+</ul>
+
+<h2 id="limits">Limitations and Open Questions</h2>
+<p>The report is candid about what is unsolved, in its "What's Next?" section:</p>
+<ul>
+  <li><strong>Apprenticeship: from imitation to reinforcement.</strong> Use demonstrations but optimize a different metric (Bagnell borrows the word from Pieter Abbeel). Classic examples include Atkeson and Schaal, Kober and Peters, and the helicopter work of Coates et al. Intriguingly, theory (policy search by dynamic programming, conservative policy iteration, no-regret policy iteration) says the main benefit of a good demonstrator may be knowing <em>which states</em> a good policy visits (the "baseline measure"), which makes some hard problems polynomial, rather than knowing which actions it takes. How to get the best of both is open.</li>
+  <li><strong>Approximate planners.</strong> IOC assumes we can solve the forward optimal control problem. Much recent work (locally quadratic approximations by Levine and Koltun, Dragan and Srinivasa, and Ziebart et al.; sampling-based approximations by Huang et al.) handles problems where it can only be solved approximately.</li>
+  <li><strong>Multiple agents.</strong> Predicting strategic interaction (inverse equilibrium, cooperative navigation among people) extends IOC to games.</li>
+  <li><strong>Both problems at once.</strong> "Existing techniques rarely consider both aspects": methods address either compounding errors or deliberative behavior. "As these problems are largely orthogonal, I expect future techniques for imitation learning will address both issues simultaneously."</li>
+</ul>
+<p>A few more caveats that follow from the math:</p>
+<ul>
+  <li>The bounds assume costs in \([0,1]\), a deterministic teacher, and (for the clean DAgger statement) strongly convex losses and infinite samples per iteration. Deep networks violate the convexity assumption; the report's position is that stable learners work anyway.</li>
+  <li>Every guarantee is relative to \(\epsilon_N\), the best achievable error in your policy class on the relevant states. A reactive policy without memory cannot fix partial observability (the forest drone hitting a tree it just dodged).</li>
+  <li>Inverse optimal control inherits the ambiguity of rewards: matching feature counts guarantees matched performance under the assumed features, nothing more. Bad features cannot be fixed by a good learning rule.</li>
+</ul>
+
+<h2 id="connects">How It Connects</h2>
+<p>This report is the theory backbone for much of the series. A few threads:</p>
+<ul>
+  <li><strong>Modern behavior cloning</strong> (Diffusion Policy, ACT / ALOHA, π0, 3D Diffusion Policy, Imitating Human Behaviour with Diffusion Models) lives under Eq. (1). These methods attack the problem with expressive multimodal policies, large and diverse datasets, and in ACT's case action chunking, which reduces the number of independent decisions per episode (a smaller effective \(T\)). Real-Time Action Chunking deals with executing those chunks smoothly.</li>
+  <li><strong>HIL-SERL</strong> puts a human in the loop who intervenes and corrects the robot during on-robot RL, which is the interactive-correction lesson of DAgger combined with reinforcement learning: apprenticeship in the report's sense. <strong>RLDG</strong> distills RL specialists into a generalist, a setting where the teacher is a policy that can label any state.</li>
+  <li><strong>GAIL</strong> (next in the series) starts from maximum causal entropy IRL and matches the teacher's state-action occupancy measure with an adversarial discriminator instead of hand-designed features. Its derivation is a direct descendant of the MaxEnt section above.</li>
+  <li><strong>RMA</strong> trains its adaptation module on data from the student's own rollouts, avoiding the train-test mismatch that Eq. (1) warns about. Sim-to-real pipelines that have privileged simulator state (the theme of Asymmetric Actor-Critic) are natural places to run DAgger with a privileged teacher that can label any state.</li>
+  <li><strong>AlphaZero and MuZero</strong> train a policy network to imitate a search procedure on the states the current network visits: the same "imitate a planner on your own distribution" structure as the report's Atari example (Guo et al. 2014). <strong>DPPO</strong> fine-tunes cloned diffusion policies with RL, another form of apprenticeship.</li>
+  <li><strong>PETS, TD-MPC and World Models</strong> are about planning with learned models; the report's second half argues that planning with a good cost is often the better representation of purposeful behavior.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+  <li>Imitation is not supervised learning: a policy's actions choose its future inputs. Training on the teacher's states and testing on your own gives \(J(\hat\pi) \le J(\pi^*) + T^2\epsilon\), Eq. (1), and the bound is tight.</li>
+  <li>Measure and minimize error on the learner's <em>own</em> distribution and the bound becomes \(J(\pi^*) + uT\epsilon\), Eq. (3), where \(u\) measures how recoverable a single slip is. Forward training does this with one policy per step.</li>
+  <li>DAgger does it with one policy: execute, have the teacher label, aggregate, retrain. It is follow-the-leader in an online learning game, so some learned policy (or their uniform mixture) achieves \(\epsilon_N + \gamma_N\) on its own states, Eqs. (4)-(5).</li>
+  <li>Purposeful behavior is best imitated through a cost function for a planner. Maximum Margin Planning minimizes a convex structured hinge loss with subgradient \(\lambda w + \frac1N\sum_i F_i(\mu_i - \mu_i^*)\), one planner call per demonstration; LEARCH is its boosted, exponentiated, functional-gradient version.</li>
+  <li>Maximum entropy over trajectories gives \(P(\tau)\propto\exp(\theta^\top f(\tau))\), whose log-likelihood gradient is teacher feature counts minus expected feature counts, and matching feature counts guarantees matching performance under any linear reward.</li>
+</ul></div>
+<p>Where to read next:</p>
+<ul>
+  <li>Ross, Gordon and Bagnell, "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning" (2011): the DAgger paper, with experiments on Super Tux Kart, Super Mario Bros. and handwriting recognition.</li>
+  <li>Ross and Bagnell, "Reinforcement and Imitation Learning via Interactive No-Regret Learning" (2014): AggreVaTe, imitation with cost-to-go.</li>
+  <li>Ratliff, Silver and Bagnell, "Learning to Search: Functional Gradient Techniques for Imitation Learning" (2009): LEARCH in full.</li>
+  <li>Ziebart, Bagnell and Dey, "Modeling Interaction via the Principle of Maximum Causal Entropy" (2010): MaxEnt done right for stochastic dynamics.</li>
+  <li>Osa, Pajarinen, Neumann, Bagnell, Abbeel and Peters, "An Algorithmic Perspective on Imitation Learning" (2018): a longer survey that includes these methods.</li>
+  <li>Later interactive variants built for human teachers on real robots, such as HG-DAgger (Kelly et al. 2019), and noise-injection methods such as DART (Laskey et al. 2017).</li>
+</ul>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>J. A. Bagnell. <em>An Invitation to Imitation</em>. Carnegie Mellon University Robotics Institute technical report, March 2015. (The paper this post explains.)</li>
+  <li>S. Ross and J. A. Bagnell. Efficient Reductions for Imitation Learning. AISTATS 2010. <a href="https://proceedings.mlr.press/v9/ross10a.html">PMLR</a></li>
+  <li>S. Ross, G. J. Gordon and J. A. Bagnell. A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning. AISTATS 2011. <a href="https://arxiv.org/abs/1011.0686">arXiv:1011.0686</a></li>
+  <li>S. Ross and J. A. Bagnell. Reinforcement and Imitation Learning via Interactive No-Regret Learning. 2014. <a href="https://arxiv.org/abs/1406.5979">arXiv:1406.5979</a></li>
+  <li>D. Pomerleau. ALVINN: An Autonomous Land Vehicle in a Neural Network. NIPS 1989.</li>
+  <li>S. Ross, N. Melik-Barkhudarov, K. S. Shankar, A. Wendel, D. Dey, J. A. Bagnell and M. Hebert. Learning Monocular Reactive UAV Control in Cluttered Natural Environments. ICRA 2013.</li>
+  <li>N. Ratliff, J. A. Bagnell and M. Zinkevich. Maximum Margin Planning. ICML 2006.</li>
+  <li>N. Ratliff, D. Silver and J. A. Bagnell. Learning to Search: Functional Gradient Techniques for Imitation Learning. Autonomous Robots 27(1), 2009.</li>
+  <li>B. D. Ziebart, A. Maas, J. A. Bagnell and A. K. Dey. Maximum Entropy Inverse Reinforcement Learning. AAAI 2008.</li>
+  <li>B. D. Ziebart, J. A. Bagnell and A. K. Dey. Modeling Interaction via the Principle of Maximum Causal Entropy. ICML 2010.</li>
+  <li>P. Abbeel and A. Y. Ng. Apprenticeship Learning via Inverse Reinforcement Learning. ICML 2004.</li>
+  <li>A. Y. Ng and S. Russell. Algorithms for Inverse Reinforcement Learning. ICML 2000.</li>
+  <li>U. Syed and R. E. Schapire. A Game-Theoretic Approach to Apprenticeship Learning. NIPS 2007.</li>
+  <li>L. Mason, J. Baxter, P. Bartlett and M. Frean. Boosting Algorithms as Gradient Descent in Function Space. NIPS 1999.</li>
+  <li>M. Zucker, N. Ratliff, M. Stolle, J. Chestnutt, J. A. Bagnell, C. G. Atkeson and J. Kuffner. Optimization and Learning for Rough Terrain Legged Locomotion. IJRR 30(2), 2011.</li>
+  <li>D. Silver. Learning Preference Models for Autonomous Mobile Robots in Complex Domains. PhD thesis, Carnegie Mellon University, 2010.</li>
+  <li>K. M. Kitani, B. D. Ziebart, J. A. Bagnell and M. Hebert. Activity Forecasting. ECCV 2012.</li>
+  <li>H. Daum&eacute; III, J. Langford and D. Marcu. Search-Based Structured Prediction. Machine Learning, 2009.</li>
+  <li>R. E. Kalman. When Is a Linear Control System Optimal? Journal of Fluids Engineering 86(1), 1964 (as cited in the report).</li>
+  <li>J. Rust. Structural Estimation of Markov Decision Processes. Handbook of Econometrics, vol. 4, 1994.</li>
+  <li>T. Osa, J. Pajarinen, G. Neumann, J. A. Bagnell, P. Abbeel and J. Peters. An Algorithmic Perspective on Imitation Learning. Foundations and Trends in Robotics, 2018.</li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>

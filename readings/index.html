@@ -1,0 +1,256 @@
+<!DOCTYPE HTML>
+<html lang="en">
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <title>Readings | Mohammed Rajkotwala</title>
+    <meta name="author" content="Mohammed Rajkotwala">
+    <meta name="description" content="Illustrated, from-scratch explainers of 26 robot learning papers: math primer, intuition, full derivations and animations.">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" type="text/css" href="/stylesheet.css">
+  </head>
+  <body>
+    <table style="width:100%;max-width:800px;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+      <tr style="padding:0px">
+        <td style="padding:0px">
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr><td style="padding:16px;width:100%;vertical-align:middle">
+              <p><a href="/">Mohammed Rajkotwala</a> &nbsp;/&nbsp; Readings</p>
+              <p class="name" style="text-align:left;">Readings</p>
+              <p>
+                Illustrated explainers of the robot learning papers I'm studying, in the spirit of Jay Alammar's
+                <a href="https://jalammar.github.io/illustrated-transformer/">The Illustrated Transformer</a>.
+                Each one starts with a math primer, builds intuition from analogies, then works through every derivation,
+                with diagrams and <a href="https://www.manim.community/">Manim</a> animations along the way.
+              </p>
+            </td></tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr><td style="padding:16px 16px 4px;width:100%;vertical-align:middle">
+              <h2>Start here</h2>
+              <p>The reading order recommended for a robotics goal.</p>
+            </td></tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="16-invitation-to-imitation/"><span class="papertitle">Invitation to Imitation</span></a>
+                <br><em>Bagnell, 2015</em>
+                <br>Behavior cloning, DAgger and inverse optimal control, with the bounds.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="17-gail/"><span class="papertitle">GAIL</span></a>
+                <br><em>Ho and Ermon, NeurIPS 2016</em>
+                <br>Imitation as matching occupancy measures with an adversary.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="18-rma/"><span class="papertitle">RMA</span></a>
+                <br><em>Kumar et al., RSS 2021</em>
+                <br>A base policy plus an adaptation module that infers physics on the fly.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="19-pets/"><span class="papertitle">PETS</span></a>
+                <br><em>Chua et al., NeurIPS 2018</em>
+                <br>Probabilistic ensembles and trajectory sampling for model-based control.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="20-alphazero-muzero/"><span class="papertitle">AlphaZero and MuZero</span></a>
+                <br><em>Silver et al. 2017; Schrittwieser et al. 2020</em>
+                <br>Search plus learning, then search inside a learned model.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="21-world-models/"><span class="papertitle">World Models</span></a>
+                <br><em>Ha and Schmidhuber, 2018</em>
+                <br>VAE + MDN-RNN + a tiny controller trained in its own dream.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="22-td-mpc/"><span class="papertitle">TD-MPC</span></a>
+                <br><em>Hansen et al., ICML 2022</em>
+                <br>Short-horizon planning in latent space with a learned value at the end.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="23-sfv/"><span class="papertitle">SFV</span></a>
+                <br><em>Peng et al., SIGGRAPH Asia 2018</em>
+                <br>Physical skills learned from YouTube videos.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="24-curiosity-icm/"><span class="papertitle">Curiosity</span></a>
+                <br><em>Pathak et al., ICML 2017</em>
+                <br>Intrinsic reward from prediction error in a learned feature space.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="25-her/"><span class="papertitle">Hindsight Experience Replay</span></a>
+                <br><em>Andrychowicz et al., NeurIPS 2017</em>
+                <br>Turn failures into successes by relabeling the goal.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="26-diffusion-bc/"><span class="papertitle">Diffusion Behaviour Cloning</span></a>
+                <br><em>Pearce et al., ICLR 2023</em>
+                <br>Why MSE fails on human data, and how diffusion fixes it.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="15-dreamer-v3/"><span class="papertitle">DreamerV3</span></a>
+                <br><em>Hafner et al., 2023</em>
+                <br>Learn a world model, then learn to act inside its dreams.
+              </td>
+            </tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr><td style="padding:16px 16px 4px;width:100%;vertical-align:middle">
+              <h2>Generative policies from demonstrations</h2>
+              <p>Diffusion, flow matching and chunked transformers that turn demos into robot policies.</p>
+            </td></tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="01-diffusion-policy/"><span class="papertitle">Diffusion Policy</span></a>
+                <br><em>Chi et al., RSS 2023</em>
+                <br>Actions as a denoising process: multimodal, stable visuomotor imitation.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="02-act-aloha/"><span class="papertitle">ACT</span></a>
+                <br><em>Zhao et al., RSS 2023</em>
+                <br>Action chunking with a CVAE transformer, and the low-cost ALOHA arms.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="06-3d-diffusion-policy/"><span class="papertitle">3D Diffusion Policy</span></a>
+                <br><em>Ze et al., RSS 2024</em>
+                <br>Diffusion Policy on compact point-cloud features.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="03-pi0/"><span class="papertitle">π0</span></a>
+                <br><em>Black et al., 2024</em>
+                <br>A vision-language model with a flow-matching action expert.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="04-real-time-chunking/"><span class="papertitle">Real-Time Action Chunking</span></a>
+                <br><em>Black, Galliker, Levine, 2025</em>
+                <br>Keep the robot moving while the next chunk is computed, via inpainting guidance.
+              </td>
+            </tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr><td style="padding:16px 16px 4px;width:100%;vertical-align:middle">
+              <h2>Reinforcement learning on real robots</h2>
+              <p>Fine-tuning and training policies with reward, on hardware.</p>
+            </td></tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="11-hil-serl/"><span class="papertitle">HIL-SERL</span></a>
+                <br><em>Luo et al., 2024</em>
+                <br>Real-world RL with demos, human interventions and a reward classifier.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="12-rldg/"><span class="papertitle">RLDG</span></a>
+                <br><em>Xu et al., 2024</em>
+                <br>Distill RL specialists into a generalist VLA.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="05-dppo/"><span class="papertitle">DPPO</span></a>
+                <br><em>Ren et al., ICLR 2025</em>
+                <br>Fine-tuning diffusion policies with PPO through the denoising chain.
+              </td>
+            </tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr><td style="padding:16px 16px 4px;width:100%;vertical-align:middle">
+              <h2>Sim-to-real</h2>
+              <p>Getting policies trained in simulation to work on the real robot.</p>
+            </td></tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="08-dynamics-randomization/"><span class="papertitle">Dynamics Randomization</span></a>
+                <br><em>Peng et al., ICRA 2018</em>
+                <br>Train across many simulated physics so reality is just one more sample.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="09-asymmetric-actor-critic/"><span class="papertitle">Asymmetric Actor-Critic</span></a>
+                <br><em>Pinto et al., RSS 2018</em>
+                <br>A critic that sees the true state teaches an actor that only sees pixels.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="07-rialto/"><span class="papertitle">RialTo</span></a>
+                <br><em>Torne et al., RSS 2024</em>
+                <br>Real-to-sim-to-real: build a digital twin, fix the policy with RL, bring it home.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="10-sim2real-exploration/"><span class="papertitle">Sim-to-Real Exploration</span></a>
+                <br><em>Wagenmaker et al., NeurIPS 2024</em>
+                <br>Use the simulator to learn how to explore, not what to do.
+              </td>
+            </tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr><td style="padding:16px 16px 4px;width:100%;vertical-align:middle">
+              <h2>World models</h2>
+              <p>Learned simulators you can act in, and models that imagine the future while acting.</p>
+            </td></tr>
+          </tbody></table>
+          <table style="width:100%;border:0px;border-spacing:0px;border-collapse:separate;margin-right:auto;margin-left:auto;"><tbody>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="13-genie/"><span class="papertitle">Genie</span></a>
+                <br><em>Bruce et al., ICML 2024 (+ Genie 2-4)</em>
+                <br>Google DeepMind&#x27;s playable world model, learned from video with latent actions.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 16px;vertical-align:top">
+                <a href="14-world-action-models/"><span class="papertitle">World Action Models</span></a>
+                <br><em>Ye et al., 2026 (DreamZero)</em>
+                <br>Predict the future video and the actions together.
+              </td>
+            </tr>
+          </tbody></table>
+          <p style="text-align:right;font-size:small;padding:16px;">
+            Design adapted from <a href="https://github.com/jonbarron/jonbarron_website">Jon Barron's website</a>.
+          </p>
+        </td>
+      </tr>
+    </tbody></table>
+  </body>
+</html>

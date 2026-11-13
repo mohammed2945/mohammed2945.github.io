@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Illustrated World Action Models</title>
+<meta name="description" content="How DreamZero turns a 14B video diffusion model into a robot policy that imagines the next 1.6 seconds of video and reads its actions off that imagined future, from the math of flow matching to real-time 7 Hz control.">
+<style>
+/* Layout: one calm reading column (like the Illustrated Transformer), figures centered between paragraphs. */
+:root {
+  --bg: #ffffff;
+  --fg: #222222;
+  --fg2: #444444;
+  --muted: #6f6f6f;
+  --rule: #e6e6e6;
+  --link: #1f6fb2;
+  --code-bg: #f5f6f8;
+  --note-bg: #fbf7e6;
+  --note-line: #e3c766;
+  --deep-bg: #f2f6fc;
+  --deep-line: #8fb0da;
+  --key-line: #222222;
+  --p-green: #d9f2d0;  --s-green: #5e9e45;
+  --p-blue: #d6e6f7;   --s-blue: #3f7cc0;
+  --p-pink: #f9d6e2;   --s-pink: #c2547a;
+  --p-yellow: #fff1bf; --s-yellow: #b8901a;
+  --p-purple: #e4dcf5; --s-purple: #7d61b8;
+  --p-orange: #fde3c8; --s-orange: #d9772b;
+  --p-gray: #efefef;   --s-gray: #8a8a8a;
+  --m-blue: #2a66aa; --m-pink: #b23c66; --m-green: #3a7f27; --m-orange: #b85b14; --m-purple: #6447a8;
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+    --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+    --p-green: #1f3a1c;  --s-green: #86c86d;
+    --p-blue: #1b2c42;   --s-blue: #78aee6;
+    --p-pink: #3d1c29;   --s-pink: #e48aab;
+    --p-yellow: #3a3214; --s-yellow: #e3c25a;
+    --p-purple: #2b2340; --s-purple: #a98fe0;
+    --p-orange: #3d2814; --s-orange: #eba15e;
+    --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+    --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131518; --fg: #e3e3e3; --fg2: #c4c4c4; --muted: #9a9a9a; --rule: #2c3036; --link: #7db4ec;
+  --code-bg: #1d2026; --note-bg: #2a2614; --note-line: #8a7426; --deep-bg: #172030; --deep-line: #4f74a6; --key-line: #d0d0d0;
+  --p-green: #1f3a1c;  --s-green: #86c86d;
+  --p-blue: #1b2c42;   --s-blue: #78aee6;
+  --p-pink: #3d1c29;   --s-pink: #e48aab;
+  --p-yellow: #3a3214; --s-yellow: #e3c25a;
+  --p-purple: #2b2340; --s-purple: #a98fe0;
+  --p-orange: #3d2814; --s-orange: #eba15e;
+  --p-gray: #2a2c30;   --s-gray: #9a9a9a;
+  --m-blue: #8cbff2; --m-pink: #f08fb2; --m-green: #92d47a; --m-orange: #f0a866; --m-purple: #b9a0f0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 18px/1.62 var(--font);
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.site {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.site-inner { max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+.site-name { font-weight: 700; color: var(--fg); font-size: 17px; }
+.site-tag { color: var(--muted); font-size: 14px; }
+
+main {
+  padding-block: 8px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+article { max-width: 760px; margin: 0 auto; }
+
+h1, h2, h3, h4 { font-family: var(--font); color: var(--fg); font-weight: 700; text-wrap: balance; }
+h1 { font-size: 32px; line-height: 1.25; margin: 28px 0 6px; }
+h2 { font-size: 25px; line-height: 1.3; margin: 2.3em 0 0.5em; }
+h3 { font-size: 20px; line-height: 1.35; margin: 1.8em 0 0.4em; }
+h4 { font-size: 17px; margin: 1.4em 0 0.3em; }
+p { margin: 15px 0; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 6px 0; }
+strong { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.post-date { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.paper-card { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 12px; font-size: 16px; color: var(--fg2); }
+.paper-card p { margin: 4px 0; }
+
+.toc { font-size: 16px; }
+.toc ol { margin: 6px 0; }
+.toc li { margin: 2px 0; }
+
+.part {
+  margin: 3.2em 0 -1.4em;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+figure { margin: 26px 0; text-align: center; }
+figure svg, figure video, figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+figure video { width: 100%; border-radius: 6px; border: 1px solid var(--rule); background: #ffffff; }
+figcaption { max-width: 640px; margin: 8px auto 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: 560px; }
+
+/* SVG diagram kit: use these classes so figures follow the theme. */
+.diagram text { fill: var(--fg); font-family: var(--font); font-size: 15px; }
+.diagram .t-sm { font-size: 12.5px; }
+.diagram .t-lg { font-size: 18px; font-weight: 700; }
+.diagram .t-muted { fill: var(--muted); }
+.diagram .t-mono { font-family: var(--mono); font-size: 13px; }
+.diagram .ln { stroke: var(--fg2); stroke-width: 1.6; fill: none; }
+.diagram .ln-muted { stroke: var(--muted); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+.diagram .ln-thick { stroke: var(--fg2); stroke-width: 2.6; fill: none; }
+.diagram .dot { fill: var(--fg2); }
+.diagram .ink { fill: var(--fg); }
+.diagram .none { fill: none; }
+.f-green  { fill: var(--p-green);  stroke: var(--s-green);  stroke-width: 1.6; }
+.f-blue   { fill: var(--p-blue);   stroke: var(--s-blue);   stroke-width: 1.6; }
+.f-pink   { fill: var(--p-pink);   stroke: var(--s-pink);   stroke-width: 1.6; }
+.f-yellow { fill: var(--p-yellow); stroke: var(--s-yellow); stroke-width: 1.6; }
+.f-purple { fill: var(--p-purple); stroke: var(--s-purple); stroke-width: 1.6; }
+.f-orange { fill: var(--p-orange); stroke: var(--s-orange); stroke-width: 1.6; }
+.f-gray   { fill: var(--p-gray);   stroke: var(--s-gray);   stroke-width: 1.6; }
+.s-green { stroke: var(--s-green); fill: none; stroke-width: 2; }
+.s-blue { stroke: var(--s-blue); fill: none; stroke-width: 2; }
+.s-pink { stroke: var(--s-pink); fill: none; stroke-width: 2; }
+.s-orange { stroke: var(--s-orange); fill: none; stroke-width: 2; }
+.s-purple { stroke: var(--s-purple); fill: none; stroke-width: 2; }
+.s-yellow { stroke: var(--s-yellow); fill: none; stroke-width: 2; }
+.d-green { fill: var(--s-green); } .d-blue { fill: var(--s-blue); } .d-pink { fill: var(--s-pink); }
+.d-orange { fill: var(--s-orange); } .d-purple { fill: var(--s-purple); } .d-yellow { fill: var(--s-yellow); }
+.arrowhead { fill: var(--fg2); }
+
+/* Colored math: \class{m-blue}{x} inside TeX. */
+.m-blue { color: var(--m-blue); } .m-pink { color: var(--m-pink); } .m-green { color: var(--m-green); }
+.m-orange { color: var(--m-orange); } .m-purple { color: var(--m-purple); }
+/* Same colors for words in prose that name a colored quantity. */
+.w-blue { color: var(--m-blue); font-weight: 700; } .w-pink { color: var(--m-pink); font-weight: 700; }
+.w-green { color: var(--m-green); font-weight: 700; } .w-orange { color: var(--m-orange); font-weight: 700; }
+.w-purple { color: var(--m-purple); font-weight: 700; }
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+mjx-container { color: var(--fg); }
+
+.note, .analogy, .deeper, .recap {
+  border-left: 4px solid var(--note-line);
+  background: var(--note-bg);
+  padding: 10px 16px;
+  margin: 22px 0;
+  border-radius: 0 6px 6px 0;
+}
+.note > :first-child, .analogy > :first-child, .deeper > :first-child, .recap > :first-child { margin-top: 0; }
+.note > :last-child, .analogy > :last-child, .deeper > :last-child, .recap > :last-child { margin-bottom: 0; }
+.deeper { border-left-color: var(--deep-line); background: var(--deep-bg); }
+.recap { border-left-color: var(--s-green); background: transparent; border: 1px solid var(--rule); border-left: 4px solid var(--s-green); }
+.label { display: block; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+.keyeq { border: 1.5px solid var(--key-line); border-radius: 8px; padding: 6px 14px; margin: 24px 0; }
+.keyeq .label { margin-top: 6px; }
+
+ol.deriv { counter-reset: step; list-style: none; padding-left: 0; margin: 18px 0; }
+ol.deriv > li { counter-increment: step; position: relative; padding-left: 2.4em; margin: 14px 0; }
+ol.deriv > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 0.15em;
+  width: 1.7em; height: 1.7em; border-radius: 50%;
+  background: var(--p-blue); border: 1.5px solid var(--s-blue);
+  font-size: 14px; font-weight: 700; text-align: center; line-height: 1.6em; color: var(--fg);
+}
+ol.deriv .why { color: var(--fg2); font-size: 16.5px; margin: 4px 0 0; }
+ol.deriv mjx-container[display="true"] { margin: 0.15em 0 !important; }
+
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { font-family: var(--mono); font-size: 14px; line-height: 1.5; background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.algo { border: 1px solid var(--rule); }
+
+.table-wrap { overflow-x: auto; margin: 22px 0; }
+table { border-collapse: collapse; font-size: 15.5px; width: 100%; }
+th, td { border-bottom: 1px solid var(--rule); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { font-weight: 700; border-bottom: 2px solid var(--fg2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.qa dt { font-weight: 700; margin-top: 12px; }
+.qa dd { margin: 4px 0 0 0; color: var(--fg2); }
+
+ol.refs { font-size: 15.5px; }
+ol.refs li { margin: 6px 0; }
+
+footer.post-foot { max-width: 760px; margin: 48px auto 0; border-top: 1px solid var(--rule); padding-top: 14px; color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  h1 { font-size: 27px; }
+  h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<script>
+window.MathJax = {
+  tex: {
+    inlineMath: [['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: {'[+]': ['html']}
+  },
+  svg: { fontCache: 'global' },
+  options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" defer></script>
+
+<!-- Shared arrowheads for every inline SVG on the page: marker-end="url(#ah)" or url(#ah-muted). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="ah-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path style="fill: var(--muted)" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+</svg>
+
+<header class="site">
+  <div class="site-inner">
+    <a class="site-name" href="/readings/">Illustrated Robot Learning</a>
+    <span class="site-tag">Robot learning papers, from analogy to derivation</span>
+  </div>
+</header>
+
+<main>
+<article>
+
+<h1>The Illustrated World Action Models</h1>
+<p class="post-date">Paper: Ye, Ge, Zheng, Gao, Yu, Kurian et al., NVIDIA, "World Action Models are Zero-shot Policies" (arXiv 2026) · <a href="https://arxiv.org/abs/2602.15922">arXiv</a> · context: Lu, Zhai et al., "World-Action Models for Robot Learning and Control: A Survey" (arXiv 2026) · <a href="https://arxiv.org/abs/2609.16074">arXiv</a></p>
+
+<p>Ask a robot policy trained on pick-and-place to "untie the shoelace" and it will usually do the one thing it knows: reach for the shoe and try to pick it up. Today's Vision-Language-Action models (VLAs) understand the <em>words</em> of a new instruction very well, because they start from a vision-language model trained on the web. What they lack is a sense of <em>how the world moves</em>: what the laces will do when you pull on a loop, where a cart goes when you tug its handle. That knowledge is not in captioned images. It is in video.</p>
+
+<p>The DreamZero paper takes that observation literally. Instead of starting a robot policy from a vision-language model, it starts from a 14-billion-parameter <strong>video diffusion model</strong> (Wan2.1, trained to turn an image and a sentence into a video). It then teaches that model to generate two things at once: the next 1.6 seconds of camera video <em>and</em> the 1.6 seconds of motor commands that would produce it. The authors call this kind of model a <strong>World Action Model (WAM)</strong>. The actions are, in effect, read off an imagined future.</p>
+
+<p>The payoff in the paper is large. On tasks the robot never saw in training (untie shoelaces, take a hat off a mannequin, shake a hand), DreamZero reaches 39.5% average task progress on the AgiBot G1 robot, against 16.3% for the best pretrained VLA. A few minutes of video of a <em>human</em> doing a task lifts its score on that task without a single action label. And through a stack of engineering tricks, a 14B video model runs closed-loop at about 7 Hz.</p>
+
+<p>In this post we will build all of it from the ground up: first the math toolkit (tensors, latents, flow matching, attention, KV caches, inverse dynamics), then the model as a black box, then its insides, then every equation derived step by step, and finally the training recipe, the numbers, and where WAMs sit in the wider family of world models.</p>
+
+<div class="paper-card">
+  <p><strong>Reading guide.</strong> Part 0 teaches the math you need. Parts 1-2 build the idea from an analogy up. Part 3 derives every equation. Part 4 covers training, inference and results, then we zoom out to the whole WAM family using the 2026 survey.</p>
+  <p><strong>Notation colors.</strong> <span class="w-blue">blue</span> = video / observation latents, <span class="w-pink">pink</span> = actions, <span class="w-orange">orange</span> = noise, <span class="w-green">green</span> = the network, <span class="w-purple">purple</span> = velocities (what the network is trained to predict).</p>
+</div>
+
+<nav class="toc" aria-label="Contents">
+  <p><strong>Contents</strong></p>
+  <ol>
+    <li><a href="#primer">Part 0 · The math toolkit</a></li>
+    <li><a href="#high-level">Part 1 · A high-level look</a></li>
+    <li><a href="#open-box">Opening the box</a></li>
+    <li><a href="#three-ways">Three ways from pixels to motion</a></li>
+    <li><a href="#two-futures">Part 2 · One model, two futures</a></li>
+    <li><a href="#chunks">Chunks, not clips</a></li>
+    <li><a href="#closed-loop">Closing the loop with real frames</a></li>
+    <li><a href="#real-time">From 5.7 seconds to 150 milliseconds</a></li>
+    <li><a href="#data">Learning from messy, diverse data</a></li>
+    <li><a href="#math">Part 3 · The math, fully derived</a></li>
+    <li><a href="#training-inference">Part 4 · Training and inference, step by step</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#ablations">What the ablations teach</a></li>
+    <li><a href="#limitations">Limitations and open questions</a></li>
+    <li><a href="#landscape">The WAM family tree</a></li>
+    <li><a href="#connects">How it connects</a></li>
+    <li><a href="#go-forth">Go forth</a></li>
+    <li><a href="#references">References</a></li>
+  </ol>
+</nav>
+
+<p class="part">Part 0 · The math toolkit</p>
+<h2 id="primer">Before We Start: The Math You Need</h2>
+<p>DreamZero sits on top of a whole stack of ideas from generative modeling: video tensors, compressed latents, flow matching, transformers and their caches. None of them is hard on its own. We will go through them in order, each with an analogy, the definition, a tiny example you can check by hand, and a pointer to where it appears in the paper. If you already know a concept, skim its "Where it shows up here" line and move on.</p>
+
+<h3 id="primer-tensors">1. Images and videos are tensors</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A photo from the robot's head camera is a big spreadsheet with three sheets (red, green, blue). Each cell holds a brightness. A video is a flipbook of those spreadsheets.</p></div>
+<p>A color image of height \(H\) and width \(W\) is an array \(x \in \mathbb{R}^{H \times W \times 3}\): one number per pixel per color channel, usually scaled to \([-1, 1]\) before a network sees it. A video with \(T\) frames stacks them into \(x \in \mathbb{R}^{T \times H \times W \times 3}\). When we train on many videos at once we add a batch axis, giving the shape \((B, T, H, W, C)\). A <strong>tensor</strong> is just this kind of multi-axis array.</p>
+<p><strong>Tiny example.</strong> One 480 x 832 frame (the standard "480P" size of the Wan video models; DreamZero does not state its exact frame size) holds \(480 \cdot 832 \cdot 3 = 1{,}198{,}080\) numbers. DreamZero's longest visual context is 33 frames (Appendix C), so the raw context is \(33 \times 1{,}198{,}080 \approx 39.5\) million numbers. That is why nobody runs a diffusion model directly on pixels at this scale: we will compress first (concept 5).</p>
+<p><strong>Where it shows up here.</strong> Camera streams from the robot (several views glued side by side into one frame), the generated future video, and all the shapes in Part 2.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 210" role="img" aria-label="A video as a stack of frames, each frame a grid with three color channels">
+    <g>
+      <rect class="f-blue" x="60" y="40" width="150" height="110" rx="4"/>
+      <rect class="f-blue" x="75" y="52" width="150" height="110" rx="4"/>
+      <rect class="f-blue" x="90" y="64" width="150" height="110" rx="4"/>
+      <line class="ln-muted" x1="90" y1="100" x2="240" y2="100"/>
+      <line class="ln-muted" x1="90" y1="137" x2="240" y2="137"/>
+      <line class="ln-muted" x1="140" y1="64" x2="140" y2="174"/>
+      <line class="ln-muted" x1="190" y1="64" x2="190" y2="174"/>
+      <text x="165" y="195" text-anchor="middle" class="t-sm">T frames, each H x W x 3</text>
+      <text x="40" y="30" class="t-sm t-muted">time</text>
+      <line class="ln" x1="45" y1="38" x2="85" y2="58" marker-end="url(#ah)"/>
+    </g>
+    <line class="ln" x1="265" y1="110" x2="345" y2="110" marker-end="url(#ah)"/>
+    <text x="305" y="100" text-anchor="middle" class="t-sm">flatten</text>
+    <g>
+      <rect class="f-yellow" x="360" y="80" width="300" height="56" rx="6"/>
+      <text x="510" y="104" text-anchor="middle" class="t-mono">shape (B, T, H, W, C)</text>
+      <text x="510" y="124" text-anchor="middle" class="t-sm">e.g. (1, 33, 480, 832, 3)</text>
+      <text x="510" y="160" text-anchor="middle" class="t-sm t-muted">about 39.5 million numbers per clip</text>
+    </g>
+  </svg>
+  <figcaption>A video is a stack of image grids. Thirty-three frames of 480P video are already tens of millions of numbers, so the model works in a compressed latent space instead.</figcaption>
+</figure>
+
+<h3 id="primer-prob">2. Probability, conditioning, the chain rule and expectation</h3>
+<div class="analogy"><span class="label">Analogy</span><p>"Will the cup move?" depends on "did the gripper push it?". Conditioning is asking a question <em>after</em> you have been told part of the answer.</p></div>
+<p>A <strong>joint distribution</strong> \(p(x, y)\) gives the probability of seeing \(x\) and \(y\) together. The <strong>conditional</strong> \(p(y \mid x)\) is the distribution of \(y\) once \(x\) is known, defined by \(p(y \mid x) = p(x, y) / p(x)\). Rearranging gives the <strong>chain rule</strong>, which works for any number of variables and any extra condition \(c\):</p>
+$$ p(x, y \mid c) = p(x \mid c)\, p(y \mid x, c). $$
+<p>The <strong>expectation</strong> of a function \(f\) under a distribution is its probability-weighted average, \(\mathbb{E}_{x \sim p}[f(x)] = \sum_x p(x) f(x)\) (an integral for continuous \(x\)). The <strong>conditional expectation</strong> \(\mathbb{E}[Y \mid X = x]\) is the average of \(Y\) over only those cases where \(X = x\).</p>
+<p><strong>Tiny example.</strong> Say a robot pushes with probability \(p(\text{push}) = 0.6\), and if it pushes the cup moves with probability \(p(\text{moves} \mid \text{push}) = 0.9\). The chain rule gives \(p(\text{push}, \text{moves}) = 0.6 \times 0.9 = 0.54\). Read the other way: given a video where the cup moved, the action "push" becomes very likely. That reverse question is exactly what an inverse dynamics model answers (concept 11).</p>
+<p><strong>Where it shows up here.</strong> Eq. (1) splits DreamZero's joint distribution over future video and actions with the chain rule; every loss in the paper is an expectation.</p>
+
+<h3 id="primer-gauss">3. Gaussian noise and straight-line mixing</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Take a sharp photo and a photo of pure TV static. A slider blends them: at one end you see only static, at the other only the photo, and in between a foggy mix.</p></div>
+<p>The <strong>Gaussian</strong> (normal) distribution with mean \(\mu\) and variance \(\sigma^2\) has density</p>
+$$ p(x) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\!\left(-\frac{(x-\mu)^2}{2\sigma^2}\right). $$
+<p>The <strong>standard normal</strong> \(\mathcal{N}(0, I)\) has mean zero and identity covariance: every coordinate is an independent bell curve centered at 0 with variance 1. Sampling a tensor of "static" means drawing each entry from it. A <strong>linear interpolation</strong> between a noise sample \(\class{m-orange}{x_0}\) and a clean sample \(\class{m-blue}{x_1}\) is</p>
+$$ x_t = t\,\class{m-blue}{x_1} + (1 - t)\,\class{m-orange}{x_0}, \qquad t \in [0, 1]. $$
+<p>At \(t = 0\) it is pure <span class="w-orange">noise</span>, at \(t = 1\) it is clean data. Note the direction: in DreamZero, <strong>small \(t\) means noisy, large \(t\) means clean</strong>. Some papers (and some earlier posts in this series) use the reverse convention, so watch for it.</p>
+<p><strong>Tiny example.</strong> Clean value \(x_1 = 2\), noise draw \(x_0 = -1\). At \(t = 0.25\): \(x_t = 0.25 \cdot 2 + 0.75 \cdot (-1) = -0.25\). At \(t = 0.75\): \(x_t = 1.5 - 0.25 = 1.25\). As \(t\) grows the point slides along a straight line from \(-1\) to \(2\).</p>
+<p><strong>Where it shows up here.</strong> Eq. (2) builds noisy video latents and noisy actions exactly this way.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="A standard normal bell curve on the left, and a straight line from a noise sample to a clean sample on the right">
+    <line class="ln" x1="30" y1="180" x2="310" y2="180"/>
+    <path class="s-orange" d="M30,179 C90,178 120,170 140,140 C155,110 160,60 170,60 C180,60 185,110 200,140 C220,170 250,178 310,179"/>
+    <line class="ln-muted" x1="170" y1="60" x2="170" y2="180"/>
+    <text x="170" y="198" text-anchor="middle" class="t-sm">0</text>
+    <text x="110" y="198" text-anchor="middle" class="t-sm">-1</text>
+    <text x="230" y="198" text-anchor="middle" class="t-sm">+1</text>
+    <text x="170" y="40" text-anchor="middle" class="t-sm">noise ~ N(0, 1)</text>
+    <circle class="d-orange" cx="110" cy="180" r="5"/>
+    <line class="ln" x1="380" y1="180" x2="680" y2="180"/>
+    <text x="400" y="198" text-anchor="middle" class="t-sm">-1</text>
+    <text x="500" y="198" text-anchor="middle" class="t-sm">0</text>
+    <text x="600" y="198" text-anchor="middle" class="t-sm">1</text>
+    <text x="650" y="198" text-anchor="middle" class="t-sm">1.5</text>
+    <circle class="d-orange" cx="400" cy="150" r="7"/>
+    <text x="400" y="132" text-anchor="middle" class="t-sm">x0 (t = 0)</text>
+    <circle class="d-blue" cx="680" cy="150" r="7"/>
+    <text x="672" y="132" text-anchor="middle" class="t-sm">x1 = 2 (t = 1)</text>
+    <line class="ln" x1="408" y1="150" x2="670" y2="150" marker-end="url(#ah)"/>
+    <circle class="dot" cx="475" cy="150" r="5"/>
+    <text x="475" y="172" text-anchor="middle" class="t-sm">t = 0.25</text>
+    <circle class="dot" cx="625" cy="150" r="5"/>
+    <text x="625" y="172" text-anchor="middle" class="t-sm">t = 0.75</text>
+    <text x="540" y="95" text-anchor="middle" class="t-sm t-muted">x_t = t x1 + (1 - t) x0</text>
+  </svg>
+  <figcaption>Left: the standard normal, where every noise sample comes from. Right: the straight path from a noise draw (\(-1\)) to a clean value (\(2\)); the dots are the worked example at \(t = 0.25\) and \(t = 0.75\).</figcaption>
+</figure>
+
+<h3 id="primer-mse">4. Squared error, gradient descent, and why regression learns the average</h3>
+<div class="analogy"><span class="label">Analogy</span><p>If half your colleagues say the meeting is at 1 pm and half say 3 pm, the single guess that is "least wrong" in squared minutes is 2 pm. Squared error always pulls a guess to the average of what it could be.</p></div>
+<p>We train networks by picking a <strong>loss</strong> and following its <strong>gradient</strong> downhill. For a prediction \(f\) and a random target \(Y\), the mean squared error is \(\mathbb{E}[(f - Y)^2]\). Its derivative with respect to \(f\) is \(2(f - \mathbb{E}[Y])\), which is zero only at \(f = \mathbb{E}[Y]\). If the prediction is allowed to depend on an input \(x\), the same argument at each \(x\) gives the key fact:</p>
+$$ \arg\min_{f}\; \mathbb{E}\big[(f(X) - Y)^2\big] \;=\; \mathbb{E}[\,Y \mid X = x\,] \quad \text{for every } x. $$
+<p>A <strong>gradient descent</strong> step with learning rate \(\eta\) updates parameters \(\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}\).</p>
+<p><strong>Tiny example.</strong> Targets are 1 or 3 with probability 0.5 each, so \(\mathbb{E}[Y] = 2\). The loss at \(f = 2\) is \(0.5 \cdot 1 + 0.5 \cdot 1 = 1\); at \(f = 1.5\) it is \(0.5 \cdot 0.25 + 0.5 \cdot 2.25 = 1.25\), worse. Starting from \(f = 0\) with \(\eta = 0.25\): the gradient is \(2(0 - 2) = -4\), so one step gives \(f = 0 + 0.25 \cdot 4 = 1\), halfway to the answer.</p>
+<p><strong>Where it shows up here.</strong> The flow matching loss (Eq. 3) is a squared error, so the network learns an <em>average</em> velocity. This fact also explains why one-step sampling blurs things and why DreamZero-Flash needs a special training schedule (Part 3).</p>
+
+<h3 id="primer-vae">5. Autoencoders, VAEs and latent spaces</h3>
+<div class="analogy"><span class="label">Analogy</span><p>An architect does not mail you a building; she mails blueprints. A good blueprint is far smaller than the building yet lets a builder reconstruct it. A latent is the blueprint of an image.</p></div>
+<p>An <strong>autoencoder</strong> has an encoder \(E\) that maps data \(x\) to a smaller <strong>latent</strong> \(z = E(x)\) and a decoder \(D\) that maps back, \(\hat{x} = D(z)\), trained so \(\hat{x} \approx x\). A <strong>variational autoencoder (VAE)</strong> makes the encoder output a distribution, typically a Gaussian with mean \(\mu(x)\) and standard deviation \(\sigma(x)\), samples \(z = \mu + \sigma \odot \epsilon\) with \(\epsilon \sim \mathcal{N}(0, I)\), and adds a penalty that keeps that distribution close to \(\mathcal{N}(0, I)\). Its loss is a reconstruction error plus a KL divergence; for one latent coordinate</p>
+$$ D_{\mathrm{KL}}\big(\mathcal{N}(\mu, \sigma^2)\,\Vert\,\mathcal{N}(0, 1)\big) = \tfrac{1}{2}\big(\mu^2 + \sigma^2 - 1 - \log \sigma^2\big). $$
+<p>The KL term makes the latent space smooth and well scaled, which is what a diffusion model running inside it needs.</p>
+<p><strong>Tiny example.</strong> With \(\mu = 0.5, \sigma = 1\): \(\tfrac12(0.25 + 1 - 1 - 0) = 0.125\). With \(\mu = 0, \sigma = 1\) the KL is exactly 0. For video, the Wan VAE (per the Wan technical report) shrinks each frame 8x in height and width into 16 channels, and groups 4 frames into one <strong>latent frame</strong>, keeping the very first frame on its own. A 480 x 832 x 3 frame (1.2 M numbers) becomes 60 x 104 x 16 (about 0.1 M), and 33 raw frames become \(1 + 32/4 = 9\) latent frames. That is consistent with DreamZero's appendix, which equates its maximum context of 8 latent frames (4 chunks of 2) with 33 raw frames: the first frame plus \(8 \times 4 = 32\) more.</p>
+<p><strong>Where it shows up here.</strong> DreamZero keeps Wan's VAE <em>frozen</em> and does all its denoising on <span class="w-blue">video latents</span> \(\mathbf{z}\), never on pixels.</p>
+
+<h3 id="primer-flow">6. Diffusion and flow matching: learning to walk from noise to data</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Imagine a field of little arrows painted on the floor of a room. Drop a marble anywhere (a random noise sample), let it roll along the arrows for one second, and it always ends up somewhere on a "realistic data" shelf. Flow matching is the art of painting those arrows.</p></div>
+<p>A <strong>diffusion model</strong> generates data by starting from pure noise and removing it step by step. <strong>Flow matching</strong> is the cleanest modern way to set this up. We want a <strong>velocity field</strong> \(u(x, t)\) such that solving the ordinary differential equation (ODE)</p>
+$$ \frac{dx}{dt} = u(x, t), \qquad x(0) = \class{m-orange}{x_0} \sim \mathcal{N}(0, I), $$
+<p>from \(t = 0\) to \(t = 1\) carries noise to samples from the data distribution. We do not know that field, but we can build training pairs for it. Pick a clean sample \(\class{m-blue}{x_1}\), a noise sample \(\class{m-orange}{x_0}\), and a time \(t\), and form the straight-line mix \(x_t = t\,x_1 + (1-t)\,x_0\) from concept 3. Along that line the position changes at the constant rate</p>
+$$ \frac{d x_t}{dt} = \class{m-blue}{x_1} - \class{m-orange}{x_0}. $$
+<p>So we train a <span class="w-green">network</span> \(u_\theta(x_t, t)\) to predict that <span class="w-purple">velocity</span> with a squared error:</p>
+$$ \mathcal{L}_{\text{FM}}(\theta) = \mathbb{E}_{t,\, x_0,\, x_1}\Big[\big\lVert \class{m-green}{u_\theta(x_t, t)} - (\class{m-blue}{x_1} - \class{m-orange}{x_0}) \big\rVert^2\Big]. $$
+<p>Many different \((x_0, x_1)\) pairs pass through the same point \(x_t\), so by concept 4 the network learns their <em>average</em> velocity, \(\mathbb{E}[x_1 - x_0 \mid x_t]\). That averaged field is exactly the one whose ODE moves the whole noise cloud onto the whole data cloud (we prove it in Part 3). To generate, we integrate the ODE with <strong>Euler steps</strong>: with step size \(\Delta = 1/N\),</p>
+$$ x_{t + \Delta} = x_t + \Delta \cdot u_\theta(x_t, t). $$
+<p><strong>Tiny example.</strong> Suppose the data is always the single value \(x_1 = 2\). Then for any point on a path, \(x_0 = (x_t - 2t)/(1-t)\) and the true velocity is \(2 - x_0 = (2 - x_t)/(1 - t)\). Start at \(x_0 = -1\) with two Euler steps (\(\Delta = 0.5\)). At \(t=0\): \(u = (2 - (-1))/1 = 3\), so \(x_{0.5} = -1 + 0.5 \cdot 3 = 0.5\). At \(t = 0.5\): \(u = (2 - 0.5)/0.5 = 3\), so \(x_1 = 0.5 + 1.5 = 2\). We land exactly on the data, because the paths are straight. Now make the data two-valued, \(x_1 \in \{-1, +1\}\) with equal odds. At \(t = 0\) the noise tells us nothing about which endpoint we are heading to, so the average velocity is \(\mathbb{E}[x_1] - x_0 = -x_0\), and a <em>single</em> Euler step of size 1 lands at \(x_0 + (-x_0) = 0\): the blurry average of the two modes, which is not a valid sample. Keep this in mind; it is the whole story behind DreamZero-Flash.</p>
+<p><strong>Where it shows up here.</strong> DreamZero's training loss (Eq. 3) is a flow matching loss over video latents and actions at once, and its inference loop (Algorithm 2) is a few Euler-style solver steps.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 260" role="img" aria-label="Straight training paths from noise points on the left to data points on the right, and an Euler integration with two steps">
+    <text x="90" y="24" text-anchor="middle" class="t-sm">t = 0 (noise)</text>
+    <text x="600" y="24" text-anchor="middle" class="t-sm">t = 1 (data)</text>
+    <line class="ln-muted" x1="90" y1="34" x2="90" y2="240"/>
+    <line class="ln-muted" x1="600" y1="34" x2="600" y2="240"/>
+    <circle class="d-orange" cx="90" cy="60" r="6"/>
+    <circle class="d-orange" cx="90" cy="110" r="6"/>
+    <circle class="d-orange" cx="90" cy="165" r="6"/>
+    <circle class="d-orange" cx="90" cy="215" r="6"/>
+    <circle class="d-blue" cx="600" cy="80" r="7"/>
+    <circle class="d-blue" cx="600" cy="195" r="7"/>
+    <line class="s-purple" x1="96" y1="60" x2="592" y2="80"/>
+    <line class="s-purple" x1="96" y1="110" x2="592" y2="195"/>
+    <line class="s-purple" x1="96" y1="165" x2="592" y2="80"/>
+    <line class="s-purple" x1="96" y1="215" x2="592" y2="195"/>
+    <text x="345" y="40" text-anchor="middle" class="t-sm t-muted">training: straight lines, target velocity = x1 - x0</text>
+    <path class="ln-thick" d="M90,215 L345,170 L600,195" marker-end="url(#ah)"/>
+    <circle class="dot" cx="345" cy="170" r="5"/>
+    <text x="345" y="232" text-anchor="middle" class="t-sm">sampling: Euler steps follow the learned (average) velocity</text>
+  </svg>
+  <figcaption>Flow matching in one picture. During training each noise point is paired with a data point and the network regresses the straight-line velocity (purple). Because lines cross, it learns their average. At sampling time we follow that averaged field with a few Euler steps (thick black).</figcaption>
+</figure>
+
+<h3 id="primer-cfg">7. Conditional generation and classifier-free guidance</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Ask a sketch artist for "a mug" and you get a generic mug. Ask for "a mug, and really make it a <em>red enamel camping</em> mug" and they exaggerate exactly the part your words changed.</p></div>
+<p>A <strong>conditional</strong> generator takes extra inputs \(c\) (a sentence, an image) and learns \(u_\theta(x_t, t, c)\). If during training we sometimes replace \(c\) with an empty "null" condition \(\varnothing\), the same network also learns an unconditional field \(u_\theta(x_t, t, \varnothing)\). <strong>Classifier-free guidance (CFG)</strong> then extrapolates from the unconditional toward the conditional prediction with a scale \(s\):</p>
+$$ u_{\text{cfg}} = u_\theta(x_t, t, \varnothing) + s\,\big(u_\theta(x_t, t, c) - u_\theta(x_t, t, \varnothing)\big). $$
+<p>\(s = 1\) gives the plain conditional model; \(s > 1\) pushes samples to follow the condition more strongly. The cost: <strong>two network evaluations per step</strong>.</p>
+<p><strong>Tiny example.</strong> If \(u(\varnothing) = 0.2\) and \(u(c) = 0.5\), then with \(s = 3\): \(0.2 + 3 \cdot 0.3 = 1.1\). The "what the instruction adds" part (0.3) is tripled.</p>
+<p><strong>Where it shows up here.</strong> DreamZero uses CFG at inference, and its first speed trick puts the two evaluations on two GPUs in parallel. The paper does not report the guidance scale or exactly which inputs are nulled.</p>
+
+<h3 id="primer-attn">8. Attention, and masks that decide who may look at whom</h3>
+<div class="analogy"><span class="label">Analogy</span><p>In a meeting, each person (token) asks a question (query), everyone holds up a name tag (key) and a note (value). You read the notes of the people whose tags best match your question. A mask is a seating rule: some people are not allowed to read some notes.</p></div>
+<p>A transformer layer turns a sequence of token vectors \(X \in \mathbb{R}^{n \times d}\) into queries \(Q = XW_Q\), keys \(K = XW_K\) and values \(V = XW_V\), then mixes values with</p>
+$$ \operatorname{Attn}(Q, K, V) = \operatorname{softmax}\!\left(\frac{QK^\top}{\sqrt{d}} + M\right) V, $$
+<p>where the softmax runs across each row and \(M\) is an <strong>attention mask</strong> with entries \(0\) (allowed) or \(-\infty\) (blocked; \(e^{-\infty} = 0\)). A <strong>causal</strong> mask lets token \(i\) see only tokens \(j \le i\). A <strong>block-causal</strong> mask does the same for groups of tokens: everything inside a block sees each other, and blocks see only earlier blocks.</p>
+<p><strong>Tiny example.</strong> One query \(q = 1\), two keys \(k_1 = 1, k_2 = 0\), values \(v_1 = 10, v_2 = 0\), with \(d = 1\). Scores are \(1\) and \(0\); softmax gives \(e/(e+1) = 0.731\) and \(0.269\); the output is \(7.31\). If the mask blocks token 2, the weights become \(1\) and \(0\) and the output is \(10\).</p>
+<p><strong>Where it shows up here.</strong> DreamZero trains with a block-causal mask over chunks of video and action tokens (Fig. 14 of the paper, redrawn in Part 2).</p>
+
+<h3 id="primer-dit">9. Video diffusion transformers: video as a bag of space-time patches</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Cut a flipbook into little cubes, each a small square of a few consecutive pages. Lay all cubes in a line with a sticker saying where each came from (page, row, column). A transformer reads that line.</p></div>
+<p>A <strong>diffusion transformer (DiT)</strong> runs flow matching (or diffusion) with a transformer as the velocity network. For video, the latent tensor of shape \((T', H', W', C)\) is cut into small <strong>spatio-temporal patches</strong> (Wan uses 1 x 2 x 2: one latent frame, a 2 x 2 square). Each patch is flattened and linearly projected into a <strong>token</strong>, and each token gets a 3D position code for its (time, row, column). The noise level \(t\) enters every block by scaling and shifting its normalized activations (adaptive layer norm), and the text prompt enters through <strong>cross-attention</strong> to text-encoder tokens.</p>
+<p><strong>Tiny example.</strong> Using the illustrative 480 x 832 frame: one latent frame is 60 x 104, so 2 x 2 patches give \(30 \times 52 = 1{,}560\) tokens. A DreamZero chunk has 2 latent frames, so \(3{,}120\) video tokens, and a full context of 9 latent frames would be \(14{,}040\) tokens. Self-attention compares every token with every other one, so its cost grows like \(n^2\): about \(2 \times 10^8\) query-key pairs per layer for 14,040 tokens.</p>
+<p><strong>Where it shows up here.</strong> The DreamZero backbone is the 14B DiT of Wan2.1-I2V-14B-480P, with all DiT blocks fine-tuned and a few small new encoders for actions and joint state.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="Latent frames are cut into two by two patches, each becoming a token in a long sequence">
+    <rect class="f-yellow" x="40" y="40" width="120" height="90"/>
+    <rect class="f-yellow" x="60" y="56" width="120" height="90"/>
+    <line class="ln-muted" x1="60" y1="86" x2="180" y2="86"/>
+    <line class="ln-muted" x1="60" y1="116" x2="180" y2="116"/>
+    <line class="ln-muted" x1="90" y1="56" x2="90" y2="146"/>
+    <line class="ln-muted" x1="120" y1="56" x2="120" y2="146"/>
+    <line class="ln-muted" x1="150" y1="56" x2="150" y2="146"/>
+    <rect class="f-orange" x="60" y="56" width="30" height="30"/>
+    <text x="110" y="172" text-anchor="middle" class="t-sm">latent frames (16 channels)</text>
+    <text x="110" y="190" text-anchor="middle" class="t-sm t-muted">one patch = 1 frame x 2 x 2</text>
+    <line class="ln" x1="200" y1="100" x2="270" y2="100" marker-end="url(#ah)"/>
+    <text x="235" y="90" text-anchor="middle" class="t-sm">project</text>
+    <g>
+      <rect class="f-orange" x="285" y="82" width="30" height="36" rx="3"/>
+      <rect class="f-yellow" x="320" y="82" width="30" height="36" rx="3"/>
+      <rect class="f-yellow" x="355" y="82" width="30" height="36" rx="3"/>
+      <rect class="f-yellow" x="390" y="82" width="30" height="36" rx="3"/>
+      <text x="440" y="106" class="t-sm">. . .</text>
+      <rect class="f-yellow" x="470" y="82" width="30" height="36" rx="3"/>
+      <rect class="f-pink" x="520" y="82" width="30" height="36" rx="3"/>
+      <rect class="f-pink" x="555" y="82" width="30" height="36" rx="3"/>
+      <text x="610" y="106" class="t-sm">. . .</text>
+    </g>
+    <text x="400" y="66" text-anchor="middle" class="t-sm">video tokens, each tagged (time, row, col)</text>
+    <text x="570" y="66" text-anchor="middle" class="t-sm">action tokens</text>
+    <rect class="f-green" x="285" y="140" width="350" height="44" rx="8"/>
+    <text x="460" y="167" text-anchor="middle">DiT blocks: self-attention + text cross-attention</text>
+    <line class="ln" x1="460" y1="120" x2="460" y2="138" marker-end="url(#ah)"/>
+  </svg>
+  <figcaption>A video DiT turns latent frames into a sequence of patch tokens. DreamZero appends action (and state) tokens to the same sequence, so one transformer processes both.</figcaption>
+</figure>
+
+<h3 id="primer-ar">10. Autoregressive generation, teacher forcing and the KV cache</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Writing a story one paragraph at a time, each paragraph conditioned on everything written so far. A KV cache is keeping your notes on the earlier paragraphs instead of rereading them from scratch every time.</p></div>
+<p><strong>Autoregressive</strong> models use the chain rule over a sequence, \(p(x_1, \dots, x_n) = \prod_{i} p(x_i \mid x_{\lt i})\), and generate one piece at a time. In <strong>teacher forcing</strong> training, the model always conditions on the <em>true</em> previous pieces, not its own guesses. That is efficient (all positions train in parallel with a causal mask) but creates a train-test gap: at test time the model conditions on its own outputs, so small errors can <strong>compound</strong>. A <strong>KV cache</strong> stores the keys and values of tokens already processed. With a causal mask, old tokens never look at new ones, so their keys and values never change, and a new chunk only needs to compute its own queries, keys and values and attend to the cache.</p>
+<p><strong>Tiny example.</strong> Four chunks of 3,120 tokens (12,480 total). Recomputing everything for the last chunk costs about \(12{,}480^2 \approx 1.6 \times 10^8\) query-key pairs per layer; with a cache only the new queries are needed, \(3{,}120 \times 12{,}480 \approx 3.9 \times 10^7\), four times fewer.</p>
+<p><strong>Where it shows up here.</strong> DreamZero is autoregressive over video chunks, trained with teacher forcing, and uses a KV cache at inference. Its twist: it fills the cache with <em>real</em> camera frames after each chunk, which removes the compounding-error problem.</p>
+
+<h3 id="primer-idm">11. Forward and inverse dynamics models</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Forward dynamics: "if I flick this light switch, what will the room look like?" Inverse dynamics: "here is a photo before and after; what did the hand just do?" The second question usually has one clear answer.</p></div>
+<p>A <strong>forward dynamics model</strong> predicts the next observation from the current one and an action, \(p(o_{t+1} \mid o_t, a_t)\). Dreamer-style world models (see the DreamerV3 post) are of this kind. An <strong>inverse dynamics model (IDM)</strong> predicts the action that connects two observations, \(p(a_t \mid o_t, o_{t+1})\). A <strong>policy</strong> predicts the action from the present and a goal or instruction, \(p(a_t \mid o_t, c)\).</p>
+<p><strong>Tiny example.</strong> The gripper is at \(x = 0.10\) m in one frame and \(0.13\) m in the next, one control tick (1/30 s) later. Any sensible IDM says "move +3 cm", a commanded velocity of 0.9 m/s. A policy asked "put the cup away" faces many valid choices (left hand or right, now or later). The IDM's problem is nearly deterministic and mostly about the robot's own body, while the policy's problem is multimodal and about the task.</p>
+<figure class="diagram">
+  <svg viewBox="0 0 700 210" role="img" aria-label="Three models compared: forward dynamics maps frame and action to next frame; inverse dynamics maps two frames to the action; a policy maps a frame and an instruction to an action">
+    <text x="20" y="45" class="t-sm">forward dynamics</text>
+    <rect class="f-blue" x="190" y="25" width="90" height="34" rx="6"/><text x="235" y="47" text-anchor="middle" class="t-sm">frame o_t</text>
+    <rect class="f-pink" x="290" y="25" width="90" height="34" rx="6"/><text x="335" y="47" text-anchor="middle" class="t-sm">action a_t</text>
+    <line class="ln" x1="385" y1="42" x2="470" y2="42" marker-end="url(#ah)"/>
+    <rect class="f-blue" x="475" y="25" width="110" height="34" rx="6"/><text x="530" y="47" text-anchor="middle" class="t-sm">frame o_t+1</text>
+    <text x="600" y="47" class="t-sm t-muted">(Dreamer)</text>
+    <text x="20" y="110" class="t-sm">inverse dynamics</text>
+    <rect class="f-blue" x="190" y="90" width="90" height="34" rx="6"/><text x="235" y="112" text-anchor="middle" class="t-sm">frame o_t</text>
+    <rect class="f-blue" x="290" y="90" width="90" height="34" rx="6"/><text x="335" y="112" text-anchor="middle" class="t-sm">frame o_t+1</text>
+    <line class="ln" x1="385" y1="107" x2="470" y2="107" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="475" y="90" width="110" height="34" rx="6"/><text x="530" y="112" text-anchor="middle" class="t-sm">action a_t</text>
+    <text x="600" y="112" class="t-sm t-muted">(nearly unique)</text>
+    <text x="20" y="175" class="t-sm">policy</text>
+    <rect class="f-blue" x="190" y="155" width="90" height="34" rx="6"/><text x="235" y="177" text-anchor="middle" class="t-sm">frame o_t</text>
+    <rect class="f-yellow" x="290" y="155" width="90" height="34" rx="6"/><text x="335" y="177" text-anchor="middle" class="t-sm">instruction c</text>
+    <line class="ln" x1="385" y1="172" x2="470" y2="172" marker-end="url(#ah)"/>
+    <rect class="f-pink" x="475" y="155" width="110" height="34" rx="6"/><text x="530" y="177" text-anchor="middle" class="t-sm">action a_t</text>
+    <text x="600" y="177" class="t-sm t-muted">(many options)</text>
+  </svg>
+  <figcaption>Same three quantities, three different questions. An IDM sees the outcome, so its answer is nearly pinned down; a policy must choose among many valid ways to do the task.</figcaption>
+</figure>
+
+<p><strong>Where it shows up here.</strong> Eq. (1) shows that a WAM is "video prediction times an IDM". The paper credits the data efficiency of DreamZero (30 minutes to adapt to a new robot) to the IDM part being easy to learn.</p>
+
+<h3 id="primer-chunks">12. Action chunks and normalized actions</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A pianist reads a whole bar ahead rather than one note at a time. An action chunk is one bar of motion.</p></div>
+<p>An <strong>action chunk</strong> is a block of \(H\) future actions \(a_{l:l+H}\) predicted at once and then executed (fully or partly) before predicting again; see the ACT and Diffusion Policy posts. Actions are usually <strong>normalized</strong> per dimension so all joints live on a similar scale. DreamZero uses <strong>relative joint positions</strong>, meaning targets expressed relative to the current joint state, and calls its actions "normalized" without saying which normalization.</p>
+<p><strong>Tiny example.</strong> On AgiBot G1 the chunk is \(H = 48\) steps at 30 Hz, so \(48 / 30 = 1.6\) s of motion. If a joint reads 0.50 rad and the target is 0.62 rad, the relative action is \(+0.12\) rad; under an (illustrative) min-max map from \([-0.3, 0.3]\) to \([-1, 1]\) it becomes \(0.12 / 0.3 = 0.4\).</p>
+<p><strong>Where it shows up here.</strong> Each DreamZero chunk pairs 2 latent frames with 48 actions (AgiBot) or 24 actions at 15 Hz (DROID Franka), both 1.6 s.</p>
+
+<h3 id="primer-beta">13. The Beta distribution</h3>
+<div class="analogy"><span class="label">Analogy</span><p>A loaded die for numbers between 0 and 1: you choose how strongly it favors the left end, the right end, or the middle.</p></div>
+<p>The <strong>Beta distribution</strong> on \([0, 1]\) has density \(p(\eta) = \eta^{\alpha-1}(1-\eta)^{\beta-1} / B(\alpha, \beta)\), where \(B(\alpha,\beta)\) is the normalizing constant, and mean \(\mathbb{E}[\eta] = \alpha/(\alpha + \beta)\). \(\operatorname{Beta}(1,1)\) is uniform; \(\alpha > \beta\) piles mass near 1.</p>
+<p><strong>Tiny example.</strong> For \(\operatorname{Beta}(7, 1)\), \(B(7,1) = 1/7\), so \(p(\eta) = 7\eta^6\) and \(\mathbb{E}[\eta] = 7/8 = 0.875\). The chance that \(\eta \gt 0.75\) is \(1 - 0.75^7 \approx 0.87\).</p>
+<p><strong>Where it shows up here.</strong> DreamZero-Flash draws its video noise level as \(1 - \eta\) with \(\eta \sim \operatorname{Beta}(7,1)\).</p>
+
+<h3 id="primer-cos">14. Cosine similarity</h3>
+<div class="analogy"><span class="label">Analogy</span><p>Two hikers can walk at different speeds; cosine similarity only asks whether they point the same way.</p></div>
+<p>For vectors \(u, v\), \(\cos(u, v) = \dfrac{u \cdot v}{\lVert u \rVert \lVert v \rVert} \in [-1, 1]\): 1 for the same direction, 0 for perpendicular, \(-1\) for opposite.</p>
+<p><strong>Tiny example.</strong> \(u = (1, 2), v = (2, 4)\): \(u \cdot v = 10\), \(\lVert u \rVert \lVert v \rVert = \sqrt{5}\sqrt{20} = 10\), so the cosine is 1. With \(v = (2, -1)\) the dot product is 0 and so is the cosine.</p>
+<p><strong>Where it shows up here.</strong> DreamZero's "DiT caching" skips network calls when successive predicted velocities point in nearly the same direction.</p>
+
+<div class="recap"><span class="label">Toolkit recap</span><ul>
+<li>Videos are huge tensors; a frozen VAE turns them into much smaller <span class="w-blue">latents</span>.</li>
+<li>Flow matching trains a <span class="w-green">network</span> to predict the straight-line <span class="w-purple">velocity</span> from <span class="w-orange">noise</span> to data; sampling follows it with Euler steps. Squared error makes it learn averages.</li>
+<li>A DiT treats video patches (and here, actions) as tokens; masks decide who attends to whom; a KV cache avoids recomputation.</li>
+<li>An inverse dynamics model reads the action off a pair of frames; it is a much easier problem than choosing what to do.</li>
+</ul></div>
+
+<p class="part">Part 1 · The big picture</p>
+<h2 id="high-level">A High-Level Look</h2>
+<p>Let's begin by treating DreamZero as a single black box sitting between the robot's sensors and its motors.</p>
+
+<div class="analogy"><span class="label">Analogy</span><p>Picture someone who has watched an enormous amount of video: people folding laundry, pulling carts, tying knots. Put them in a new body, tell them "take the hat off the mannequin", and before moving they picture the next second and a half: <em>my left hand rises, closes on the brim, lifts</em>. Their sense of their own body turns that mental movie into muscle commands. DreamZero works like this, with two important differences: the "mental movie" and the motor commands are produced <em>together</em> by one network rather than one after the other, and the movie is never used to search over alternatives. It is a single guess, refreshed every chunk.</p></div>
+
+<p>Every control cycle, three things go in:</p>
+<ul>
+  <li><strong>The language instruction</strong> \(\mathbf{c}\), for example "Pack the fruit into the bag".</li>
+  <li><strong>The visual history</strong> \(\class{m-blue}{\mathbf{o}_{0:l}}\): the current camera image plus up to a few seconds of past frames. When the robot has several cameras, all views are tiled into one big frame, so the video backbone needs no changes (Sec. 3.1).</li>
+  <li><strong>The proprioceptive state</strong> \(\mathbf{q}_l\): the robot's current joint readings.</li>
+</ul>
+<p>And two things come out:</p>
+<ul>
+  <li><strong>A predicted video</strong> \(\class{m-blue}{\mathbf{o}_{l:l+H}}\) of the next 1.6 seconds, as two latent frames (about eight camera frames at 5 FPS).</li>
+  <li><strong>An action chunk</strong> \(\class{m-pink}{\mathbf{a}_{l:l+H}}\) covering the same 1.6 seconds: on the AgiBot G1 bimanual mobile robot that is 48 steps of relative joint-position targets at 30 Hz.</li>
+</ul>
+<p>The robot executes the chunk, the cameras capture what <em>really</em> happened, and the box runs again. With all optimizations the paper reports a new chunk roughly every 150 ms, about 7 Hz (Sec. 3.2).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 250" role="img" aria-label="DreamZero as a black box: instruction, camera history and joint state go in; predicted video and an action chunk come out; the robot executes and new camera frames feed back">
+    <rect class="f-blue" x="20" y="30" width="160" height="44" rx="8"/>
+    <text x="100" y="57" text-anchor="middle" class="t-sm">"Pack the fruit"</text>
+    <rect class="f-blue" x="20" y="88" width="160" height="44" rx="8"/>
+    <text x="100" y="115" text-anchor="middle" class="t-sm">camera history</text>
+    <rect class="f-blue" x="20" y="146" width="160" height="44" rx="8"/>
+    <text x="100" y="173" text-anchor="middle" class="t-sm">joint state q</text>
+    <line class="ln" x1="182" y1="52" x2="262" y2="100" marker-end="url(#ah)"/>
+    <line class="ln" x1="182" y1="110" x2="262" y2="110" marker-end="url(#ah)"/>
+    <line class="ln" x1="182" y1="168" x2="262" y2="120" marker-end="url(#ah)"/>
+    <rect class="f-green" x="265" y="70" width="170" height="80" rx="10"/>
+    <text x="350" y="104" text-anchor="middle" class="t-lg">DreamZero</text>
+    <text x="350" y="126" text-anchor="middle" class="t-sm">14B World Action Model</text>
+    <line class="ln" x1="437" y1="96" x2="497" y2="70" marker-end="url(#ah)"/>
+    <line class="ln" x1="437" y1="124" x2="497" y2="150" marker-end="url(#ah)"/>
+    <rect class="f-yellow" x="500" y="40" width="180" height="50" rx="8"/>
+    <text x="590" y="62" text-anchor="middle" class="t-sm">future video, 1.6 s</text>
+    <text x="590" y="80" text-anchor="middle" class="t-sm t-muted">(2 latent frames)</text>
+    <rect class="f-pink" x="500" y="128" width="180" height="50" rx="8"/>
+    <text x="590" y="150" text-anchor="middle" class="t-sm">action chunk, 1.6 s</text>
+    <text x="590" y="168" text-anchor="middle" class="t-sm t-muted">(48 steps at 30 Hz)</text>
+    <rect class="f-gray" x="500" y="200" width="180" height="40" rx="8"/>
+    <text x="590" y="225" text-anchor="middle" class="t-sm">robot executes</text>
+    <line class="ln" x1="590" y1="180" x2="590" y2="198" marker-end="url(#ah)"/>
+    <path class="ln-muted" d="M500,220 L100,220 L100,192" marker-end="url(#ah-muted)"/>
+    <text x="300" y="214" text-anchor="middle" class="t-sm t-muted">new real frames come back</text>
+  </svg>
+  <figcaption>DreamZero as a black box. The yellow output (imagined video) is mostly a means to an end: at deployment the robot only executes the pink action chunk, and the next cycle starts from real camera frames.</figcaption>
+</figure>
+
+<p>The headline claim is in the paper's title: such a model is a <strong>zero-shot policy</strong>. Trained on about 500 hours of varied teleoperation on the AgiBot G1, it is evaluated directly, with no task-specific fine-tuning, in environments and with objects it never saw, and even on tasks whose <em>motion</em> never appeared in training.</p>
+
+<h2 id="open-box">Opening the Box</h2>
+<p>Now let's lift the lid. DreamZero is mostly a pretrained video generator with a handful of small additions. The authors' guiding rule (Sec. 3.1) is to "introduce minimal additional parameters" so the generalization of the video model survives.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 720 330" role="img" aria-label="DreamZero architecture: frozen VAE, text and image encoders, new state and action encoders feed a causal DiT that outputs video velocities and action velocities via an action decoder">
+    <text x="90" y="22" text-anchor="middle" class="t-sm t-muted">inputs</text>
+    <text x="300" y="22" text-anchor="middle" class="t-sm t-muted">encoders</text>
+    <text x="500" y="22" text-anchor="middle" class="t-sm t-muted">backbone</text>
+    <text x="650" y="22" text-anchor="middle" class="t-sm t-muted">outputs</text>
+    <rect class="f-blue" x="20" y="40" width="140" height="40" rx="6"/>
+    <text x="90" y="65" text-anchor="middle" class="t-sm">camera frames</text>
+    <rect class="f-blue" x="20" y="100" width="140" height="40" rx="6"/>
+    <text x="90" y="125" text-anchor="middle" class="t-sm">instruction text</text>
+    <rect class="f-blue" x="20" y="160" width="140" height="40" rx="6"/>
+    <text x="90" y="185" text-anchor="middle" class="t-sm">joint state q</text>
+    <rect class="f-orange" x="20" y="220" width="140" height="40" rx="6"/>
+    <text x="90" y="245" text-anchor="middle" class="t-sm">noisy action chunk</text>
+    <rect class="f-gray" x="225" y="40" width="150" height="40" rx="6"/>
+    <text x="300" y="58" text-anchor="middle" class="t-sm">VAE encoder</text>
+    <text x="300" y="73" text-anchor="middle" class="t-sm t-muted">frozen (+ image enc.)</text>
+    <rect class="f-gray" x="225" y="100" width="150" height="40" rx="6"/>
+    <text x="300" y="118" text-anchor="middle" class="t-sm">text encoder</text>
+    <text x="300" y="133" text-anchor="middle" class="t-sm t-muted">frozen</text>
+    <rect class="f-green" x="225" y="160" width="150" height="40" rx="6"/>
+    <text x="300" y="178" text-anchor="middle" class="t-sm">state encoder</text>
+    <text x="300" y="193" text-anchor="middle" class="t-sm t-muted">new, trained</text>
+    <rect class="f-green" x="225" y="220" width="150" height="40" rx="6"/>
+    <text x="300" y="238" text-anchor="middle" class="t-sm">action encoder</text>
+    <text x="300" y="253" text-anchor="middle" class="t-sm t-muted">new, trained</text>
+    <line class="ln" x1="162" y1="60" x2="223" y2="60" marker-end="url(#ah)"/>
+    <line class="ln" x1="162" y1="120" x2="223" y2="120" marker-end="url(#ah)"/>
+    <line class="ln" x1="162" y1="180" x2="223" y2="180" marker-end="url(#ah)"/>
+    <line class="ln" x1="162" y1="240" x2="223" y2="240" marker-end="url(#ah)"/>
+    <rect class="f-green" x="430" y="40" width="140" height="220" rx="12"/>
+    <text x="500" y="120" text-anchor="middle" class="t-lg">Causal</text>
+    <text x="500" y="142" text-anchor="middle" class="t-lg">DiT</text>
+    <text x="500" y="166" text-anchor="middle" class="t-sm">14B, from Wan2.1</text>
+    <text x="500" y="184" text-anchor="middle" class="t-sm">all blocks trained</text>
+    <rect class="f-yellow" x="450" y="205" width="100" height="38" rx="6"/>
+    <text x="500" y="229" text-anchor="middle" class="t-sm">KV cache</text>
+    <line class="ln" x1="377" y1="60" x2="428" y2="80" marker-end="url(#ah)"/>
+    <line class="ln" x1="377" y1="120" x2="428" y2="125" marker-end="url(#ah)"/>
+    <line class="ln" x1="377" y1="180" x2="428" y2="170" marker-end="url(#ah)"/>
+    <line class="ln" x1="377" y1="240" x2="428" y2="215" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="600" y="60" width="110" height="50" rx="6"/>
+    <text x="655" y="82" text-anchor="middle" class="t-sm">video</text>
+    <text x="655" y="99" text-anchor="middle" class="t-sm">velocity</text>
+    <rect class="f-green" x="600" y="160" width="110" height="40" rx="6"/>
+    <text x="655" y="178" text-anchor="middle" class="t-sm">action decoder</text>
+    <text x="655" y="193" text-anchor="middle" class="t-sm t-muted">new, trained</text>
+    <rect class="f-purple" x="600" y="230" width="110" height="50" rx="6"/>
+    <text x="655" y="252" text-anchor="middle" class="t-sm">action</text>
+    <text x="655" y="269" text-anchor="middle" class="t-sm">velocity</text>
+    <line class="ln" x1="572" y1="90" x2="598" y2="88" marker-end="url(#ah)"/>
+    <line class="ln" x1="572" y1="180" x2="598" y2="180" marker-end="url(#ah)"/>
+    <line class="ln" x1="655" y1="202" x2="655" y2="228" marker-end="url(#ah)"/>
+    <text x="360" y="310" text-anchor="middle" class="t-sm t-muted">noisy video latents enter the DiT next to the clean context; text enters by cross-attention</text>
+  </svg>
+  </div>
+  <figcaption>Inside DreamZero (after Fig. 4 of the paper). Gray parts come from Wan2.1 and stay frozen; green parts are trained. The only brand-new modules are the small state encoder, action encoder and action decoder. The DiT predicts a velocity for the video latents and, through the action decoder, for the action chunk.</figcaption>
+</figure>
+
+<p>Walking through it from left to right:</p>
+<ol>
+  <li><strong>VAE encoder (frozen).</strong> Camera frames are compressed into <span class="w-blue">video latents</span> \(\mathbf{z}\) by Wan's video VAE (concept 5). The image-to-video Wan model also has an image encoder for the first frame; the paper freezes it too.</li>
+  <li><strong>Text encoder (frozen).</strong> The instruction becomes a sequence of text features that the DiT reads through cross-attention.</li>
+  <li><strong>State encoder (new).</strong> Joint readings \(\mathbf{q}\) become tokens.</li>
+  <li><strong>Action encoder (new).</strong> The noisy action chunk becomes tokens that sit in the same sequence as the video tokens.</li>
+  <li><strong>The causal DiT (fine-tuned).</strong> All 14B parameters of the Wan2.1-I2V-14B-480P transformer are updated. "Causal" means chunk-wise causal attention (Part 2), which is what allows a KV cache.</li>
+  <li><strong>Action decoder (new).</strong> Turns the DiT's outputs at the action positions into an action velocity. The video velocity is read out at the video token positions (the paper's figure simply draws video and actions leaving through separate decoders).</li>
+</ol>
+<p>The paper tried training only low-rank adapters (LoRA) instead of all DiT weights and found it "led to suboptimal results" (Sec. 4.1, footnote 7). The VAE decoder is only needed to <em>look at</em> the imagined video: in the inference loop the predicted video latents are thrown away once the action chunk is out (Algorithm 2, line 32).</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Quantity</th><th>AgiBot G1</th><th>DROID (Franka)</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td>Backbone</td><td colspan="2">Wan2.1-I2V-14B-480P (14B); 5B variant in ablations</td><td>Sec. 4.1</td></tr>
+    <tr><td>Video sampling rate</td><td>5 FPS</td><td>5 FPS</td><td>App. C</td></tr>
+    <tr><td>Action rate</td><td>30 Hz</td><td>15 Hz</td><td>App. C</td></tr>
+    <tr><td>Action horizon \(H\) per chunk</td><td>48</td><td>24</td><td>App. C</td></tr>
+    <tr><td>Latent frames per chunk \(K\)</td><td>2</td><td>2</td><td>App. C</td></tr>
+    <tr><td>Time per chunk</td><td>1.6 s</td><td>1.6 s</td><td>App. C</td></tr>
+    <tr><td>Max chunks in context \(M\)</td><td>4</td><td>4</td><td>App. C</td></tr>
+    <tr><td>Max visual context</td><td colspan="2">8 latent frames = 33 raw frames = 6.6 s</td><td>App. C</td></tr>
+    <tr><td>Action representation</td><td colspan="2">relative joint positions, idle actions filtered out</td><td>Sec. 4.1</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="three-ways">Three Ways From Pixels to Motion</h2>
+<p>To see what is new about a WAM, it helps to line it up against the two designs it borrows from. All three take an image and an instruction and must output motor commands. They differ in <em>what they are trained to predict</em>.</p>
+
+<figure class="anim">
+  <video src="media/three_paradigms.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Three designs. A VLA maps observation and text straight to actions. A video model plus an inverse dynamics model (IDM) first generates future frames, then a second model reads actions off them. A WAM produces future frames and actions together from one network, so the two stay consistent.</figcaption>
+</figure>
+
+<p><strong>The VLA</strong> (RT-2, OpenVLA, π0, π0.5, GR00T) models \(p(\mathbf{a}_{l:l+H} \mid \mathbf{o}_l, \mathbf{c})\) directly. It inherits <em>semantic</em> knowledge from a vision-language model, so it can map "the Taylor Swift picture" to a location. But its only training signal about motion is the action labels themselves. The DreamZero authors argue (Sec. 1) that this is why VLAs struggle with motions not in the robot data: the VLM prior knows <em>what</em> to do, not <em>how</em> things move.</p>
+
+<p><strong>Video model + IDM</strong> (for example UniPi, "Learning universal policies via text-guided video generation", Du et al. 2023) splits the job in two: a text-to-video model imagines the future, and a separate inverse dynamics model converts consecutive frames into actions. The video model can use web video; the IDM only needs robot data. The weak point is the interface: if the generated frames are slightly off (a hand that is not quite where it should be, a blurred gripper), the IDM has never seen such frames and can output nonsense.</p>
+
+<p><strong>The WAM</strong> keeps the factorization in spirit but learns it inside one network, with one loss. Video and action tokens are denoised together, attend to each other at every layer, and share the same noise level during training. The paper's bet (Sec. 3.1) is that this "deep integration between the two modalities" gives tight alignment between what the model imagines and what it does. Its Fig. 2 and Fig. 16 show exactly that: when DreamZero fails, it usually fails <em>faithfully</em>, executing the wrong plan its video predicted.</p>
+
+<p>There is a fourth design worth keeping in view: the <strong>world model for RL</strong> (Dreamer, PETS, TD-MPC; see those posts). It learns a forward model \(p(s_{t+1} \mid s_t, a_t)\) that must be <em>given</em> an action. To get behavior out of it you need planning, search or an RL loop in imagination. A WAM never asks "what if I did this?". It directly samples a future together with the actions that produce it, which is why it can run as a reactive policy (Appendix A of the paper).</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Design</th><th>Learns</th><th>Training signal about motion</th><th>To act at test time</th></tr></thead>
+  <tbody>
+    <tr><td>VLA</td><td>\(p(\mathbf{a} \mid \mathbf{o}, \mathbf{c})\)</td><td>action labels only</td><td>sample actions</td></tr>
+    <tr><td>Video model + IDM</td><td>\(p(\mathbf{o}' \mid \mathbf{o}, \mathbf{c})\), then \(p(\mathbf{a} \mid \mathbf{o}, \mathbf{o}')\)</td><td>every future frame, plus actions for the IDM</td><td>generate video, then decode actions</td></tr>
+    <tr><td>WAM (DreamZero)</td><td>\(p(\mathbf{o}', \mathbf{a} \mid \mathbf{o}, \mathbf{c}, \mathbf{q})\)</td><td>every future frame and every action, jointly</td><td>sample both at once, execute actions</td></tr>
+    <tr><td>World model for RL</td><td>\(p(s' \mid s, a)\)</td><td>every transition</td><td>plan, search, or train a policy in imagination</td></tr>
+  </tbody>
+</table></div>
+
+<dl class="qa">
+  <dt>Check your understanding. Why does DreamZero tile multiple camera views into one frame?</dt>
+  <dd>So the pretrained video backbone can be used without architectural changes; the model just sees one wider image (Sec. 3.1).</dd>
+  <dt>Which DreamZero modules are trained from scratch?</dt>
+  <dd>Only the state encoder, action encoder and action decoder. The DiT is fine-tuned from Wan2.1; the VAE, text encoder and image encoder are frozen.</dd>
+  <dt>How long is one action chunk on AgiBot G1, in steps and seconds?</dt>
+  <dd>48 steps at 30 Hz, so 1.6 s, matched to 2 latent frames of video at 5 FPS.</dd>
+  <dt>What does a Dreamer-style world model need that a WAM does not, to produce behavior?</dt>
+  <dd>A planner, search procedure or policy trained in imagination, because it predicts the future only for a given action. A WAM samples actions directly.</dd>
+</dl>
+
+<p class="part">Part 2 · How it works</p>
+<h2 id="two-futures">One Model, Two Futures</h2>
+<p>Now that we know what goes in and out, let's look at the central design decision: one network that generates video and actions <em>together</em>.</p>
+
+<p>The paper starts from a simple identity (Sec. 3.1). Using the chain rule from concept 2, the joint distribution over future video and future actions splits into a video-prediction part and an inverse-dynamics part:</p>
+
+<div class="keyeq">
+  <span class="label">The WAM factorization (paper Eq. 1)</span>
+  $$ \underbrace{\pi_0\big(\class{m-blue}{\mathbf{o}_{l:l+H}}, \class{m-pink}{\mathbf{a}_{l:l+H}} \mid \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big)}_{\text{DreamZero}} = \underbrace{\pi_0\big(\class{m-blue}{\mathbf{o}_{l:l+H}} \mid \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big)}_{\text{video prediction}}\; \underbrace{\pi_0\big(\class{m-pink}{\mathbf{a}_{l:l+H}} \mid \mathbf{o}_{0:l+H}, \mathbf{q}_l\big)}_{\text{IDM}} \tag{1} $$
+</div>
+
+<p>Here \(l\) is the current time index, \(H\) the horizon, \(\mathbf{o}_{0:l}\) the visual history, \(\mathbf{c}\) the instruction and \(\mathbf{q}_l\) the joint state. The right-hand side reads: "first imagine the future frames, then ask which actions connect the past and the imagined frames." A two-model system (video generator + IDM) implements the two factors separately. DreamZero implements the left-hand side directly with one network and one loss. We derive Eq. (1) carefully in Part 3, including the extra independence assumption hidden in the IDM factor.</p>
+
+<p>Why bother with joint training if the factorization says the two parts are separable? The paper gives three reasons:</p>
+<ul>
+  <li><strong>Alignment.</strong> Inside one transformer, every action token attends to every video token of its chunk at every layer, during every denoising step. The action decoder never sees "foreign" frames produced by a different model.</li>
+  <li><strong>What needs learning is small.</strong> The video factor is already mostly learned by Wan on web video; it only has to adapt to how this robot looks. The new learning is the IDM factor, which is nearly deterministic and embodiment-specific (concept 11).</li>
+  <li><strong>Dense supervision.</strong> Every training clip supervises thousands of video-latent numbers per chunk, not just the actions. The paper argues this is what lets a WAM learn from heterogeneous, non-repetitive data (Sec. 4.1).</li>
+</ul>
+
+<figure class="anim">
+  <video src="media/wam_joint_denoise.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Joint denoising, step by step. The two imagined latent frames and the 48-step action chunk start as pure noise and are cleaned by the same network calls, sharing one noise level \(t\). When done, the action curve agrees with where the imagined gripper went; the robot executes the chunk and the loop restarts from a real camera frame. (Cartoon: real latents are not pictures and the real action chunk has one curve per joint.)</figcaption>
+</figure>
+
+<h3 id="shared-noise">One noise level for both</h3>
+<p>During training, each chunk \(k\) gets a random noise level \(t_k \in [0, 1]\), and <strong>the video latents and the actions of that chunk get the same \(t_k\)</strong> (Sec. 3.1). Other WAMs such as Unified World Models and Cosmos Policy draw separate noise levels per modality. DreamZero's stated reason for sharing is faster convergence early in training. The price shows up later: when we want to take a single denoising step, sharing creates a train-test mismatch. DreamZero-Flash fixes that by decoupling them again, but only in a final training stage (Part 3).</p>
+
+<h3 id="video-only">Video-only data drops in for free</h3>
+<p>Because the loss is a sum over video numbers and action numbers (we show this in Part 3), a training clip with <em>no</em> action labels can still contribute its video term. That is how DreamZero learns from human videos and from a different robot's videos (Sec. 5.1, Q4): those clips train only the video-prediction factor, while AgiBot clips keep training both.</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 220" role="img" aria-label="AgiBot robot clips train both the video and action loss terms; human and YAM robot clips train only the video term">
+    <rect class="f-blue" x="20" y="40" width="190" height="50" rx="8"/>
+    <text x="115" y="62" text-anchor="middle" class="t-sm">AgiBot G1 clips</text>
+    <text x="115" y="80" text-anchor="middle" class="t-sm t-muted">video + actions (~500 h)</text>
+    <rect class="f-blue" x="20" y="130" width="190" height="50" rx="8"/>
+    <text x="115" y="152" text-anchor="middle" class="t-sm">human or YAM clips</text>
+    <text x="115" y="170" text-anchor="middle" class="t-sm t-muted">video only (12 or 20 min)</text>
+    <rect class="f-green" x="270" y="70" width="150" height="80" rx="10"/>
+    <text x="345" y="106" text-anchor="middle">one WAM</text>
+    <text x="345" y="126" text-anchor="middle" class="t-sm">shared weights</text>
+    <line class="ln" x1="212" y1="65" x2="268" y2="95" marker-end="url(#ah)"/>
+    <line class="ln" x1="212" y1="155" x2="268" y2="125" marker-end="url(#ah)"/>
+    <rect class="f-purple" x="480" y="40" width="200" height="44" rx="8"/>
+    <text x="580" y="67" text-anchor="middle" class="t-sm">video velocity loss</text>
+    <rect class="f-purple" x="480" y="136" width="200" height="44" rx="8"/>
+    <text x="580" y="163" text-anchor="middle" class="t-sm">action velocity loss</text>
+    <line class="ln" x1="422" y1="95" x2="478" y2="65" marker-end="url(#ah)"/>
+    <line class="ln" x1="422" y1="125" x2="478" y2="155" marker-end="url(#ah)"/>
+    <text x="580" y="112" text-anchor="middle" class="t-sm t-muted">robot clips: both terms</text>
+    <text x="580" y="205" text-anchor="middle" class="t-sm t-muted">video-only clips: this term is skipped</text>
+  </svg>
+  <figcaption>Cross-embodiment co-training. Clips without action labels still teach the shared network how a task <em>looks</em> when done; only the target robot's clips teach it which joint commands produce that look.</figcaption>
+</figure>
+
+<h2 id="chunks">Chunks, Not Clips: The Autoregressive Backbone</h2>
+<p>Wan2.1 was trained as a <strong>bidirectional</strong> video model: it denoises a whole fixed-length clip at once, and every frame can attend to every other frame. DreamZero turns it into a <strong>chunk-wise autoregressive</strong> model. Let's see what a training sequence looks like and then why the authors made this choice.</p>
+
+<p>A trajectory is cut into up to \(M = 4\) chunks. Each chunk holds \(K = 2\) latent frames of video and the matching action chunk (48 actions on AgiBot). Writing \(C\) for clean frames, \(Z\) for noisy video latents and \(Y\) for noisy actions, one training sequence is laid out as</p>
+$$ C_0,\; Z_1, Y_1,\; C_1,\; Z_2, Y_2,\; C_2,\; Z_3, Y_3,\; \dots $$
+<p>where \(C_0\) is the first observed frame, \(Z_k, Y_k\) are the noised video latents and actions of chunk \(k\), and \(C_k\) is the <em>clean</em> version of chunk \(k\)'s video, which serves as context for the chunks after it. This is <strong>teacher forcing</strong> (concept 10): chunk \(k\) is always conditioned on the true earlier video, never on the model's own guess. Each chunk gets its own independent noise level \(t_k\), so a single forward pass trains denoising at several noise levels at once. The paper calls this a "trajectory-level update".</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 360" role="img" aria-label="Block attention mask over C0 Z1 Y1 C1 Z2 Y2 C2 Z3 Y3; noisy chunk k sees all clean earlier frames and itself; clean frames see earlier clean frames">
+    <g class="t-sm">
+      <text x="135" y="40" text-anchor="middle">C0</text><text x="165" y="40" text-anchor="middle">Z1</text><text x="195" y="40" text-anchor="middle">Y1</text>
+      <text x="225" y="40" text-anchor="middle">C1</text><text x="255" y="40" text-anchor="middle">Z2</text><text x="285" y="40" text-anchor="middle">Y2</text>
+      <text x="315" y="40" text-anchor="middle">C2</text><text x="345" y="40" text-anchor="middle">Z3</text><text x="375" y="40" text-anchor="middle">Y3</text>
+      <text x="105" y="70" text-anchor="end">C0</text><text x="105" y="100" text-anchor="end">Z1</text><text x="105" y="130" text-anchor="end">Y1</text>
+      <text x="105" y="160" text-anchor="end">C1</text><text x="105" y="190" text-anchor="end">Z2</text><text x="105" y="220" text-anchor="end">Y2</text>
+      <text x="105" y="250" text-anchor="end">C2</text><text x="105" y="280" text-anchor="end">Z3</text><text x="105" y="310" text-anchor="end">Y3</text>
+    </g>
+    <text x="255" y="18" text-anchor="middle" class="t-sm t-muted">keys / values (what is looked at)</text>
+    <text x="40" y="190" text-anchor="middle" class="t-sm t-muted" transform="rotate(-90 40 190)">queries (who looks)</text>
+    <rect class="f-gray" x="120" y="50" width="270" height="270"/>
+    <!-- row C0 -->
+    <rect class="f-blue" x="120" y="50" width="30" height="30"/>
+    <!-- rows Z1,Y1 -->
+    <rect class="f-blue" x="120" y="80" width="30" height="60"/>
+    <rect class="f-yellow" x="150" y="80" width="60" height="60"/>
+    <!-- row C1 -->
+    <rect class="f-blue" x="120" y="140" width="30" height="30"/>
+    <rect class="f-blue" x="210" y="140" width="30" height="30"/>
+    <!-- rows Z2,Y2 -->
+    <rect class="f-blue" x="120" y="170" width="30" height="60"/>
+    <rect class="f-blue" x="210" y="170" width="30" height="60"/>
+    <rect class="f-yellow" x="240" y="170" width="60" height="60"/>
+    <!-- row C2 -->
+    <rect class="f-blue" x="120" y="230" width="30" height="30"/>
+    <rect class="f-blue" x="210" y="230" width="30" height="30"/>
+    <rect class="f-blue" x="300" y="230" width="30" height="30"/>
+    <!-- rows Z3,Y3 -->
+    <rect class="f-blue" x="120" y="260" width="30" height="60"/>
+    <rect class="f-blue" x="210" y="260" width="30" height="60"/>
+    <rect class="f-blue" x="300" y="260" width="30" height="60"/>
+    <rect class="f-yellow" x="330" y="260" width="60" height="60"/>
+    <rect class="f-blue" x="430" y="80" width="22" height="22"/>
+    <text x="462" y="97" class="t-sm">attends to clean video context</text>
+    <rect class="f-yellow" x="430" y="120" width="22" height="22"/>
+    <text x="462" y="137" class="t-sm">attends within its own noisy chunk</text>
+    <rect class="f-gray" x="430" y="160" width="22" height="22"/>
+    <text x="462" y="177" class="t-sm">blocked (mask = minus infinity)</text>
+    <text x="430" y="225" class="t-sm">Example: actions Y3 may look at</text>
+    <text x="430" y="245" class="t-sm">C0, C1, C2 (real past video) and</text>
+    <text x="430" y="265" class="t-sm">Z3, Y3, but never at the noisy</text>
+    <text x="430" y="285" class="t-sm">guesses Z1, Y1, Z2, Y2.</text>
+  </svg>
+  <figcaption>DreamZero's training attention mask (redrawn from Fig. 14a; each cell stands for a block of tokens). A noisy chunk sees the clean video of all earlier chunks plus itself. Clean blocks see only earlier clean blocks. Noisy blocks are never used as context, which is what makes teacher forcing work in one pass.</figcaption>
+</figure>
+
+<p>Two details of this mask matter:</p>
+<ul>
+  <li><strong>Only video is carried forward.</strong> The context blocks \(C_k\) are clean <em>video</em>. Past actions are not fed back in. The paper says it introduces "autoregressive modeling only for the video modality to avoid error propagation coming from closed-loop action prediction" (Sec. 3.1). So the action decoder has to read the motion from frames, which is exactly the IDM view.</li>
+  <li><strong>Inside a chunk, attention is full.</strong> \(Z_k\) and \(Y_k\) attend to each other in both directions. That is the "joint" in joint denoising.</li>
+</ul>
+
+<h3 id="why-ar">Why autoregressive and not bidirectional?</h3>
+<p>The paper lists three advantages (Sec. 3.1 and Appendix B):</p>
+<ol>
+  <li><strong>Speed.</strong> With a causal mask, the past never changes, so its keys and values can be cached (concept 10). The ablation in Sec. 5.2 measures AR inference as 3-4x faster than a bidirectional variant.</li>
+  <li><strong>History.</strong> The model can condition on several seconds of what already happened, which a fixed short clip cannot. The longest context is 8 latent frames (33 raw frames, 6.6 s).</li>
+  <li><strong>Native frame rate.</strong> This one is subtle. A bidirectional model generates a fixed-length clip that must line up with a language caption describing a whole subtask. If a training sample starts mid-subtask, you either generate a clip that covers only part of what the caption describes, or you subsample frames to squeeze the whole subtask in, which changes the effective frame rate from sample to sample. Variable frame rates make the frame-to-action correspondence (the IDM) much harder to learn. An AR model instead conditions on the past as context and always generates at the native 5 FPS, so 2 latent frames always mean exactly 1.6 s and exactly 48 actions.</li>
+</ol>
+<p>The ablation (Table 4) found equal task progress for AR and bidirectional (50% each on PnP Easy), but the AR model produced "substantially smoother motions", and its runs were less variable (standard error 6.3 vs 14.4 points).</p>
+
+<h2 id="closed-loop">Closing the Loop With Real Frames</h2>
+<p>Autoregressive video generators have a famous weakness. Each chunk is conditioned on the previous <em>generated</em> chunk, so a small error (a smudged object, a drifting arm) becomes part of the context, and the next chunk builds on it. Errors compound, and long generated videos slowly fall apart. A whole line of video research (for example Self Forcing, which DreamZero cites) exists to fight this.</p>
+
+<p>A robot policy has a luxury a video generator does not: <strong>it gets to look</strong>. After each action chunk is executed, the cameras show what really happened. So DreamZero simply throws its imagined frames away and writes the <em>real</em> frames into the KV cache (Sec. 3.1, Algorithm 2). The next chunk is conditioned on reality, not on the model's guess about reality. The paper calls this "a key advantage unique to WAMs".</p>
+
+<figure class="anim">
+  <video src="media/kv_cache_rollout.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+  <figcaption>Closed-loop rollout. Each new chunk (imagined frames \(Z_k\) and actions \(Y_k\)) attends to the cache of real frames. After the robot executes \(Y_k\), the camera frame \(C_k\) is encoded and written into the cache in place of \(Z_k\), so imagined errors never become context.</figcaption>
+</figure>
+
+<p>One cycle of the loop, in words (we give the full pseudocode in Part 4):</p>
+<ol>
+  <li><strong>Prefill.</strong> Encode the first camera image with the VAE and run it through the DiT once at noise level "clean", storing its keys and values in the cache.</li>
+  <li><strong>Denoise a chunk.</strong> Draw Gaussian noise for 2 latent frames and a 48-step action chunk. Run a few solver steps; each step is one DiT call that reads the cache, the instruction and the current joint state.</li>
+  <li><strong>Act.</strong> Take the clean action chunk, smooth it, and hand it to the robot's controller asynchronously.</li>
+  <li><strong>Look.</strong> Grab the real camera frames and joint state, encode them, and run them through the DiT once to append their keys and values to the cache. Discard the imagined video latents.</li>
+</ol>
+<p>The inference mask (Fig. 14b of the paper) is the training mask with the clean blocks moved into the cache: chunk \(k\)'s tokens attend to the cached real frames \(C_0, \dots, C_{k-1}\) and to each other. Training and inference therefore see the same kind of context: clean, real video. That is the quiet reason teacher forcing has no train-test gap here.</p>
+
+<p>Because the cache holds several seconds of real history, DreamZero is a <strong>stateful</strong> policy: in principle it can remember that a drawer was opened two chunks ago even if it is now occluded. The paper notes this but does not evaluate memory-dependent tasks (Sec. 3.1, footnote 2), and the context is capped at 6.6 s.</p>
+
+<h2 id="real-time">From 5.7 Seconds to 150 Milliseconds</h2>
+<p>We now have a policy that works. The trouble is speed. A naive implementation on one GPU takes about <strong>5.7 seconds per action chunk</strong> (Sec. 3.2.1), for three reasons: 16 denoising steps, a 14B-parameter DiT, and the robot sitting still while it thinks. Here is how the paper gets that down to about 150 ms, layer by layer.</p>
+
+<h3 id="async">Step 1: never make the robot wait</h3>
+<p>The first change does not speed up the model at all. It changes the deadline. With <strong>asynchronous execution</strong>, the controller keeps executing the most recent action chunk while inference for the next chunk runs in parallel on the latest observation. The requirement changes from "inference must finish before the robot moves" to "inference must finish before the current chunk runs out". On AgiBot a chunk lasts 1.6 s, and the authors target under about 200 ms so the new chunk arrives with plenty of overlap (Sec. 3.2.2).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 230" role="img" aria-label="Timeline comparing sequential execution, where the robot idles during inference, with asynchronous execution, where inference overlaps with motion">
+    <text x="20" y="40" class="t-sm">sequential</text>
+    <rect class="f-green" x="120" y="25" width="170" height="26" rx="4"/>
+    <text x="205" y="43" text-anchor="middle" class="t-sm">think</text>
+    <rect class="f-pink" x="290" y="25" width="100" height="26" rx="4"/>
+    <text x="340" y="43" text-anchor="middle" class="t-sm">move</text>
+    <rect class="f-green" x="390" y="25" width="170" height="26" rx="4"/>
+    <text x="475" y="43" text-anchor="middle" class="t-sm">think</text>
+    <rect class="f-pink" x="560" y="25" width="100" height="26" rx="4"/>
+    <text x="610" y="43" text-anchor="middle" class="t-sm">move</text>
+    <text x="205" y="70" text-anchor="middle" class="t-sm t-muted">robot frozen</text>
+    <text x="475" y="70" text-anchor="middle" class="t-sm t-muted">robot frozen</text>
+    <text x="20" y="130" class="t-sm">asynchronous</text>
+    <rect class="f-pink" x="120" y="140" width="180" height="26" rx="4"/>
+    <text x="210" y="158" text-anchor="middle" class="t-sm">execute chunk 1</text>
+    <rect class="f-pink" x="300" y="140" width="180" height="26" rx="4"/>
+    <text x="390" y="158" text-anchor="middle" class="t-sm">execute chunk 2</text>
+    <rect class="f-pink" x="480" y="140" width="180" height="26" rx="4"/>
+    <text x="570" y="158" text-anchor="middle" class="t-sm">execute chunk 3</text>
+    <rect class="f-green" x="200" y="108" width="30" height="22" rx="3"/>
+    <rect class="f-green" x="380" y="108" width="30" height="22" rx="3"/>
+    <rect class="f-green" x="560" y="108" width="30" height="22" rx="3"/>
+    <line class="ln" x1="230" y1="130" x2="298" y2="140" marker-end="url(#ah)"/>
+    <line class="ln" x1="410" y1="130" x2="478" y2="140" marker-end="url(#ah)"/>
+    <text x="215" y="100" text-anchor="middle" class="t-sm">infer (~150 ms)</text>
+    <line class="ln" x1="120" y1="195" x2="660" y2="195" marker-end="url(#ah)"/>
+    <text x="660" y="215" text-anchor="end" class="t-sm t-muted">time; each chunk = 48 steps at 30 Hz = 1.6 s</text>
+  </svg>
+  <figcaption>Asynchronous execution. Instead of stopping to think, the robot keeps moving through the current chunk while the next one is computed from the latest frame. The budget for inference becomes the chunk duration, minus a safety margin. (Bar lengths are schematic.)</figcaption>
+</figure>
+
+<h3 id="system-opt">Step 2: system tricks</h3>
+<ul>
+  <li><strong>CFG parallelism.</strong> Classifier-free guidance (concept 7) needs a conditional and an unconditional DiT call per step. They are independent, so they run on two GPUs at the same time, cutting per-step latency by 47% (Sec. 3.2.3).</li>
+  <li><strong>DiT caching.</strong> Along a flow-matching trajectory, the predicted velocity often barely changes direction from one step to the next. DreamZero tracks the cosine similarity (concept 14) between successive velocity predictions; when it exceeds a threshold, it reuses the cached velocity for the next few steps instead of calling the DiT. This cuts the <em>effective</em> number of DiT calls from 16 to 4 "with minimal quality loss on action prediction". (The paper's appendix compares this to TeaCache and TaylorSeer, two training-free caching methods from video generation.)</li>
+</ul>
+
+<h3 id="impl-opt">Step 3: implementation tricks</h3>
+<ul>
+  <li><strong>torch.compile with CUDA Graphs</strong> removes Python and kernel-launch overhead and fuses operators. The KV cache is passed in and out of the compiled function explicitly so the graph stays static; shapes change while the cache fills during the first trajectory, which triggers recompiles only then (Appendix D.2).</li>
+  <li><strong>NVFP4 quantization</strong> on Blackwell GPUs: weights and activations in 4-bit floating point, with the sensitive QKV projections and softmax kept in FP8 and LayerNorm and RoPE in FP16.</li>
+  <li><strong>Kernels and scheduler.</strong> cuDNN attention through PyTorch SDPA, and the Flow UniPC scheduler's bookkeeping moved from CPU to GPU to avoid synchronization stalls.</li>
+</ul>
+
+<h3 id="model-opt">Step 4: change the model (DreamZero-Flash)</h3>
+<p>After all that, the number of denoising steps is still the main cost. Going from 4 steps to 1 cuts latency by more than half (350 ms to 150 ms), but naively it hurts: on table bussing, 1-step DreamZero drops from 83% to 52% task progress (Table 3). <strong>DreamZero-Flash</strong> is a short extra training stage that teaches the model to produce clean actions while the video is still mostly noise, by drawing the video noise level from a skewed Beta distribution while keeping the action noise level uniform. With it, 1-step inference scores 74% at 150 ms instead of 350 ms. We derive why it works in Part 3.</p>
+<p>Finally, the action chunk is lightly smoothed before execution: upsampled 2x with cubic interpolation, filtered with a Savitzky-Golay filter (window 21, polynomial order 3), and downsampled back (Appendix D.3).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 300" role="img" aria-label="Horizontal bar chart of cumulative inference speedups on GB200, from 1.1x baseline to 38x with DreamZero-Flash">
+    <g class="t-sm">
+      <text x="200" y="38" text-anchor="end">Baseline</text>
+      <text x="200" y="72" text-anchor="end">+ CFG parallelism</text>
+      <text x="200" y="106" text-anchor="end">+ DiT caching</text>
+      <text x="200" y="140" text-anchor="end">+ compile + CUDA graphs</text>
+      <text x="200" y="174" text-anchor="end">+ kernel and scheduler</text>
+      <text x="200" y="208" text-anchor="end">+ NVFP4 quantization</text>
+      <text x="200" y="242" text-anchor="end">+ DreamZero-Flash</text>
+    </g>
+    <rect class="f-gray" x="210" y="24" width="12" height="20"/>
+    <rect class="f-green" x="210" y="58" width="20" height="20"/>
+    <rect class="f-green" x="210" y="92" width="61" height="20"/>
+    <rect class="f-blue" x="210" y="126" width="123" height="20"/>
+    <rect class="f-blue" x="210" y="160" width="168" height="20"/>
+    <rect class="f-blue" x="210" y="194" width="188" height="20"/>
+    <rect class="f-pink" x="210" y="228" width="430" height="20"/>
+    <g class="t-sm">
+      <text x="228" y="39">1.1x</text>
+      <text x="236" y="73">1.8x</text>
+      <text x="277" y="107">5.4x</text>
+      <text x="339" y="141">10.9x</text>
+      <text x="384" y="175">14.8x</text>
+      <text x="404" y="209">16.6x</text>
+      <text x="632" y="243" text-anchor="end">38x (5.7 s to ~150 ms)</text>
+    </g>
+    <line class="ln" x1="210" y1="260" x2="650" y2="260"/>
+    <text x="210" y="280" class="t-sm t-muted">0</text>
+    <text x="436" y="280" text-anchor="middle" class="t-sm t-muted">20x</text>
+    <text x="640" y="280" text-anchor="middle" class="t-sm t-muted">38x</text>
+    <text x="440" y="296" text-anchor="middle" class="t-sm t-muted">green = system, blue = implementation, pink = model</text>
+  </svg>
+  <figcaption>Cumulative speedups on a GB200 relative to a single-H100 baseline, from Table 1 of the paper (each row includes all rows above it). On H100 the stack reaches 9.6x without quantization or Flash. Everything except DiT caching and quantization is mathematically equivalent to the baseline.</figcaption>
+</figure>
+
+<p>The final system runs at about 7 Hz on two GB200 GPUs (Sec. 6). A footnote in Sec. 3.2.1 answers a natural question: why not skip the video and generate only actions? At 14B scale, the authors found the speed gain "minimal", because "the number of diffusion steps and the number of DiT blocks dominate latency", and because naively cutting action denoising steps degrades a model trained for joint alignment.</p>
+
+<h2 id="data">Learning From Messy, Diverse Data</h2>
+<p>The last ingredient is not architectural. Most robot datasets are built from many repeated demonstrations of a fixed task list: fold this shirt 300 times. DreamZero's data is deliberately the opposite (Sec. 4.1 and Appendix E):</p>
+<ul>
+  <li><strong>About 500 hours</strong> of AgiBot G1 teleoperation, <strong>7,193 episodes</strong>, in <strong>22 real environments</strong> (homes, restaurants, supermarkets, coffee shops, offices, warehouses, labs, hotels).</li>
+  <li>Each episode chains <strong>three coarse tasks</strong> ("tidy up", "clear the table") chosen by the operator, averaging <strong>4.4 minutes</strong> and <strong>42.4 subtasks</strong>.</li>
+  <li><strong>Forced novelty:</strong> once a task has been recorded in 50 episodes it is removed from the task sheet, so operators must keep proposing new tasks. The task distribution grows a long tail on purpose.</li>
+  <li>For the Franka arm they use the public <strong>DROID</strong> dataset, one of the most heterogeneous open robot datasets.</li>
+</ul>
+<p>The hypothesis (Sec. 4.1): a model that predicts only actions must infer the world's dynamics implicitly from noisy state-action pairs, which works best when the same situation is repeated many times. A model that also predicts the video gets supervised by every frame transition, and its video prior already knows a lot about how scenes evolve, so breadth helps more than repetition. The ablation in Part 4 tests this directly with 500 hours of diverse versus 500 hours of repetitive data.</p>
+
+<div class="note"><span class="label">Note</span><p>The AgiBot evaluations are out of distribution by construction: pretraining and post-training data were collected in a different geographic location from the evaluation sites, so "seen tasks" still means unseen environments and unseen objects (Sec. 4.1).</p></div>
+
+<dl class="qa">
+  <dt>Check your understanding. In the training mask, can the action tokens of chunk 2 attend to the noisy video tokens of chunk 1?</dt>
+  <dd>No. Chunk 2 attends only to clean context (C0, C1) and to its own tokens (Z2, Y2).</dd>
+  <dt>Why does replacing imagined frames with real ones remove compounding error?</dt>
+  <dd>Because every chunk is conditioned on real observations, a mistake in one imagined chunk is never used as context for the next one.</dd>
+  <dt>Which speedups change the model's outputs and which do not?</dt>
+  <dd>DiT caching, quantization and Flash change outputs (approximations or retraining); CFG parallelism, compilation, CUDA graphs, kernel and scheduler changes are mathematically equivalent (Sec. 3.2.6).</dd>
+  <dt>How can a human video with no joint labels improve a robot policy?</dt>
+  <dd>It trains the shared video-prediction part of the loss, teaching the model what the task looks like; the robot's own data then maps such imagined motions to joint commands.</dd>
+</dl>
+
+<p class="part">Part 3 · The math, fully derived</p>
+<h2 id="math">The Math, Fully Derived</h2>
+<p>Time to open every equation. We will derive the factorization (Eq. 1), the noising path (Eq. 2), the flow-matching objective and why it works, DreamZero's chunk-wise loss (Eq. 3), the Flash schedule (Eqs. 4-6), and the small pieces of math behind the speed tricks. We use the paper's notation; here is a reference table.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(\mathbf{c}\)</td><td>language instruction</td></tr>
+    <tr><td>\(\mathbf{q}_l, \mathbf{q}_k\)</td><td>proprioceptive state at time \(l\), or for chunk \(k\)</td></tr>
+    <tr><td>\(\class{m-blue}{\mathbf{o}_{0:l}}\)</td><td>camera frames from the start up to time \(l\)</td></tr>
+    <tr><td>\(\class{m-blue}{\mathbf{z}^k_1}\), \(\class{m-pink}{\mathbf{a}^k_1}\)</td><td>clean video latents and clean normalized actions of chunk \(k\) (subscript 1 = clean)</td></tr>
+    <tr><td>\(\class{m-orange}{\mathbf{z}^k_0}\), \(\class{m-orange}{\mathbf{a}^k_0}\)</td><td>Gaussian noise of the same shapes (subscript 0 = noise)</td></tr>
+    <tr><td>\(t_k \in [0,1]\)</td><td>noise level of chunk \(k\); 0 = pure noise, 1 = clean</td></tr>
+    <tr><td>\(\mathcal{C}_k\)</td><td>clean context from chunks before \(k\)</td></tr>
+    <tr><td>\(\class{m-green}{\mathbf{u}_\theta}\)</td><td>the joint video-action DiT, which outputs a velocity</td></tr>
+    <tr><td>\(\class{m-purple}{\mathbf{v}^k}\)</td><td>target velocity of chunk \(k\)</td></tr>
+    <tr><td>\(w(t)\)</td><td>a positive weight per noise level (the paper does not give its form)</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="derive-eq1">Deriving the factorization, Eq. (1)</h3>
+<p>We want to show that a joint video-and-action model is "video prediction times inverse dynamics", and see exactly which assumption that takes.</p>
+<ol class="deriv">
+  <li>$$ \pi\big(\mathbf{o}_{l:l+H}, \mathbf{a}_{l:l+H} \mid \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big) = \pi\big(\mathbf{o}_{l:l+H} \mid \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big)\; \pi\big(\mathbf{a}_{l:l+H} \mid \mathbf{o}_{l:l+H}, \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big) $$<p class="why">The chain rule \(p(x, y \mid \cdot) = p(x \mid \cdot)\, p(y \mid x, \cdot)\) from concept 2, with \(x\) = future video and \(y\) = future actions. This step is exact.</p></li>
+  <li>$$ \pi\big(\mathbf{a}_{l:l+H} \mid \mathbf{o}_{l:l+H}, \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big) = \pi\big(\mathbf{a}_{l:l+H} \mid \mathbf{o}_{0:l+H}, \mathbf{c}, \mathbf{q}_l\big) $$<p class="why">The past frames and the future frames together are just the whole video from 0 to \(l+H\). Pure relabeling, still exact.</p></li>
+  <li>$$ \pi\big(\mathbf{a}_{l:l+H} \mid \mathbf{o}_{0:l+H}, \mathbf{c}, \mathbf{q}_l\big) \approx \pi\big(\mathbf{a}_{l:l+H} \mid \mathbf{o}_{0:l+H}, \mathbf{q}_l\big) $$<p class="why">This is the inverse-dynamics assumption: once you can <em>see</em> the future frames, the instruction tells you nothing extra about which joint commands produced them. It is an assumption, not an identity. It fails, for example, when the video cannot reveal something the command controls (how hard to squeeze a sponge). The paper writes Eq. (1) with "=", so read it as holding under this assumption.</p></li>
+  <li>$$ \pi\big(\mathbf{o}_{l:l+H}, \mathbf{a}_{l:l+H} \mid \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big) = \pi\big(\mathbf{o}_{l:l+H} \mid \mathbf{o}_{0:l}, \mathbf{c}, \mathbf{q}_l\big)\; \pi\big(\mathbf{a}_{l:l+H} \mid \mathbf{o}_{0:l+H}, \mathbf{q}_l\big) $$<p class="why">Substituting steps 2 and 3 into step 1 gives Eq. (1). The first factor is a language-conditioned video predictor; the second is an IDM over a whole chunk.</p></li>
+</ol>
+<p>DreamZero does not build the two factors separately. It learns the left-hand side with one network. The factorization is still useful as a lens: it tells us the action part only has to be an IDM, which is why the paper expects it to be data-efficient.</p>
+
+<h3 id="derive-eq2">The noising path, Eq. (2)</h3>
+<div class="keyeq">
+  <span class="label">Linear noising of each chunk (paper Eq. 2)</span>
+  $$ \mathbf{z}^k_{t_k} = t_k\,\class{m-blue}{\mathbf{z}^k_1} + (1 - t_k)\,\class{m-orange}{\mathbf{z}^k_0}, \qquad \mathbf{a}^k_{t_k} = t_k\,\class{m-pink}{\mathbf{a}^k_1} + (1 - t_k)\,\class{m-orange}{\mathbf{a}^k_0}, \qquad \class{m-orange}{\mathbf{z}^k_0}, \class{m-orange}{\mathbf{a}^k_0} \sim \mathcal{N}(0, I) \tag{2} $$
+</div>
+<p>All frames and actions in chunk \(k\) share one \(t_k\); different chunks draw independent \(t_k\). What does a noisy sample look like as a distribution, given the clean one?</p>
+<ol class="deriv">
+  <li>$$ \mathbf{z}_t \mid \mathbf{z}_1 \;=\; t\,\mathbf{z}_1 + (1-t)\,\mathbf{z}_0, \quad \mathbf{z}_0 \sim \mathcal{N}(0, I) $$<p class="why">Fix the clean latent; the only randomness left is the noise.</p></li>
+  <li>$$ \mathbb{E}[\mathbf{z}_t \mid \mathbf{z}_1] = t\,\mathbf{z}_1 + (1-t)\,\mathbb{E}[\mathbf{z}_0] = t\,\mathbf{z}_1 $$<p class="why">Expectation is linear and the noise has mean zero.</p></li>
+  <li>$$ \operatorname{Cov}[\mathbf{z}_t \mid \mathbf{z}_1] = (1-t)^2\, \operatorname{Cov}[\mathbf{z}_0] = (1-t)^2 I $$<p class="why">Scaling a random vector by \((1-t)\) scales its covariance by \((1-t)^2\); the constant \(t\mathbf{z}_1\) adds none.</p></li>
+  <li>$$ \mathbf{z}_t \mid \mathbf{z}_1 \sim \mathcal{N}\big(t\,\mathbf{z}_1,\; (1-t)^2 I\big) $$<p class="why">An affine function of a Gaussian is Gaussian. The signal shrinks linearly while the noise standard deviation shrinks linearly from 1 to 0; at \(t = 0.5\) the two have equal weight.</p></li>
+</ol>
+
+<h3 id="derive-velocity">The target velocity</h3>
+<ol class="deriv">
+  <li>$$ \frac{d}{dt}\big[t\,\mathbf{x}_1 + (1-t)\,\mathbf{x}_0\big] = \mathbf{x}_1 - \mathbf{x}_0 $$<p class="why">Differentiate the interpolation in \(t\) with \(\mathbf{x}_0, \mathbf{x}_1\) held fixed. Here \(\mathbf{x}\) stands for the concatenation \([\mathbf{z}, \mathbf{a}]\) of a chunk.</p></li>
+  <li>$$ \class{m-purple}{\mathbf{v}^k} := [\class{m-blue}{\mathbf{z}^k_1}, \class{m-pink}{\mathbf{a}^k_1}] - [\class{m-orange}{\mathbf{z}^k_0}, \class{m-orange}{\mathbf{a}^k_0}] $$<p class="why">This is the paper's definition of the joint target velocity (below Eq. 3): the time derivative of the noisy chunk.</p></li>
+  <li>$$ \mathbf{x}_1 - \mathbf{x}_t = (1-t)(\mathbf{x}_1 - \mathbf{x}_0) \;\Rightarrow\; \mathbf{x}_1 = \mathbf{x}_t + (1-t)\,\mathbf{v} $$<p class="why">Subtract the interpolation from \(\mathbf{x}_1\). So a velocity prediction at any \(t\) also implies a prediction of the clean chunk: "walk the remaining \(1-t\) at the current speed". We will use this for one-step sampling.</p></li>
+</ol>
+
+<h3 id="derive-fm">Why regressing the velocity learns the right field</h3>
+<p>The training target \(\mathbf{x}_1 - \mathbf{x}_0\) depends on which data point and which noise we happened to pair. Let's prove that minimizing a squared error against it still recovers the single field that turns noise into data. Write \(\mathbf{v} = \mathbf{x}_1 - \mathbf{x}_0\) and define the <strong>marginal velocity</strong> \(\mathbf{u}^*(\mathbf{x}, t) = \mathbb{E}[\mathbf{v} \mid \mathbf{x}_t = \mathbf{x}]\).</p>
+<ol class="deriv">
+  <li>$$ \mathcal{L}(\theta) = \mathbb{E}\,\lVert \mathbf{u}_\theta - \mathbf{v} \rVert^2 = \mathbb{E}\,\lVert (\mathbf{u}_\theta - \mathbf{u}^*) + (\mathbf{u}^* - \mathbf{v}) \rVert^2 $$<p class="why">Add and subtract \(\mathbf{u}^*\), all evaluated at \((\mathbf{x}_t, t)\).</p></li>
+  <li>$$ = \mathbb{E}\,\lVert \mathbf{u}_\theta - \mathbf{u}^* \rVert^2 + 2\,\mathbb{E}\big[(\mathbf{u}_\theta - \mathbf{u}^*)^\top(\mathbf{u}^* - \mathbf{v})\big] + \mathbb{E}\,\lVert \mathbf{u}^* - \mathbf{v} \rVert^2 $$<p class="why">Expand the square \(\lVert p + q\rVert^2 = \lVert p \rVert^2 + 2p^\top q + \lVert q \rVert^2\).</p></li>
+  <li>$$ \mathbb{E}\big[(\mathbf{u}_\theta - \mathbf{u}^*)^\top(\mathbf{u}^* - \mathbf{v})\big] = \mathbb{E}\Big[(\mathbf{u}_\theta - \mathbf{u}^*)^\top\, \mathbb{E}\big[\mathbf{u}^* - \mathbf{v} \mid \mathbf{x}_t\big]\Big] = 0 $$<p class="why">Condition on \(\mathbf{x}_t\) first (tower rule). Given \(\mathbf{x}_t\), the factor \(\mathbf{u}_\theta - \mathbf{u}^*\) is fixed, and \(\mathbb{E}[\mathbf{v} \mid \mathbf{x}_t] = \mathbf{u}^*\) by definition, so the inner expectation is zero.</p></li>
+  <li>$$ \mathcal{L}(\theta) = \mathbb{E}\,\lVert \mathbf{u}_\theta(\mathbf{x}_t, t) - \mathbf{u}^*(\mathbf{x}_t, t) \rVert^2 + \text{const} $$<p class="why">The last term does not depend on \(\theta\). So the per-pair loss has the same minimizer as regressing the unknown marginal field directly: training drives \(\mathbf{u}_\theta \to \mathbf{u}^*\).</p></li>
+  <li>$$ \frac{d}{dt}\mathbb{E}[\varphi(\mathbf{x}_t)] = \mathbb{E}\big[\nabla\varphi(\mathbf{x}_t)^\top \mathbf{v}\big] = \mathbb{E}\big[\nabla\varphi(\mathbf{x}_t)^\top \mathbf{u}^*(\mathbf{x}_t, t)\big] $$<p class="why">For any smooth test function \(\varphi\): differentiate through the path (chain rule, \(d\mathbf{x}_t/dt = \mathbf{v}\)), then condition on \(\mathbf{x}_t\) and replace \(\mathbf{v}\) by its conditional mean \(\mathbf{u}^*\).</p></li>
+  <li>$$ \partial_t p_t(\mathbf{x}) + \nabla \cdot \big(p_t(\mathbf{x})\, \mathbf{u}^*(\mathbf{x}, t)\big) = 0 $$<p class="why">Step 5 holding for every \(\varphi\) is exactly the weak form of this continuity equation. It says: moving particles along \(\mathbf{u}^*\) reproduces the marginal densities \(p_t\) of \(\mathbf{x}_t\). Since \(p_0 = \mathcal{N}(0, I)\) and \(p_1\) is the data distribution, integrating the ODE \(d\mathbf{x}/dt = \mathbf{u}^*\) from noise lands on data. That is the flow matching guarantee DreamZero relies on.</p></li>
+</ol>
+
+<h3 id="derive-eq3">DreamZero's chunk-wise objective, Eq. (3)</h3>
+<p>Now we can read the paper's loss. For a sampled trajectory with chunks \(k = 1, \dots\), each with its own noise level:</p>
+<div class="keyeq">
+  <span class="label">Teacher-forced joint flow matching (paper Eq. 3)</span>
+  $$ \mathcal{L}(\theta) = \mathbb{E}_{\mathbf{z}, \mathbf{a}, \{t_k\}}\left[\frac{1}{K}\sum_{k=1}^{K} w(t_k)\,\Big\lVert \class{m-green}{\mathbf{u}_\theta}\big([\mathbf{z}^k_{t_k}, \mathbf{a}^k_{t_k}];\, \mathcal{C}_k, \mathbf{c}, \mathbf{q}_k, t_k\big) - \class{m-purple}{\mathbf{v}^k} \Big\rVert^2\right] \tag{3} $$
+</div>
+<p>Reading it piece by piece: for each chunk, take the noisy video and actions (Eq. 2), let the DiT see them together with the clean earlier video \(\mathcal{C}_k\), the instruction, the joint state and the noise level, and penalize the squared distance between its predicted velocity and the true one. Average over chunks, and over random trajectories, noise draws and noise levels. Because of the block-causal mask, all chunks of a trajectory are trained in one forward pass.</p>
+
+<div class="note"><span class="label">Two notation slips, read charitably</span>
+<p><strong>The sum index.</strong> In Sec. 3.1, \(K\) is the number of latent frames per chunk (and Appendix C sets \(K = 2\)), while the number of chunks is \(M\) (Algorithm 1, Appendix C). Eq. (3) sums over chunks, so the \(K\) in Eq. (3) should be read as the number of chunks \(M\) in the sampled trajectory.</p>
+<p><strong>What the context contains.</strong> The text (and Algorithm 1, line 9) defines \(\mathcal{C}_k = \{(\mathbf{z}^j_1, \mathbf{a}^j_1)\}_{j=1}^{k-1}\), clean video <em>and</em> actions. But the attention figure (only clean frames \(C_j\) as context), Algorithm 2 (it writes \([\mathbf{z}_{\text{real}}, \varnothing]\) into the cache, with no actions) and the statement that autoregression is used "only for the video modality" all indicate that, at least at inference, the context is clean video only. We follow that reading throughout.</p></div>
+
+<p>Now a useful decomposition. The velocity is a concatenation, so its squared norm splits:</p>
+<ol class="deriv">
+  <li>$$ \big\lVert [\mathbf{u}_z, \mathbf{u}_a] - [\mathbf{v}_z, \mathbf{v}_a] \big\rVert^2 = \sum_{i \in \text{video}} (u_i - v_i)^2 + \sum_{j \in \text{action}} (u_j - v_j)^2 $$<p class="why">A squared Euclidean norm is a sum of squares over coordinates, and the coordinates of a concatenated vector are those of its parts.</p></li>
+  <li>$$ = \big\lVert \class{m-green}{\mathbf{u}_z} - (\class{m-blue}{\mathbf{z}^k_1} - \class{m-orange}{\mathbf{z}^k_0}) \big\rVert^2 + \big\lVert \class{m-green}{\mathbf{u}_a} - (\class{m-pink}{\mathbf{a}^k_1} - \class{m-orange}{\mathbf{a}^k_0}) \big\rVert^2 $$<p class="why">Group the coordinates back into the video part and the action part, using \(\mathbf{v}_z = \mathbf{z}_1 - \mathbf{z}_0\) and \(\mathbf{v}_a = \mathbf{a}_1 - \mathbf{a}_0\).</p></li>
+  <li>$$ \mathcal{L}(\theta) = \mathcal{L}_{\text{video}}(\theta) + \mathcal{L}_{\text{action}}(\theta) $$<p class="why">Linearity of the expectation and the sum over chunks (both terms carry the same weight \(w(t_k)\)). Each term is a standard flow-matching loss for its modality, coupled only through the shared network and shared \(t_k\).</p></li>
+</ol>
+<p>Three consequences. First, a video-only clip (human or YAM data) can simply skip \(\mathcal{L}_{\text{action}}\), which is how cross-embodiment transfer is trained. Second, the two terms are weighted by how many numbers each contains. With the illustrative 60 x 104 x 16 latent, one chunk has \(2 \times 60 \times 104 \times 16 = 199{,}680\) video numbers against \(48 \times d_a\) action numbers (\(d_a\), the action dimension, is not stated in the paper). If the norm is a plain sum, video coordinates outnumber action coordinates by a factor of hundreds for any action dimension in the tens; the paper does not say whether it rescales the terms, so we cannot tell how much this matters in practice. Third, the action term at noise level \(t_k\) always sees video at the same noise level \(t_k\). Keep that in mind for Flash.</p>
+
+<h3 id="derive-sampling">Sampling: from many steps to one</h3>
+<p>At inference, a chunk starts as \(\mathbf{x}_{0} = [\mathbf{z}_0, \mathbf{a}_0] \sim \mathcal{N}(0, I)\) and is integrated to \(t = 1\) with a solver. Algorithm 2 writes a generic update \(\mathbf{x}_{t_{i+1}} \leftarrow \mathbf{x}_{t_i} + \operatorname{Step}(\mathbf{v}_i, t_i, t_{i+1})\); the implementation uses the Flow UniPC multistep scheduler (Appendix D.2). The simplest instance is Euler:</p>
+<div class="keyeq">
+  <span class="label">Euler step on the joint chunk</span>
+  $$ \mathbf{x}_{t_{i+1}} = \mathbf{x}_{t_i} + (t_{i+1} - t_i)\,\class{m-green}{\mathbf{u}_\theta}(\mathbf{x}_{t_i};\, \mathcal{KV}, \mathbf{c}, \mathbf{q}, t_i) \tag{4} $$
+</div>
+<p>What does a single step from \(t = 0\) to \(t = 1\) produce? Let's derive it for the ideal field \(\mathbf{u}^*\).</p>
+<ol class="deriv">
+  <li>$$ \hat{\mathbf{x}}_1 = \mathbf{x}_0 + 1 \cdot \mathbf{u}^*(\mathbf{x}_0, 0) $$<p class="why">Eq. (4) with \(t_0 = 0, t_1 = 1\).</p></li>
+  <li>$$ \mathbf{u}^*(\mathbf{x}_0, 0) = \mathbb{E}[\mathbf{x}_1 - \mathbf{x}_0 \mid \mathbf{x}_{t=0} = \mathbf{x}_0, \text{ctx}] = \mathbb{E}[\mathbf{x}_1 \mid \text{ctx}] - \mathbf{x}_0 $$<p class="why">At \(t = 0\) the noisy sample <em>is</em> the noise, which is independent of the clean data, so conditioning on it tells us nothing about \(\mathbf{x}_1\) beyond the context (history, instruction, state).</p></li>
+  <li>$$ \hat{\mathbf{x}}_1 = \mathbb{E}[\mathbf{x}_1 \mid \text{ctx}] $$<p class="why">The noise cancels. One step returns the <em>average</em> clean chunk given the context, exactly the two-mode example of concept 6.</p></li>
+</ol>
+<p>For video this average is a blur over all plausible futures. For actions it is the mean over all plausible motions, which can be a bad action when there are several distinct ways to do the task (reach left of the cup or right of it). Multiple steps avoid this, because after the first step the partially denoised chunk already "commits" to one future, and later velocities depend on that choice. This is why DreamZero uses 16 steps by default (4 effective with caching) and why simply dropping to 1 step hurts (Table 3: 83% to 52%).</p>
+
+<h3 id="derive-flash">DreamZero-Flash, Eqs. (5)-(6)</h3>
+<p>Standard DreamZero couples the noise levels (paper Eq. 4):</p>
+$$ t^{\text{video}}_k = t^{\text{action}}_k = t_k, \qquad t_k \sim \mathcal{U}(0, 1). \tag{5} $$
+<p>The paper's argument (Sec. 3.2.5): with very few steps, the video tokens of the current chunk are still noisy when the actions must already be final, a combination the coupled model has rarely trained on, since in training its actions are only ever as clean as its video. Flash decouples the two:</p>
+<div class="keyeq">
+  <span class="label">Decoupled noise levels (paper Eqs. 5-6)</span>
+  $$ \begin{aligned} t^{\text{video}}_k &= 1 - \eta, \quad \eta \sim \operatorname{Beta}(\alpha, \beta), \qquad t^{\text{action}}_k \sim \mathcal{U}(0, 1), \\ \mathbf{z}^k_{t^{\text{video}}_k} &= t^{\text{video}}_k\, \class{m-blue}{\mathbf{z}^k_1} + (1 - t^{\text{video}}_k)\,\class{m-orange}{\mathbf{z}^k_0}, \\ \mathbf{a}^k_{t^{\text{action}}_k} &= t^{\text{action}}_k\, \class{m-pink}{\mathbf{a}^k_1} + (1 - t^{\text{action}}_k)\,\class{m-orange}{\mathbf{a}^k_0} \end{aligned} \tag{6} $$
+</div>
+<p>with \(\alpha = 7, \beta = 1\) in practice. Let's compute what this does to the video noise level.</p>
+<ol class="deriv">
+  <li>$$ p_\eta(\eta) = \frac{\eta^{6}(1-\eta)^{0}}{B(7, 1)} = 7\eta^6, \qquad \eta \in [0, 1] $$<p class="why">Beta density with \(\alpha = 7, \beta = 1\); \(B(7,1) = \Gamma(7)\Gamma(1)/\Gamma(8) = 6!/7! = 1/7\).</p></li>
+  <li>$$ p_{t}(t) = p_\eta(1 - t)\left|\frac{d\eta}{dt}\right| = 7(1-t)^6 $$<p class="why">Change of variables for \(t = 1 - \eta\); the Jacobian has absolute value 1.</p></li>
+  <li>$$ \mathbb{E}[t^{\text{video}}] = 1 - \mathbb{E}[\eta] = 1 - \frac{7}{7 + 1} = 0.125 $$<p class="why">Linearity of expectation and the Beta mean \(\alpha/(\alpha+\beta)\). This matches the paper's 0.125, against 0.5 in the coupled setting.</p></li>
+  <li>$$ P\big(t^{\text{video}} \lt 0.25\big) = \int_0^{0.25} 7(1-t)^6\, dt = 1 - 0.75^7 \approx 0.87 $$<p class="why">Integrate the density: the antiderivative of \(7(1-t)^6\) is \(-(1-t)^7\). So 87% of Flash training samples show video that is at least 75% noise, compared with 25% under the uniform schedule.</p></li>
+</ol>
+<p>Meanwhile the actions still see every noise level uniformly, so the model is now trained heavily on "mostly-noise video, any-noise action" pairs and must produce good action velocities, and hence good clean-action estimates via \(\mathbf{a}_1 = \mathbf{a}_t + (1-t)\mathbf{v}_a\), while the video is still a rough sketch. That is the regime of 1-step inference. Flash is applied as a final training stage after the main DreamZero training (Sec. 3.2.5). The paper does not spell out the exact inference schedule used with Flash (for example, which noise level the video tokens are assigned during the single step).</p>
+
+<figure class="diagram">
+  <svg viewBox="0 0 700 260" role="img" aria-label="Density of the video noise level: uniform at height 1 for standard DreamZero, and 7 times (1 minus t) to the sixth for Flash, concentrated near t equals 0">
+    <line class="ln" x1="80" y1="210" x2="640" y2="210"/>
+    <line class="ln" x1="80" y1="210" x2="80" y2="30"/>
+    <text x="80" y="230" text-anchor="middle" class="t-sm">0</text>
+    <text x="220" y="230" text-anchor="middle" class="t-sm">0.25</text>
+    <text x="360" y="230" text-anchor="middle" class="t-sm">0.5</text>
+    <text x="500" y="230" text-anchor="middle" class="t-sm">0.75</text>
+    <text x="640" y="230" text-anchor="middle" class="t-sm">1</text>
+    <text x="360" y="252" text-anchor="middle" class="t-sm">video noise level t (0 = pure noise, 1 = clean)</text>
+    <text x="70" y="214" text-anchor="end" class="t-sm">0</text>
+    <text x="70" y="189" text-anchor="end" class="t-sm">1</text>
+    <text x="70" y="63" text-anchor="end" class="t-sm">6</text>
+    <text x="70" y="38" text-anchor="end" class="t-sm">7</text>
+    <line class="s-blue" x1="80" y1="185" x2="640" y2="185"/>
+    <path class="s-pink" d="M80,35.0 L94,59.7 L108,81.4 L122,100.4 L136,117.0 L150,131.5 L164,144.0 L178,154.8 L192,164.1 L206,172.1 L220,178.9 L234,184.6 L248,189.4 L262,193.4 L276,196.8 L290,199.6 L304,201.8 L318,203.7 L332,205.2 L346,206.3 L360,207.3 L374,208.0 L388,208.5 L402,209.0 L416,209.3 L430,209.5 L444,209.7 L458,209.8 L472,209.9 L486,209.9 L500,210.0 L514,210.0 L528,210.0 L542,210.0 L556,210.0 L570,210.0 L584,210.0 L598,210.0 L612,210.0 L626,210.0 L640,210.0"/>
+    <text x="520" y="175" class="t-sm">coupled: uniform, mean 0.5</text>
+    <text x="150" y="50" class="t-sm">Flash video: 7(1 - t)^6, mean 0.125</text>
+    <line class="ln-muted" x1="220" y1="40" x2="220" y2="210"/>
+    <text x="226" y="120" class="t-sm t-muted">87% of mass left of 0.25</text>
+  </svg>
+  <figcaption>Flash's video noise schedule (pink) versus the coupled uniform schedule (blue), after Fig. 5 of the paper. Action noise stays uniform in both. Flash spends most of its training on heavily noised video.</figcaption>
+</figure>
+
+<div class="note"><span class="label">A small inconsistency in the paper</span><p>Algorithm 1 (line 13) writes \(t_{vid} \sim \operatorname{Beta}(7, 1)\) directly. Taken literally that has mean 0.875, mostly <em>clean</em> video, the opposite of the intent. Eq. 5 of the appendix, Fig. 5 and the stated mean 0.125 all use \(t^{\text{video}} = 1 - \eta\). We follow those.</p></div>
+
+<p>Why can the actions afford one step when the video cannot? Here is our reading (not a claim made in the paper). From step 3 of the previous derivation, one step returns a conditional mean. The mean of a nearly unimodal distribution is a fine sample. Given rich visual context (the history, plus even a coarse sketch of where the arm is heading), the action distribution is close to unimodal, because it is mostly an inverse dynamics problem (concept 11). The video, a high-dimensional multimodal object, stays a blur, but nobody executes the video.</p>
+
+<h3 id="derive-cfg">Classifier-free guidance on velocities</h3>
+<p>With guidance scale \(s\), each solver step uses</p>
+$$ \mathbf{u}_{\text{cfg}} = \mathbf{u}_\theta(\mathbf{x}_t; \varnothing) + s\,\big(\mathbf{u}_\theta(\mathbf{x}_t; \mathbf{c}) - \mathbf{u}_\theta(\mathbf{x}_t; \varnothing)\big) \tag{7} $$
+<p>Rewriting it as \((1 - s)\,\mathbf{u}_\theta(\varnothing) + s\,\mathbf{u}_\theta(\mathbf{c})\) shows it is an extrapolation (for \(s \gt 1\)) along the line through the two predictions. The two evaluations are independent given \(\mathbf{x}_t\), which is precisely why they can run on two GPUs at once, cutting per-step latency by 47% (Sec. 3.2.3). The paper does not state \(s\) or which inputs are replaced by the null condition.</p>
+
+<h3 id="derive-cache">Why reusing velocities is safe on straight paths</h3>
+<p>DiT caching reuses the previous velocity when consecutive velocities have cosine similarity above a threshold \(\tau\). Let's check that along a single straight conditional path the velocity really is constant.</p>
+<ol class="deriv">
+  <li>$$ \mathbf{x}_t = \mathbf{x}_0 + t\,(\mathbf{x}_1 - \mathbf{x}_0) $$<p class="why">Rearranged Eq. (2).</p></li>
+  <li>$$ \frac{d\mathbf{x}_t}{dt} = \mathbf{x}_1 - \mathbf{x}_0 \quad\text{(independent of } t) $$<p class="why">A straight line traversed at constant speed has constant velocity, so its cosine similarity between any two steps is 1.</p></li>
+  <li>$$ \mathbf{x}_{t_{i+1}} = \mathbf{x}_{t_i} + (t_{i+1} - t_i)\,\mathbf{v}_{\text{prev}} $$<p class="why">If the learned field is locally this straight, reusing the cached velocity in the Euler update costs nothing. Where trajectories bend (near decisions between modes), the cosine drops and the DiT is called again. In practice the paper reports 16 steps becoming 4 effective DiT calls.</p></li>
+</ol>
+
+<h3 id="derive-sg">Savitzky-Golay smoothing in one line</h3>
+<p>A Savitzky-Golay filter with window \(2m + 1 = 21\) and order 3 replaces each sample \(y_i\) by the value at the center of the cubic polynomial \(p\) that best fits the window in least squares:</p>
+$$ \hat{y}_i = p^*(0), \qquad p^* = \arg\min_{\deg p \le 3} \sum_{j=-10}^{10} \big(y_{i+j} - p(j)\big)^2. $$
+<p>Because least squares is linear in the data, \(\hat{y}_i = \sum_j c_j\, y_{i+j}\) for fixed coefficients \(c_j\): it is a convolution that, unlike a moving average, leaves any cubic trend untouched while suppressing jitter. DreamZero upsamples the 30 Hz chunk 2x first, so the 21-sample window spans \(21/60 = 0.35\) s of motion.</p>
+
+<dl class="qa">
+  <dt>Check your understanding. Which step in deriving Eq. (1) is an assumption rather than an identity?</dt>
+  <dd>Dropping the instruction \(\mathbf{c}\) from the action factor once the future frames are known (the inverse-dynamics assumption).</dd>
+  <dt>Why can the noisy-chunk loss be split into a video term and an action term?</dt>
+  <dd>The target is a concatenation, and a squared norm of a concatenation is the sum of the squared norms of the parts.</dd>
+  <dt>What does one Euler step from pure noise return under the ideal field?</dt>
+  <dd>The conditional mean of the clean chunk given the context, \(\mathbb{E}[\mathbf{x}_1 \mid \text{ctx}]\).</dd>
+  <dt>Under Flash, what fraction of training samples have video noise level below 0.25?</dt>
+  <dd>\(1 - 0.75^7 \approx 0.87\), versus 0.25 with the uniform schedule.</dd>
+</dl>
+
+<p class="part">Part 4 · Training, inference, results</p>
+<h2 id="training-inference">Training and Inference, Step by Step</h2>
+<p>With the math in place, the full recipe fits in two short algorithms. These follow the paper's Algorithms 1 and 2, lightly rewritten (with the Flash line corrected as discussed above, and the context written as clean video).</p>
+
+<pre class="algo"><code>Algorithm 1  DreamZero training (teacher-forced joint flow matching)
+Input: dataset D of trajectories (video, actions, joint states, instruction c)
+Model: u_theta = Wan2.1 DiT + state encoder + action encoder + action decoder
+Frozen: VAE, text encoder, image encoder
+ 1: repeat until converged (100K steps, global batch 128):
+ 2:   sample trajectory tau ~ D, cut it into M &lt;= 4 chunks
+ 3:   z_1^{1:M} &lt;- VAE(video of tau)            # 2 latent frames per chunk
+ 4:   a_1^{1:M} &lt;- normalize(relative joint actions)   # 48 steps per chunk (AgiBot)
+ 5:   for each chunk k (all in ONE forward pass via the block-causal mask):
+ 6:       if Flash stage: t_vid = 1 - eta, eta ~ Beta(7,1);  t_act ~ U(0,1)
+ 7:       else:           t_k ~ U(0,1);  t_vid = t_act = t_k
+ 8:       z_0^k, a_0^k ~ N(0, I)
+ 9:       z_t^k = t_vid z_1^k + (1 - t_vid) z_0^k           # Eq. 2
+10:       a_t^k = t_act a_1^k + (1 - t_act) a_0^k
+11:       v_pred = u_theta([z_t^k, a_t^k]; clean video of chunks &lt; k, c, q_k, t)
+12:       v^k    = [z_1^k, a_1^k] - [z_0^k, a_0^k]
+13:   L = mean over k of w(t_k) * ||v_pred - v^k||^2           # Eq. 3
+14:       (video-only clips, e.g. human or YAM: keep only the video part)
+15:   theta &lt;- theta - lr * grad L
+</code></pre>
+
+<pre class="algo"><code>Algorithm 2  DreamZero closed-loop inference
+Input: instruction c, first image o_init, joint state q_init
+ 1: KV &lt;- empty
+ 2: KV &lt;- u_theta([VAE(o_init), none]; KV, c, t = clean, update = True)   # prefill
+ 3: while task not done:
+ 4:     x = [z_0, a_0] ~ N(0, I)                     # 2 latent frames + 48 actions
+ 5:     for i = 0 .. N-1:                            # 16 steps, ~4 effective with caching
+ 6:         if cos(previous velocities) &gt; tau: v_i &lt;- v_prev          # DiT caching
+ 7:         else: v_i &lt;- CFG(u_theta(x; KV, c, q_curr, t_i))     # 2 GPUs in parallel
+ 8:         x &lt;- x + Step(v_i, t_i, t_{i+1})                 # Flow UniPC solver
+ 9:     a_hat &lt;- SavitzkyGolay(x.action)                # 2x upsample, window 21, order 3
+10:     send a_hat to the controller ASYNCHRONOUSLY       # robot keeps moving
+11:     o_real, q_real &lt;- cameras and joint encoders
+12:     KV &lt;- u_theta([VAE(o_real), none]; KV, c, t = clean, update = True)
+13:     q_curr &lt;- q_real;  discard the imagined video latents
+</code></pre>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Hyperparameter</th><th>Value</th><th>Source</th></tr></thead>
+  <tbody>
+    <tr><td>Backbone</td><td>Wan2.1-I2V-14B-480P (5B variant for one ablation)</td><td>Sec. 4.1</td></tr>
+    <tr><td>Trained parameters</td><td>all DiT blocks, state encoder, action encoder, action decoder</td><td>Sec. 4.1</td></tr>
+    <tr><td>Frozen</td><td>text encoder, image encoder, VAE (LoRA was tried and was worse)</td><td>Sec. 4.1</td></tr>
+    <tr><td>Pretraining</td><td>100K steps, global batch 128 (AgiBot); same for DROID</td><td>Sec. 4.1</td></tr>
+    <tr><td>Post-training</td><td>50K steps per task</td><td>Sec. 4.2</td></tr>
+    <tr><td>Cross-embodiment co-training</td><td>10K steps, 1:1 mix with pretraining data</td><td>Sec. 5.1</td></tr>
+    <tr><td>Ablations</td><td>50K steps, batch 32, evaluated on PnP Easy</td><td>Sec. 5.2</td></tr>
+    <tr><td>Chunk</td><td>\(K = 2\) latent frames (2 beat 1 in preliminary tests); \(M = 4\) chunks</td><td>App. C</td></tr>
+    <tr><td>Rates and horizon</td><td>video 5 FPS; actions 30 Hz, \(H = 48\) (AgiBot) or 15 Hz, \(H = 24\) (DROID)</td><td>App. C</td></tr>
+    <tr><td>Noise schedule</td><td>shared \(t_k \sim \mathcal{U}(0,1)\); Flash: \(t^{\text{video}} = 1 - \operatorname{Beta}(7,1)\)</td><td>Sec. 3.1, 3.2.5</td></tr>
+    <tr><td>Denoising steps</td><td>16 (4 effective with DiT caching); Flash: 1</td><td>Sec. 3.2</td></tr>
+    <tr><td>Action smoothing</td><td>2x cubic upsampling, Savitzky-Golay (window 21, order 3)</td><td>App. D.3</td></tr>
+    <tr><td>Latency</td><td>5.7 s naive; about 150 ms optimized (2 GB200), about 7 Hz</td><td>Sec. 3.2, 6</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="results">Results</h2>
+<p>The baselines are two strong VLAs, <strong>GR00T N1.6</strong> and <strong>π0.5</strong>, each in two versions (Sec. 4): <em>from scratch</em> (starting from the VLM weights, the fair apples-to-apples comparison since DreamZero also starts from a non-robot model) and <em>from pretrained</em> (the official checkpoints, already trained on thousands of hours of cross-embodiment robot data). All are then trained on the same data as DreamZero with matched batch size and gradient steps. On AgiBot, each of the 10 seen and 10 unseen tasks gets 8 rollouts spread over 4 robots in new environments (80 rollouts per checkpoint per task set); scores are task progress (partial credit, 0 to 100%). DROID uses 20 seen and 20 unseen tasks with 2 rollouts each.</p>
+
+<h3 id="res-seen">Q1: learning from diverse data (seen tasks, new places)</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>AgiBot G1, task progress %</th><th class="num">GR00T N1.6 scratch</th><th class="num">GR00T N1.6 pretrained</th><th class="num">π0.5 scratch</th><th class="num">π0.5 pretrained</th><th class="num">DreamZero</th></tr></thead>
+  <tbody>
+    <tr><td>PnP Easy</td><td class="num">2.1</td><td class="num">17.6</td><td class="num">0</td><td class="num">52.1</td><td class="num"><strong>93.8</strong></td></tr>
+    <tr><td>PnP Hard</td><td class="num">0</td><td class="num">4.7</td><td class="num">0</td><td class="num">22.7</td><td class="num"><strong>48.4</strong></td></tr>
+    <tr><td>Contact-rich (folding)</td><td class="num">0</td><td class="num">4.2</td><td class="num">0</td><td class="num">9.2</td><td class="num"><strong>49.0</strong></td></tr>
+    <tr><td>Average</td><td class="num">0.6</td><td class="num">8.4</td><td class="num">0</td><td class="num">27.4</td><td class="num"><strong>62.2</strong></td></tr>
+  </tbody>
+</table></div>
+<p>Numbers read from Fig. 8. From-scratch VLAs essentially fail on this diverse data: they "occasionally reach toward the correct object" but do not interact with unseen objects accurately. DreamZero, with no robot pretraining at all, beats even the robot-pretrained VLAs by more than 2x on average. On DROID-Franka (pretrained baselines only), task progress is 62% (GR00T N1.6), 69% (π0.5) and 82% (DreamZero); success rates are 42%, 42% and 75%.</p>
+
+<h3 id="res-unseen">Q2: unseen tasks</h3>
+<figure class="diagram">
+  <svg viewBox="0 0 700 330" role="img" aria-label="Bar chart of DreamZero task progress on ten unseen AgiBot tasks, with the best VLA average for comparison">
+    <g class="t-sm">
+      <text x="210" y="34" text-anchor="end">Remove hat</text>
+      <text x="210" y="60" text-anchor="end">Shake hands</text>
+      <text x="210" y="86" text-anchor="end">Pull cart</text>
+      <text x="210" y="112" text-anchor="end">Take out straw</text>
+      <text x="210" y="138" text-anchor="end">Draw with pen</text>
+      <text x="210" y="164" text-anchor="end">Painting with brush</text>
+      <text x="210" y="190" text-anchor="end">Ironing</text>
+      <text x="210" y="216" text-anchor="end">Untie shoelaces</text>
+      <text x="210" y="242" text-anchor="end">Cube stacking</text>
+      <text x="210" y="268" text-anchor="end">Fold map</text>
+    </g>
+    <rect class="f-pink" x="220" y="22" width="377" height="16"/>
+    <rect class="f-pink" x="220" y="48" width="260" height="16"/>
+    <rect class="f-pink" x="220" y="74" width="220" height="16"/>
+    <rect class="f-pink" x="220" y="100" width="206" height="16"/>
+    <rect class="f-pink" x="220" y="126" width="157" height="16"/>
+    <rect class="f-pink" x="220" y="152" width="126" height="16"/>
+    <rect class="f-pink" x="220" y="178" width="126" height="16"/>
+    <rect class="f-pink" x="220" y="204" width="124" height="16"/>
+    <rect class="f-pink" x="220" y="230" width="105" height="16"/>
+    <rect class="f-pink" x="220" y="256" width="36" height="16"/>
+    <g class="t-sm">
+      <text x="603" y="35">85.7</text><text x="486" y="61">59.2</text><text x="446" y="87">50</text>
+      <text x="432" y="113">46.9</text><text x="400" y="139">35.7</text><text x="352" y="165">28.6</text>
+      <text x="352" y="191">28.6</text><text x="350" y="217">28.1</text><text x="331" y="243">23.9</text>
+      <text x="262" y="269">8.2</text>
+    </g>
+    <line class="ln" x1="220" y1="14" x2="220" y2="280"/>
+    <line class="s-purple" x1="394" y1="14" x2="394" y2="280"/>
+    <line class="ln-muted" x1="292" y1="14" x2="292" y2="280"/>
+    <text x="398" y="298" class="t-sm">DreamZero avg 39.5</text>
+    <text x="288" y="316" text-anchor="end" class="t-sm t-muted">best VLA avg 16.3 (π0.5 pretrained)</text>
+    <line class="ln" x1="220" y1="280" x2="660" y2="280"/>
+    <text x="220" y="296" text-anchor="middle" class="t-sm t-muted">0</text>
+    <text x="660" y="296" text-anchor="middle" class="t-sm t-muted">100%</text>
+  </svg>
+  <figcaption>DreamZero's task progress (%) on the 10 AgiBot tasks absent from its training data, from Fig. 9 (bars drawn to scale from 0 to 100%). From-scratch VLAs score below 1% on average; the best VLA, π0.5 pretrained on cross-embodiment data, averages 16.3%.</figcaption>
+</figure>
+<p>These are tasks whose <em>motions</em> never appear in the pretraining data (Sec. 5.1). The paper's qualitative observation is telling: pretrained VLAs "often reach toward objects and attempt grasping regardless of the instruction", collecting partial credit by doing the behavior they saw most. DreamZero instead "performs visual planning for unseen tasks", and its generated videos and executed motions match closely. On DROID-Franka unseen verbs, DreamZero reaches 49% task progress and 22.5% success, against 31% / 12.5% (GR00T N1.6) and 33% / 7.5% (π0.5).</p>
+
+<h3 id="res-post">Q3: does the advantage survive task-specific fine-tuning?</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Post-training, task progress %</th><th class="num">GR00T scratch</th><th class="num">GR00T pretrained</th><th class="num">π0.5 scratch</th><th class="num">π0.5 pretrained</th><th class="num">DreamZero</th></tr></thead>
+  <tbody>
+    <tr><td>Shirt folding (33 h of data)</td><td class="num">2.5</td><td class="num">65</td><td class="num">1.5</td><td class="num"><strong>92.5</strong></td><td class="num"><strong>92.5</strong></td></tr>
+    <tr><td>Fruit packing (12 h)</td><td class="num">27</td><td class="num">56</td><td class="num">0</td><td class="num">71</td><td class="num"><strong>96</strong></td></tr>
+    <tr><td>Table bussing (40 h)</td><td class="num">0</td><td class="num">39</td><td class="num">0</td><td class="num">76</td><td class="num"><strong>83</strong></td></tr>
+    <tr><td>Average</td><td class="num">9.8</td><td class="num">53.3</td><td class="num">0.5</td><td class="num">79.8</td><td class="num"><strong>90.5</strong></td></tr>
+  </tbody>
+</table></div>
+<p>Numbers read from Fig. 10. After 50K steps of task data, DreamZero matches π0.5-pretrained on shirt folding and leads on fruit packing and table bussing. Since evaluation still happens in unseen environments, the paper reads this as environment generalization surviving fine-tuning.</p>
+
+<h3 id="res-xemb">Q4 and Q5: other bodies</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Cross-embodiment transfer (9 unseen tasks)</th><th class="num">Task progress ± s.e.</th></tr></thead>
+  <tbody>
+    <tr><td>DreamZero</td><td class="num">38.3% ± 7.6%</td></tr>
+    <tr><td>+ Human2Robot (12 min of human egocentric video, no actions)</td><td class="num">54.3% ± 10.4%</td></tr>
+    <tr><td>+ Robot2Robot (20 min of YAM robot video, no actions)</td><td class="num">55.4% ± 9.5%</td></tr>
+  </tbody>
+</table></div>
+<p>Table 2 of the paper. For each setting the authors collected 72 multi-view trajectories (8 per task for 9 unseen tasks) and co-trained from the DreamZero-AgiBot checkpoint for 10K steps using only the video loss on the new data. The relative gain is about 42-45% (for example \(54.3 / 38.3 \approx 1.42\)). The YAM robot is closer in appearance (also a bimanual parallel-gripper robot), which may explain why it helps slightly more despite the human data having a larger viewpoint gap.</p>
+<p>The more surprising experiment is <strong>few-shot embodiment adaptation</strong> (Q5): post-training the AgiBot checkpoint on just 55 trajectories across 11 tasks (about 30 minutes) of play data from the YAM robot gives a policy that follows language for new objects (pumpkins, teddy bears, cup noodles, paper bags) on the new body. The paper shows this qualitatively (Fig. 12) rather than with a success-rate table, and again reports that failures mostly come from video prediction errors rather than action extraction.</p>
+
+<h3 id="res-flash">Q6: DreamZero-Flash</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Table bussing</th><th class="num">Denoising steps</th><th class="num">Task progress ± s.e.</th><th class="num">Inference time</th><th class="num">Speedup</th></tr></thead>
+  <tbody>
+    <tr><td>DreamZero</td><td class="num">4</td><td class="num">83% ± 6.1%</td><td class="num">350 ms</td><td class="num">1x</td></tr>
+    <tr><td>DreamZero</td><td class="num">1</td><td class="num">52% ± 10.2%</td><td class="num">150 ms</td><td class="num">2.33x</td></tr>
+    <tr><td>DreamZero-Flash</td><td class="num">1</td><td class="num">74% ± 10.1%</td><td class="num">150 ms</td><td class="num">2.33x</td></tr>
+  </tbody>
+</table></div>
+<p>Table 3. Flash recovers most of the 4-step quality at 1 step. The paper's text says Flash sits "only 9% below" the 4-step baseline; in percentage points the gap is \(83 - 74 = 9\).</p>
+
+<h2 id="ablations">What the Ablations Teach</h2>
+<p>Ablations use a smaller budget (50K steps, batch 32) and are all scored on PnP Easy (Table 4).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Question</th><th>Variant</th><th class="num">Task progress ± s.e.</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="2">Data diversity (500 h each)</td><td>repetitive (70 tasks, many repeats)</td><td class="num">33% ± 4.2%</td></tr>
+    <tr><td>diverse</td><td class="num">50% ± 6.3%</td></tr>
+    <tr><td rowspan="4">Model scale</td><td>DreamZero 5B</td><td class="num">21% ± 4.2%</td></tr>
+    <tr><td>DreamZero 14B</td><td class="num">50% ± 6.3%</td></tr>
+    <tr><td>VLA 5B</td><td class="num">0% ± 0.0%</td></tr>
+    <tr><td>VLA 14B</td><td class="num">0% ± 0.0%</td></tr>
+    <tr><td rowspan="2">Architecture</td><td>bidirectional</td><td class="num">50% ± 14.4%</td></tr>
+    <tr><td>autoregressive</td><td class="num">50% ± 6.3%</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Diversity beats repetition</strong> at equal hours (33% to 50%). The paper's explanation fits the IDM lens: video prediction is mostly inherited, so the bottleneck is learning inverse dynamics, and a robust IDM needs varied state-action pairs, which repetitive data lacks.</li>
+  <li><strong>Bigger video backbones help a lot</strong> (21% to 50%), and the 5B model's failures come from visual hallucinations that turn into wrong actions. Scaling the VLA baseline (built from 8B and 32B VLMs truncated to half their blocks with a GR00T-style DiT action module) did not help at all on this diverse data: still 0%, "often hovering near objects without making contact". The headline lesson of the paper is here: policy quality tracks video generation quality.</li>
+  <li><strong>Autoregressive vs bidirectional</strong> ties on the score but AR gives smoother motion, lower variance, and 3-4x faster inference thanks to the KV cache.</li>
+</ul>
+
+<h2 id="limitations">Limitations and Open Questions</h2>
+<ul>
+  <li><strong>Compute.</strong> 7 Hz needs two GB200s; the paper contrasts this with VLAs running above 20 Hz on consumer GPUs (Sec. 6). Every speedup above is about making a very large model barely fast enough.</li>
+  <li><strong>Short memory.</strong> The visual context is about 6 s. Long-horizon tasks will need a planner on top ("System 2") or much longer contexts.</li>
+  <li><strong>Precision.</strong> Like other behavior cloning methods, broad diverse data underrepresents sub-centimeter tasks (key insertion, fine assembly). The paper points to Cosmos Policy as early evidence that WAMs can do millimeter-tolerance tasks with focused data.</li>
+  <li><strong>Faithful failure.</strong> Most failures are video failures: the model imagines the wrong plan and executes it faithfully (Fig. 16: passing a marker between hands instead of drawing; picking up bread before opening the oven). Better video models should help directly, but nothing checks whether the imagined plan is good.</li>
+  <li><strong>Evaluation scale.</strong> Ablations rely on one task family (PnP Easy) with standard errors of 4-14 points, and several cross-embodiment claims are qualitative. Separate models are pretrained per embodiment; a single multi-embodiment WAM is left for future work.</li>
+  <li><strong>Open questions</strong> raised by the authors: scaling laws for WAMs (do they scale more directly than VLAs?), using large in-the-wild human video, and which robot bodies suit WAMs best (more degrees of freedom need more data to learn the implicit IDM, while human-like bodies can borrow more from human video).</li>
+</ul>
+
+<h2 id="landscape">The WAM Family Tree</h2>
+<p>DreamZero is one member of a fast-growing family. The 2026 survey by Lu, Zhai and colleagues defines a World-Action Model broadly as any model that "couples predictive world representations with executable action generation, either by jointly predicting future states and actions or by predicting future states and then inferring actions through an inverse-dynamics interface". It then sorts the field along several axes. Three of them are enough to place almost any WAM you will meet.</p>
+
+<h3 id="axis-transition">Axis 1: joint prediction or plan-then-act</h3>
+<p>The survey writes the two options as</p>
+$$ p_{\text{joint}}(\mathbf{o}_{t:t+H}, \mathbf{a}_{t:t+H} \mid \mathbf{o}_{\lt t}, \ell) \quad\text{versus}\quad p_{\text{plan}}(\hat{\mathbf{o}}_{t:t+H} \mid \mathbf{o}_{\lt t}, \ell)\; p_{\text{idm}}(\mathbf{a}_{t:t+H} \mid \hat{\mathbf{o}}_{t:t+H}, \mathbf{o}_{\lt t}), $$
+<p>where \(\ell\) is the instruction. Eq. (1) shows these are the same distribution under the IDM assumption, so the real difference is <em>how</em> they are learned and sampled: one generative process for both, or a visual plan produced first and then decoded. Interestingly, the survey files DreamZero under the inverse-dynamics paradigm (its actions are read off predicted video, chunk by chunk), while DreamZero calls itself joint (one network, one loss, denoised together). Both descriptions are fair; the line is blurry.</p>
+
+<h3 id="axis-structure">Axis 2: one backbone or two experts</h3>
+<p><strong>End-to-end</strong> WAMs push all modalities through one shared backbone (GR-1, GR-2, UWM, WorldVLA, Cosmos Policy, DreamZero). <strong>Dual systems</strong> keep a video expert and an action expert and connect them, either by routing tokens between two transformers (Mixture-of-Transformers, as in LingBot-VA and Fast-WAM) or by cross-attention from video features into an action decoder (mimic-video, VPP, VidMan).</p>
+
+<h3 id="axis-space">Axis 3: what space the future is predicted in</h3>
+<p>Pixel-level futures through a video VAE (DreamZero, Cosmos Policy) inherit the most from web-scale video generators but are expensive and must model every irrelevant detail. Feature-space futures predict representations from encoders like DINO, SigLIP or V-JEPA (JEPA-style WAMs), which is cheaper and can ignore unpredictable details, but gives up the pretrained generator. 3D futures (point clouds, particles, Gaussians) bring geometry, at the price of harder integration with large generative backbones. DreamZero's appendix makes the related point that latent world models such as Dreamer or V-JEPA 2 model \(p(s_{t+1} \mid s_t, a_t)\) and therefore need planning or search at test time.</p>
+
+<figure class="diagram">
+  <div class="fig-scroll">
+  <svg viewBox="0 0 700 330" role="img" aria-label="Two by two grid: rows are joint prediction versus plan-then-act; columns are end-to-end versus dual system; example models in each cell">
+    <text x="265" y="28" text-anchor="middle" class="t-lg">one backbone (end-to-end)</text>
+    <text x="555" y="28" text-anchor="middle" class="t-lg">two experts (dual system)</text>
+    <text x="60" y="120" text-anchor="middle" class="t-lg">joint</text>
+    <text x="60" y="140" text-anchor="middle" class="t-sm t-muted">video + actions</text>
+    <text x="60" y="156" text-anchor="middle" class="t-sm t-muted">generated together</text>
+    <text x="60" y="250" text-anchor="middle" class="t-lg">plan, then act</text>
+    <text x="60" y="270" text-anchor="middle" class="t-sm t-muted">video first,</text>
+    <text x="60" y="286" text-anchor="middle" class="t-sm t-muted">IDM reads actions</text>
+    <rect class="f-green" x="130" y="45" width="270" height="130" rx="10"/>
+    <text x="265" y="75" text-anchor="middle" class="t-sm">GR-1, GR-2 (from scratch, AR)</text>
+    <text x="265" y="97" text-anchor="middle" class="t-sm">UWM, PAD (joint diffusion)</text>
+    <text x="265" y="119" text-anchor="middle" class="t-sm">WorldVLA (shared token space)</text>
+    <text x="265" y="141" text-anchor="middle" class="t-sm">Cosmos Policy, ViPRA</text>
+    <text x="265" y="163" text-anchor="middle" class="t-sm t-muted">DreamZero describes itself as joint</text>
+    <rect class="f-yellow" x="420" y="45" width="270" height="130" rx="10"/>
+    <text x="555" y="100" text-anchor="middle" class="t-sm">VPP (video model features</text>
+    <text x="555" y="120" text-anchor="middle" class="t-sm">+ diffusion policy head)</text>
+    <rect class="f-blue" x="130" y="190" width="270" height="120" rx="10"/>
+    <text x="265" y="225" text-anchor="middle" class="t-sm">Seer (actions attend to current</text>
+    <text x="265" y="245" text-anchor="middle" class="t-sm">and predicted future states)</text>
+    <text x="265" y="280" text-anchor="middle" class="t-sm">DreamZero (as the survey files it)</text>
+    <rect class="f-purple" x="420" y="190" width="270" height="120" rx="10"/>
+    <text x="555" y="220" text-anchor="middle" class="t-sm">LingBot-VA, Fast-WAM (MoT routing)</text>
+    <text x="555" y="244" text-anchor="middle" class="t-sm">mimic-video (cross-attention</text>
+    <text x="555" y="262" text-anchor="middle" class="t-sm">to an action decoder)</text>
+    <text x="555" y="290" text-anchor="middle" class="t-sm">UniPi (video model, then IDM)</text>
+  </svg>
+  </div>
+  <figcaption>A simplified version of the survey's architecture taxonomy (its Fig. 5 and Sec. III), with example models placed where the survey's text puts them. UniPi and mimic-video are placed by us (DreamZero describes mimic-video as a two-part video-plus-IDM design). The boundaries are soft: DreamZero is trained as one joint model but reads actions off predicted video.</figcaption>
+</figure>
+
+<h3 id="followups">Six neighbors worth knowing</h3>
+<ul>
+  <li><strong>Unified World Models (UWM; Zhu et al., 2025).</strong> One diffusion transformer over video and actions with <em>separate</em> noise levels per modality. That one choice lets the same network act as a policy, a forward dynamics model, an inverse dynamics model or a video predictor, depending on which modality is clean and which is noised at inference. DreamZero deliberately shares the noise level instead, then partly undoes that with Flash.</li>
+  <li><strong>Cosmos Policy (Kim et al., 2026).</strong> Fine-tunes NVIDIA's Cosmos-Predict2 video model for control by encoding non-image signals (actions, future states, values) as extra latent frames the video backbone can process (survey, Sec. III-C). DreamZero cites it as evidence that WAMs can handle millimeter-tolerance tasks.</li>
+  <li><strong>mimic-video (Pai et al., 2025).</strong> A video-action model that feeds a video model's features to a separate action decoder through cross-attention. DreamZero contrasts its single end-to-end model with such two-part designs.</li>
+  <li><strong>Video Prediction Policy (VPP; Hu et al., 2024).</strong> Uses the internal predictive representations of a text-guided video model as input to a diffusion-policy action head, a dual-system design.</li>
+  <li><strong>LingBot-VA (Li et al., 2026, "Causal world modeling for robot control").</strong> A causal, autoregressive video-action model with a Mixture-of-Transformers backbone and asynchronous inference, also evaluated on AgiBot hardware (survey Table I).</li>
+  <li><strong>Fast-WAM (Yuan et al., 2026, "Do world action models need test-time future imagination?").</strong> Decouples the attention of video generation and action generation so the model can be trained jointly but decode actions directly at inference, without generating the video. The survey concludes from this line of work that "neither joint prediction nor IDM is universally superior".</li>
+</ul>
+
+<p>The survey's list of open challenges reads like DreamZero's limitations section: aligning motion intent with low-level actions without destroying pretrained priors, multi-view and 3D consistency, long-horizon memory, using WAMs as neural simulators for RL post-training, and inference latency, where it singles out few-step generators (consistency models, mean flows, rectified flows) and KV-cache reuse as key directions.</p>
+
+<h2 id="connects">How It Connects</h2>
+<ul>
+  <li><strong>The Illustrated Diffusion Policy</strong> and <strong>The Illustrated ACT / ALOHA</strong> introduced denoised action chunks and chunked execution. DreamZero keeps the action chunk but makes it one part of a much bigger denoised object.</li>
+  <li><strong>The Illustrated π0</strong> is the flow-matching VLA family that π0.5, DreamZero's main baseline, belongs to. Both use flow matching; the difference is the prior (vision-language model versus video model) and what is predicted (actions versus video and actions). Note the reversed time convention: here \(t = 1\) is clean.</li>
+  <li><strong>The Illustrated Real-Time Action Chunking</strong> tackles the same latency problem from the control side: how to keep moving smoothly while the next chunk is computed. DreamZero uses plain asynchronous execution plus Savitzky-Golay smoothing rather than RTC's guided inpainting.</li>
+  <li><strong>The Illustrated DreamerV3</strong>, <strong>The Illustrated World Models</strong>, <strong>The Illustrated TD-MPC</strong> and <strong>The Illustrated PETS</strong> are the forward-model branch of the family: learn \(p(s' \mid s, a)\), then plan or train a policy in imagination. A WAM skips the "given an action" step and samples actions together with the future.</li>
+  <li><strong>An Invitation to Imitation</strong> and <strong>The Illustrated Imitating Human Behaviour with Diffusion Models</strong> give the behavior cloning view: DreamZero is still imitation learning, with a much richer target.</li>
+  <li><strong>The Illustrated DPPO</strong>, <strong>HIL-SERL</strong> and <strong>RLDG</strong> show how imitation policies get improved with RL. The survey flags RL post-training of WAMs, possibly inside their own imagined rollouts, as an open direction.</li>
+</ul>
+
+<h2 id="go-forth">Go Forth</h2>
+<div class="recap"><span class="label">Recap</span><ul>
+  <li>A <strong>World Action Model</strong> predicts future observations and actions together. By Eq. (1), that is video prediction times an inverse dynamics model; DreamZero learns both in one network.</li>
+  <li>DreamZero starts from the <strong>Wan2.1 14B image-to-video DiT</strong>, adds small state and action encoders and an action decoder, tiles camera views into one frame, and fine-tunes all DiT blocks.</li>
+  <li>Training is <strong>teacher-forced, chunk-wise flow matching</strong> (Eq. 3): each chunk of 2 latent frames and 48 actions is noised with one shared level and regressed toward its straight-line velocity, attending only to clean earlier video.</li>
+  <li>Inference is <strong>autoregressive with a KV cache</strong>, and after each chunk the imagined frames are replaced by real camera frames, so errors never compound.</li>
+  <li>Asynchronous execution, CFG on two GPUs, velocity caching, compilation, NVFP4 and <strong>DreamZero-Flash</strong> take latency from 5.7 s to about 150 ms (38x), about 7 Hz.</li>
+  <li>Results: 62.2% vs 27.4% on seen tasks in new environments, 39.5% vs 16.3% on unseen tasks, a 42% relative gain from 12-20 minutes of action-free video of other bodies, and adaptation to a new robot from 30 minutes of play.</li>
+  <li>Biggest lesson: policy quality tracks <strong>video generation quality</strong>; the 14B backbone beats the 5B one 50% to 21%, and diverse data beats repetitive data.</li>
+</ul></div>
+<p>Where to go next: read the survey's taxonomy and challenges sections; compare with UWM for the independent-noise alternative and with Fast-WAM for the question of whether you need to generate video at test time at all; and if you run a real cell, the most transferable ideas are cheap to try even with small models: tile your camera views, train on diverse play rather than repeated demos, and feed real frames back into whatever context your policy keeps.</p>
+
+<h2 id="references">References</h2>
+<ol class="refs">
+  <li>S. Ye, Y. Ge, K. Zheng, S. Gao, S. Yu, G. Kurian et al. (NVIDIA). <a href="https://arxiv.org/abs/2602.15922">World Action Models are Zero-shot Policies</a>. arXiv 2602.15922, 2026. Project page: <a href="https://dreamzero0.github.io">dreamzero0.github.io</a>.</li>
+  <li>Z. Lu, H. Zhai et al. <a href="https://arxiv.org/abs/2609.16074">World-Action Models for Robot Learning and Control: A Survey</a>. arXiv 2609.16074, 2026.</li>
+  <li>Team Wan. <a href="https://arxiv.org/abs/2503.20314">Wan: Open and Advanced Large-Scale Video Generative Models</a>. arXiv 2503.20314, 2025.</li>
+  <li>Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, M. Le. <a href="https://arxiv.org/abs/2210.02747">Flow Matching for Generative Modeling</a>. ICLR 2023.</li>
+  <li>X. Liu, C. Gong, Q. Liu. <a href="https://arxiv.org/abs/2209.03003">Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow</a>. ICLR 2023.</li>
+  <li>M. S. Albergo, N. M. Boffi, E. Vanden-Eijnden. <a href="https://arxiv.org/abs/2303.08797">Stochastic Interpolants: A Unifying Framework for Flows and Diffusions</a>. 2023.</li>
+  <li>J. Ho, T. Salimans. <a href="https://arxiv.org/abs/2207.12598">Classifier-Free Diffusion Guidance</a>. 2022.</li>
+  <li>W. Peebles, S. Xie. <a href="https://arxiv.org/abs/2212.09748">Scalable Diffusion Models with Transformers</a> (DiT). ICCV 2023.</li>
+  <li>D. P. Kingma, M. Welling. <a href="https://arxiv.org/abs/1312.6114">Auto-Encoding Variational Bayes</a>. ICLR 2014.</li>
+  <li>Y. Du, S. Yang, B. Dai et al. <a href="https://arxiv.org/abs/2302.00111">Learning Universal Policies via Text-Guided Video Generation</a> (UniPi). NeurIPS 2023.</li>
+  <li>C. Zhu, R. Yu, S. Feng, B. Burchfiel, P. Shah, A. Gupta. <a href="https://arxiv.org/abs/2504.02792">Unified World Models: Coupling Video and Action Diffusion for Pretraining on Large Robotic Datasets</a>. 2025.</li>
+  <li>M. J. Kim, Y. Gao, T.-Y. Lin et al. <a href="https://arxiv.org/abs/2601.16163">Cosmos Policy: Fine-tuning Video Models for Visuomotor Control and Planning</a>. 2026.</li>
+  <li>J. Pai, L. Achenbach, V. Montesinos, B. Forrai, O. Mees, E. Nava. <a href="https://arxiv.org/abs/2512.15692">mimic-video: Video-Action Models for Generalizable Robot Control Beyond VLAs</a>. 2025.</li>
+  <li>Y. Hu, Y. Guo, P. Wang et al. <a href="https://arxiv.org/abs/2412.14803">Video Prediction Policy: A Generalist Robot Policy with Predictive Visual Representations</a>. ICML 2025.</li>
+  <li>L. Li, Q. Zhang, Y. Luo et al. <a href="https://arxiv.org/abs/2601.21998">Causal World Modeling for Robot Control</a> (LingBot-VA). 2026.</li>
+  <li>T. Yuan, Z. Dong, Y. Liu et al. <a href="https://arxiv.org/abs/2603.16666">Fast-WAM: Do World Action Models Need Test-Time Future Imagination?</a> 2026.</li>
+  <li>Y. Liao, P. Zhou, S. Huang et al. <a href="https://arxiv.org/abs/2508.05635">Genie Envisioner: A Unified World Foundation Platform for Robotic Manipulation</a>. 2025.</li>
+  <li>X. Huang, Z. Li, G. He, M. Zhou, E. Shechtman. <a href="https://arxiv.org/abs/2506.08009">Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion</a>. 2025.</li>
+  <li>A. Khazatsky, K. Pertsch, S. Nair et al. <a href="https://arxiv.org/abs/2403.12945">DROID: A Large-Scale In-the-Wild Robot Manipulation Dataset</a>. RSS 2024.</li>
+  <li>J. Bjorck et al. <a href="https://arxiv.org/abs/2503.14734">GR00T N1: An Open Foundation Model for Generalist Humanoid Robots</a>. 2025.</li>
+  <li>K. Black, N. Brown, D. Driess et al. <a href="https://arxiv.org/abs/2410.24164">π0: A Vision-Language-Action Flow Model for General Robot Control</a>. 2024.</li>
+  <li>D. Hafner, T. Lillicrap, J. Ba, M. Norouzi. <a href="https://arxiv.org/abs/1912.01603">Dream to Control: Learning Behaviors by Latent Imagination</a>. ICLR 2020.</li>
+  <li>M. Assran, A. Bardes, D. Fan et al. <a href="https://arxiv.org/abs/2506.09985">V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning</a>. 2025.</li>
+  <li>A. Savitzky, M. J. E. Golay. Smoothing and Differentiation of Data by Simplified Least Squares Procedures. Analytical Chemistry 36(8), 1964.</li>
+</ol>
+</article>
+<footer class="post-foot">
+  <p>Part of the Illustrated Robot Learning series. Figures and animations made for this post; equations follow the paper's notation unless noted.</p>
+</footer>
+</main>
+
+<script>
+// Respect reduced-motion: stop autoplaying loops (the controls still let the reader play them).
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('video[autoplay]').forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); });
+  }
+} catch (e) {}
+</script>
+
+</html>
